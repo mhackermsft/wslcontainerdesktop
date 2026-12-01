@@ -41,7 +41,7 @@ public sealed class LocalAiSetupService(IWslcService wslc,
     /// Gets volume label for other services or view models.
     /// </summary>
     internal const string VolumeLabel = "com.wslcontainerdesktop.local-ai.volume";
-    private const int Port = 11434;
+    internal const int Port = 11434;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>
@@ -226,7 +226,7 @@ public sealed class LocalAiSetupService(IWslcService wslc,
                 ? $"Removed the Ollama container and its downloaded models."
                 : $"Removed the Ollama container. Downloaded models were kept and will be reused if you set it up again.");
         }
-        catch (Exception ex) when (IsLifecycleFailure(ex))
+        catch (Exception ex) when (IsLifecycleFailure(ex) && ex is not AiRuntimeProtectionException)
         {
             logger.LogWarning("Local AI removal stopped ({FailureType}); data was not deleted.", ex.GetType().Name);
             return new(false, runtime, data, $"Runtime: {runtime}; model data: {data}, not deleted. " +

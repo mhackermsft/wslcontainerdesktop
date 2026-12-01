@@ -34,7 +34,7 @@ public sealed class AutomationReviewTests
     {
         using var fixture = new Fixture("[]");
         fixture.Context.Select("alpha");
-        var clients = new WslcSessionClientFactory((_, _, _) => fixture.Discovery);
+        var clients = new WslcSessionClientFactoryHarness((_, _, _) => fixture.Discovery);
         using var coordinator = new SessionAutomationCoordinatorHarness(fixture.Monitor, fixture.Settings,
             fixture.Context, clients, fixture.Discovery, new RestartSuppressionState(), fixture.Owners,
             NullLoggerFactory.Instance, fixture.ComposeFixture.Supervisor, fixture.ComposeFixture.Health,
@@ -133,7 +133,7 @@ public sealed class AutomationReviewTests
     {
         using var fixture = new Fixture("""[{"TracksSession":true,"SessionOwner":{"ExecutablePath":"engine","SessionName":"alpha"}}]""");
         fixture.Context.Select("alpha");
-        var clients = new WslcSessionClientFactory((_, _, _) => fixture.Discovery);
+        var clients = new WslcSessionClientFactoryHarness((_, _, _) => fixture.Discovery);
         using var coordinator = new SessionAutomationCoordinatorHarness(fixture.Monitor, fixture.Settings,
             fixture.Context, clients, fixture.Discovery, new RestartSuppressionState(), fixture.Owners,
             NullLoggerFactory.Instance, fixture.ComposeFixture.Supervisor, fixture.ComposeFixture.Health,
@@ -353,6 +353,17 @@ public sealed class AutomationReviewTests
         fixture.Context.PauseDefaultSession("engine");
 
         Assert.Contains(fixture.Review.Issues, issue => issue.Contains("selected session", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void TrackingMarkerAloneDoesNotWarnWhenAutomaticStartIsDisabled()
+    {
+        using var fixture = new Fixture("[]") { AutomaticStartEnabled = false };
+        fixture.AutostartStore.EnableTracking(AutomationSessionOwner.Capture("engine", new("SDK")));
+        fixture.Start();
+
+        Assert.DoesNotContain(fixture.Review.Issues,
+            issue => issue.Contains("Automatic start is turned off", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -643,6 +654,7 @@ public sealed class AutomationReviewTests
         public bool SessionAvailable { get; set; } = true;
         public bool SettingsSaveError { get; set; }
         public bool SettingsLoadError { get; set; }
+        public bool AutomaticStartEnabled { get; set; } = true;
         public StatusMonitor Monitor { get; } = new();
         public SessionAutomationCoordinator Coordinator { get; } = new();
         public SessionRemovalProgress Removal { get; } = new();
@@ -666,7 +678,7 @@ public sealed class AutomationReviewTests
                 "get_HealthChecks" => Health,
                 "get_RestartPolicies" => Restart,
                 "get_WslcPath" => "engine",
-                "get_RestartRunningContainersOnLaunch" => true,
+                "get_RestartRunningContainersOnLaunch" => AutomaticStartEnabled,
                 "get_NotificationsEnabled" => NotificationsEnabled,
                 "get_HasSaveError" => SettingsSaveError,
                 "get_HasLoadError" => SettingsLoadError,

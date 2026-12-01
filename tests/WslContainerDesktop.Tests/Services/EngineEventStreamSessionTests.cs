@@ -17,6 +17,7 @@
 #if WINDOWS
 using System.Diagnostics;
 using System.Reflection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
@@ -26,6 +27,100 @@ namespace WslContainerDesktop.Tests.Services;
 
 public sealed class EngineEventStreamSessionTests
 {
+    [Fact]
+    public async Task StartingAfterDefaultPauseDoesNotLaunchButAnotherSessionCanConnect()
+    {
+        using var stub = new WslcStub();
+        var settings = DispatchProxy.Create<ISettingsService, WslcCapabilitiesServiceTests.SettingsProxy>();
+        settings.WslcPath = stub.Quiet;
+        var requirements = NetworkTestProxy.Create<IWslRequirementService>((method, _) => method.Name switch
+        {
+            "get_Current" => WslRequirementStatus.Ok("synthetic"),
+            "add_Changed" or "remove_Changed" => null,
+            _ => throw new InvalidOperationException(method.Name),
+        });
+        var context = new WslcSessionContext();
+        using var stream = new EngineEventStream(settings, requirements, action =>
+        {
+            action();
+            return true;
+        }, NullLogger<EngineEventStream>.Instance, context);
+        var runOnce = typeof(EngineEventStream).GetMethod("RunOnceAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        context.PauseDefaultSession(stub.Quiet);
+        var paused = (Task<int?>)runOnce.Invoke(stream, [CancellationToken.None])!;
+        Assert.Null(await paused);
+        Assert.Empty(stub.Invocations(stub.Quiet));
+
+        context.Select("another");
+        var named = (Task<int?>)runOnce.Invoke(stream, [CancellationToken.None])!;
+        Assert.Equal(0, await named);
+        Assert.Equal(["--session another events"], stub.Invocations(stub.Quiet));
+    }
+
+    [Fact]
+    public async Task PauseDuringProcessCreationPreventsAStaleStreamFromStarting()
+    {
+        using var stub = new WslcStub();
+        using var finishCreation = new ManualResetEventSlim();
+        using var finishNotification = new ManualResetEventSlim();
+        var creating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new WslcSessionContext();
+        context.DefaultSessionStopChanged += (_, _) =>
+        {
+            paused.TrySetResult();
+            if (!finishNotification.Wait(TimeSpan.FromSeconds(15)))
+                throw new TimeoutException("The pause notification was not released.");
+        };
+        var pathReads = 0;
+        var settings = NetworkTestProxy.Create<ISettingsService>((method, _) =>
+        {
+            if (method.Name == "get_WslcPath")
+            {
+                if (Interlocked.Increment(ref pathReads) == 3)
+                {
+                    creating.TrySetResult();
+                    if (!finishCreation.Wait(TimeSpan.FromSeconds(15)))
+                        throw new TimeoutException("Process creation was not released.");
+                }
+                return stub.Quiet;
+            }
+            return method.Name is "add_Changed" or "remove_Changed"
+                ? null : throw new InvalidOperationException(method.Name);
+        });
+        var requirements = NetworkTestProxy.Create<IWslRequirementService>((method, _) => method.Name switch
+        {
+            "get_Current" => WslRequirementStatus.Ok("synthetic"),
+            "add_Changed" or "remove_Changed" => null,
+            _ => throw new InvalidOperationException(method.Name),
+        });
+        var logger = new ExitLogger();
+        using var stream = new EngineEventStream(settings, requirements, action =>
+        {
+            action();
+            return true;
+        }, logger, context);
+        Task? pauseTask = null;
+        try
+        {
+            stream.Start();
+            await creating.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            pauseTask = Task.Run(() => context.PauseDefaultSession(stub.Quiet));
+            await paused.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            finishCreation.Set();
+            await logger.Exited.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.Empty(stub.Invocations(stub.Quiet));
+        }
+        finally
+        {
+            finishCreation.Set();
+            finishNotification.Set();
+            if (pauseTask is not null)
+                await pauseTask.WaitAsync(TimeSpan.FromSeconds(15));
+        }
+    }
+
     [Fact]
     public async Task IntentionalDefaultStopPausesReconnectWithoutStoppingAnotherSession()
     {
@@ -72,6 +167,19 @@ public sealed class EngineEventStreamSessionTests
         while (!condition() && DateTimeOffset.UtcNow < until)
             await Task.Delay(100);
         Assert.True(condition());
+    }
+
+    private sealed class ExitLogger : ILogger<EngineEventStream>
+    {
+        public TaskCompletionSource Exited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception).StartsWith("wslc events stream exited", StringComparison.Ordinal))
+                Exited.TrySetResult();
+        }
     }
 
     [Fact]
@@ -140,15 +248,15 @@ public sealed class EngineEventStreamSessionTests
         stream.EventReceived += (_, evt) => { events++; delivered = evt; };
         var create = typeof(EngineEventStream).GetMethod("CreateProcess", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var accept = typeof(EngineEventStream).GetMethod("OnLine", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var first = ((Process Process, long Generation))create.Invoke(stream, null)!;
+        var first = ((Process Process, long Generation, WslcSessionContext.SelectionSnapshot Selection))create.Invoke(stream, null)!;
         const string line = "2026-09-30T10:12:30.1234567-04:00 container stop 1234567890abcdef (name=web)";
         accept.Invoke(stream, [line, first.Generation]);
         Assert.Single(stream.RecentEvents);
-        var reconnect = ((Process Process, long Generation))create.Invoke(stream, null)!;
+        var reconnect = ((Process Process, long Generation, WslcSessionContext.SelectionSnapshot Selection))create.Invoke(stream, null)!;
         Assert.Contains("--since", reconnect.Process.StartInfo.ArgumentList);
 
         context.Select("second");
-        var second = ((Process Process, long Generation))create.Invoke(stream, null)!;
+        var second = ((Process Process, long Generation, WslcSessionContext.SelectionSnapshot Selection))create.Invoke(stream, null)!;
         Assert.Empty(stream.RecentEvents);
         Assert.Equal(["--session", "second", "events"], second.Process.StartInfo.ArgumentList);
         foreach (var callback in queued.ToArray())

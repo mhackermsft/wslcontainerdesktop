@@ -38,7 +38,8 @@ public sealed class WslcService(
     WslcSessionContext? sessionContext = null,
     LegacyPolicyOwnershipStore? legacyOwners = null,
     AutomationSessionOwner? managedOwner = null,
-    ContainerPortResolver? containerPorts = null) : IWslcService
+    ContainerPortResolver? containerPorts = null,
+    AiRuntimeLifecycleGuard? aiRuntimeGuard = null) : IWslcService
 {
     private readonly IWslcCapabilitiesService _capabilities = capabilities;
     private readonly IWslPolicyService _policy = policy ?? AllowAllWslPolicyService.Instance;
@@ -207,11 +208,27 @@ public sealed class WslcService(
     /// session also stops all running containers, so callers must confirm with the user first.
     /// </summary>
     public Task<CommandResult> RestartSessionAsync(CancellationToken ct = default) =>
-        runner.RunAsync(["system", "session", "terminate"], ct);
+        TerminateSessionAsync(defaultSession: false, ct);
 
     /// <summary>Terminates the default CLI session for default-session storage changes.</summary>
     public Task<CommandResult> RestartDefaultSessionAsync(CancellationToken ct = default) =>
-        runner.RunUnscopedAsync(["system", "session", "terminate"], ct);
+        TerminateSessionAsync(defaultSession: true, ct);
+
+    private async Task<CommandResult> TerminateSessionAsync(bool defaultSession, CancellationToken ct)
+    {
+        using var selection = sessionContext?.LockSelection();
+        var target = defaultSession ? WslcSessionTarget.Default : runner.CaptureSessionTarget(sessionContext);
+        var scoped = runner.ForSession(target);
+        Task<CommandResult> Terminate(CancellationToken token) => defaultSession
+            ? runner.RunUnscopedAsync(["system", "session", "terminate"], token)
+            : scoped.RunAsync(["system", "session", "terminate"], token);
+        if (aiRuntimeGuard is null)
+            return await Terminate(ct).ConfigureAwait(false);
+        return await aiRuntimeGuard.RunSessionAsync(
+            token => ListContainersCoreAsync(scoped, target, true, token, includeSize: false, resolvePorts: false),
+            (id, token) => InspectContainerWithRunnerAsync(scoped, id, token),
+            Terminate, stoppedOnly: false, ct).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Verifies bind mount before a later operation relies on it.
@@ -358,14 +375,16 @@ public sealed class WslcService(
     /// <summary>
     /// Starts container work requested by the UI or a supervisor.
     /// </summary>
-    public async Task<CommandResult> StartContainerAsync(string id, CancellationToken ct = default, bool explicitStart = true)
+    public async Task<CommandResult> StartContainerAsync(string id, CancellationToken ct = default,
+        bool explicitStart = true, long? maximumStopVersion = null)
     {
+        var startVersion = Math.Min(suppression.Version, maximumStopVersion ?? long.MaxValue);
         using var selection = sessionContext?.LockSelection();
         var target = runner.CaptureSessionTarget(sessionContext);
         var scopedRunner = runner.ForSession(target);
         var executable = scopedRunner.CaptureExecutablePath();
         var owner = managedOwner ?? AutomationSessionOwner.Capture(executable, target);
-        var resume = explicitStart ? await CaptureStartIntentAsync(scopedRunner, id, owner, ct).ConfigureAwait(false) : null;
+        var resume = explicitStart ? await CaptureStartIntentAsync(scopedRunner, id, owner, startVersion, ct).ConfigureAwait(false) : null;
         var pending = FindPendingHealth(id, executable, target);
         if (pending.Value is not null)
         {
@@ -379,7 +398,8 @@ public sealed class WslcService(
                     throw new InvalidOperationException("The container name no longer identifies the container awaiting health enrollment. No start was attempted.");
             }
         }
-        var result = await scopedRunner.RunAsync(["start", id], ct).ConfigureAwait(false);
+        var result = await RunContainerMutationAsync(scopedRunner, id, ["start", id],
+            releasesEndpoint: false, nonInteractive: false, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
         if (result.Success && pending.Value is not null)
         {
             RegisterHealth(pending.Value.Options);
@@ -391,9 +411,8 @@ public sealed class WslcService(
     }
 
     private async Task<RestartSuppressionState.ResumeToken?> CaptureStartIntentAsync(
-        ProcessRunner scopedRunner, string id, AutomationSessionOwner owner, CancellationToken ct)
+        ProcessRunner scopedRunner, string id, AutomationSessionOwner owner, long version, CancellationToken ct)
     {
-        var version = suppression.Version;
         if (!suppression.HasSuppressedContainersFor(owner))
             return null;
         var inspect = await InspectContainerWithRunnerAsync(scopedRunner, id, ct).ConfigureAwait(false);
@@ -406,6 +425,7 @@ public sealed class WslcService(
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("Name", out var name) ||
             name.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(name.GetString()))
             throw new InvalidOperationException("Container inspect did not provide a name; restart suppression cannot be safely resumed.");
+        suppression.ThrowIfPendingStop(name.GetString()!, owner);
         return suppression.CaptureExplicitStart(name.GetString()!, version, owner);
     }
 
@@ -413,13 +433,15 @@ public sealed class WslcService(
     /// Stops container work requested by the UI or a supervisor.
     /// </summary>
     public Task<CommandResult> StopContainerAsync(string id, CancellationToken ct = default) =>
-        runner.RunAsync(["stop", id], ct);
+        StopContainerAsync(id, null, null, ct);
 
     /// <summary>
     /// Stops container work requested by the UI or a supervisor.
     /// </summary>
-    public Task<CommandResult> StopContainerAsync(string id, int? timeSeconds, string? signal, CancellationToken ct = default)
+    public async Task<CommandResult> StopContainerAsync(string id, int? timeSeconds, string? signal, CancellationToken ct = default)
     {
+        using var selection = sessionContext?.LockSelection();
+        var scopedRunner = runner.ForSession(runner.CaptureSessionTarget(sessionContext));
         var args = new List<string> { "stop" };
         if (timeSeconds is int t && t >= 0)
         {
@@ -434,7 +456,8 @@ public sealed class WslcService(
         }
 
         args.Add(id);
-        return runner.RunAsync(args, ct);
+        return await RunContainerMutationAsync(scopedRunner, id, args,
+            releasesEndpoint: true, nonInteractive: false, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -448,11 +471,12 @@ public sealed class WslcService(
     /// </summary>
     public async Task<CommandResult> RestartContainerAsync(string id, int? timeSeconds, string? signal, CancellationToken ct = default)
     {
+        var startVersion = suppression.Version;
         using var selection = sessionContext?.LockSelection();
         var target = runner.CaptureSessionTarget(sessionContext);
         var scopedRunner = runner.ForSession(target);
         var owner = managedOwner ?? AutomationSessionOwner.Capture(scopedRunner.CaptureExecutablePath(), target);
-        var resume = await CaptureStartIntentAsync(scopedRunner, id, owner, ct).ConfigureAwait(false);
+        var resume = await CaptureStartIntentAsync(scopedRunner, id, owner, startVersion, ct).ConfigureAwait(false);
         var args = new List<string> { "restart" };
         if (timeSeconds is int t && t >= 0)
         {
@@ -467,7 +491,8 @@ public sealed class WslcService(
         }
 
         args.Add(id);
-        var result = await scopedRunner.RunAsync(args, ct).ConfigureAwait(false);
+        var result = await RunContainerMutationAsync(scopedRunner, id, args,
+            releasesEndpoint: true, nonInteractive: false, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
         if (resume is { } token)
             suppression.CompleteExplicitStart(token, result.Success);
         return result;
@@ -476,8 +501,13 @@ public sealed class WslcService(
     /// <summary>
     /// Force-stops container through the service layer.
     /// </summary>
-    public Task<CommandResult> KillContainerAsync(string id, CancellationToken ct = default) =>
-        runner.RunAsync(["kill", id], ct);
+    public async Task<CommandResult> KillContainerAsync(string id, CancellationToken ct = default)
+    {
+        using var selection = sessionContext?.LockSelection();
+        var scopedRunner = runner.ForSession(runner.CaptureSessionTarget(sessionContext));
+        return await RunContainerMutationAsync(scopedRunner, id, ["kill", id],
+            releasesEndpoint: true, nonInteractive: false, ct).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Removes a container from persisted state or the engine.
@@ -501,7 +531,8 @@ public sealed class WslcService(
         }
 
         args.Add(id);
-        var result = await scopedRunner.RunNonInteractiveAsync(args, ct).ConfigureAwait(false);
+        var result = await RunContainerMutationAsync(scopedRunner, id, args,
+            releasesEndpoint: true, nonInteractive: true, ct).ConfigureAwait(false);
         if (result.Success)
             foreach (var pending in _pendingHealth.Where(p =>
                 SamePendingScope(p.Key, executable, target) && MatchesPendingHealth(p.Key.ContainerId, p.Value, id)))
@@ -512,8 +543,44 @@ public sealed class WslcService(
     /// <summary>
     /// Prunes container service resources used by WSL Container Desktop.
     /// </summary>
-    public Task<CommandResult> PruneContainersAsync(CancellationToken ct = default) =>
-        PruneAsync(WslcPruneTarget.Containers, ct);
+    public async Task<CommandResult> PruneContainersAsync(CancellationToken ct = default)
+    {
+        using var selection = sessionContext?.LockSelection();
+        var target = runner.CaptureSessionTarget(sessionContext);
+        var scopedRunner = runner.ForSession(target);
+        Task<CommandResult> Prune(CancellationToken token) =>
+            scopedRunner.RunNonInteractiveAsync(WslcPruneCommand.Select(WslcPruneTarget.Containers).Arguments!, token);
+        if (aiRuntimeGuard is null)
+            return await Prune(ct).ConfigureAwait(false);
+        return await aiRuntimeGuard.RunSessionAsync(
+            token => ListContainersCoreAsync(scopedRunner, target, true, token, includeSize: false, resolvePorts: false),
+            (id, token) => InspectContainerWithRunnerAsync(scopedRunner, id, token),
+            Prune, stoppedOnly: true, ct).ConfigureAwait(false);
+    }
+
+    private Task<CommandResult> RunContainerMutationAsync(ProcessRunner scopedRunner, string id, List<string> args,
+        bool releasesEndpoint, bool nonInteractive, CancellationToken ct, long? startVersion = null,
+        string? knownName = null)
+    {
+        var owner = managedOwner ?? AutomationSessionOwner.Capture(
+            scopedRunner.CaptureExecutablePath(), scopedRunner.CaptureSessionTarget(sessionContext));
+        async Task<CommandResult> Run(AiRuntimeLifecycleGuard.RuntimeIdentity identity, CancellationToken token)
+        {
+            using var action = await suppression.AcquireActionAsync(identity.Name, owner, token).ConfigureAwait(false);
+            if (startVersion is { } version)
+                suppression.ThrowIfStartBlocked(identity.Name, owner, version);
+            args[^1] = identity.Id;
+            return await (nonInteractive
+                ? scopedRunner.RunNonInteractiveAsync(args, token)
+                : scopedRunner.RunAsync(args, token)).ConfigureAwait(false);
+        }
+
+        return aiRuntimeGuard is null
+            ? Run(new AiRuntimeLifecycleGuard.RuntimeIdentity(id, knownName ?? id, false, string.Empty), ct)
+            : aiRuntimeGuard.RunContainerWithIdentityAsync(id,
+                (target, token) => InspectContainerWithRunnerAsync(scopedRunner, target, token),
+                Run, releasesEndpoint, ct);
+    }
 
     /// <summary>
     /// Runs prune non-interactively with <c>--force</c> after the app's own confirmation.
@@ -527,8 +594,15 @@ public sealed class WslcService(
     public async Task<CommandResult> RunContainerAsync(RunContainerOptions options, CancellationToken ct = default,
         long maximumStopVersion = long.MaxValue)
     {
+        var startVersion = Math.Min(suppression.Version, maximumStopVersion);
         using var sessionSelection = sessionContext?.LockSelection();
+        await using var runtimeMutation = aiRuntimeGuard is not null && IsLocalRuntimeCandidate(options)
+            ? await aiRuntimeGuard.AcquireAsync(ct).ConfigureAwait(false) : null;
         var owner = managedOwner ?? AutomationSessionOwner.Capture(runner.CaptureExecutablePath(), runner.CaptureSessionTarget(sessionContext));
+        using var action = string.IsNullOrWhiteSpace(options.Name) ? null :
+            await suppression.AcquireActionAsync(options.Name, owner, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(options.Name))
+            suppression.ThrowIfStartBlocked(options.Name, owner, startVersion);
         if (options.WaitsForTerminalInput())
             return new CommandResult { ExitCode = -1, StandardError = RunContainerOptions.ForegroundInteractiveError };
         if (await ValidateRunImagePolicyAsync(options.Image, ct).ConfigureAwait(false) is { } policyError)
@@ -590,6 +664,8 @@ public sealed class WslcService(
     public async Task<CommandResult> CreateContainerAsync(RunContainerOptions options, CancellationToken ct = default)
     {
         using var sessionSelection = sessionContext?.LockSelection();
+        await using var runtimeMutation = aiRuntimeGuard is not null && IsLocalRuntimeCandidate(options)
+            ? await aiRuntimeGuard.AcquireAsync(ct).ConfigureAwait(false) : null;
         await _createGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -600,6 +676,11 @@ public sealed class WslcService(
             _createGate.Release();
         }
     }
+
+    private static bool IsLocalRuntimeCandidate(RunContainerOptions options) =>
+        string.Equals(options.Name?.TrimStart('/'), LocalAiSetupService.ManagedContainerName,
+            StringComparison.OrdinalIgnoreCase) ||
+        options.Labels.TryGetValue(LocalAiSetupService.OwnerLabel, out var owner) && owner == "local-ai";
 
     private async Task<CommandResult> CreateContainerCoreAsync(RunContainerOptions options, CancellationToken ct)
     {

@@ -322,16 +322,12 @@ public sealed class StatusMonitor : IDisposable, IHealthObservationSource
             // working. Runs on a slow cadence since ACR tokens last a few hours.
             await MaybeRefreshAzureTokensAsync().ConfigureAwait(false);
 
-            var interval = Math.Clamp(_settings.RefreshIntervalSeconds,
-                AppConstants.RefreshIntervalMinSeconds, AppConstants.RefreshIntervalMaxSeconds);
-            if (_settings.HealthChecks.Any(policy => policy.Enabled && policy.IsValid) ||
+            var hasAutomaticWork = _settings.RestartRunningContainersOnLaunch ||
+                _settings.HealthChecks.Any(policy => policy.Enabled && policy.IsValid) ||
                 _settings.RestartPolicies.Any(policy => policy.Enabled && policy.IsValid) ||
-                _composeStore.GetAll().Any(project => !project.ImportedOnly))
-                interval = Math.Min(interval, (int)AutomationSessionScopePlanner.ObservationMaxAge.TotalSeconds / 2);
-            if (_events.IsConnected)
-            {
-                interval = Math.Max(interval, Math.Min(30, interval * 3));
-            }
+                _composeStore.GetAll().Any(project => !project.ImportedOnly);
+            var interval = AutomationSessionScopePlanner.RefreshInterval(
+                _settings.RefreshIntervalSeconds, hasAutomaticWork, _events.IsConnected);
 
             try
             {
@@ -377,8 +373,9 @@ public sealed class StatusMonitor : IDisposable, IHealthObservationSource
             {
                 _automationSweep = null;
                 refresh = _automationRefreshRequested;
+                _automationRefreshRequested = false;
+                _automationGate.Release();
             }
-            _automationGate.Release();
             if (refresh && !ct.IsCancellationRequested)
                 _ = Task.Run(() => PollAutomationSessionsAsync(ct));
         }
@@ -389,8 +386,8 @@ public sealed class StatusMonitor : IDisposable, IHealthObservationSource
         var executable = _settings.WslcPath;
         try
         {
-            var discovered = await _sessionReader.DiscoverAsync(ct).ConfigureAwait(false);
             var discoveredAt = DateTimeOffset.UtcNow;
+            var discovered = await _sessionReader.DiscoverAsync(ct).ConfigureAwait(false);
             var defaultName = WslcSessionActionGuard.ResolveDefaultSessionName();
             var selectedName = _sessionContext.Capture().Name ?? defaultName;
             AutomationSessionOwner[] requested;
@@ -410,9 +407,7 @@ public sealed class StatusMonitor : IDisposable, IHealthObservationSource
             var planned = AutomationSessionScopePlanner.Select(discovered, defaultName, selectedName,
                 executable, _settings.RestartRunningContainersOnLaunch, owners);
             var offset = planned.Count == 0 ? 0 : _automationRotation % planned.Count;
-            _automationRotation = planned.Count == 0 ? 0 : (offset + 2) % planned.Count;
-            var others = planned.Skip(offset).Concat(planned.Take(offset))
-                .OrderByDescending(session => requestedNames.Contains(session.Name)).ToArray();
+            var others = AutomationSessionScopePlanner.Order(planned, offset, requestedNames);
             var activeKeys = supervised.Select(session => (session.ID, session.CreatorPid, session.Name)).ToHashSet();
             foreach (var key in _sessionHealth.Keys.Where(key => !activeKeys.Contains(key)).ToArray())
                 _sessionHealth.TryRemove(key, out _);
@@ -427,7 +422,7 @@ public sealed class StatusMonitor : IDisposable, IHealthObservationSource
                 var result = await AutomationSessionObservationScheduler.RunBatchedAsync(sessions, _startupRotation,
                     async (batch, stop) =>
                     {
-                        var observations = await _sessionReader.ReadContainersAsync(batch, discovered, executable, stop,
+                        var observations = await _sessionReader.ReadContainersAsync(batch, discovered, executable, discoveredAt, stop,
                             sessionTimeout: TimeSpan.FromSeconds(2)).ConfigureAwait(false);
                         if (!string.Equals(executable, _settings.WslcPath, StringComparison.OrdinalIgnoreCase) ||
                             _requirements.Current.State != WslRequirementState.Ok || _settings.HasLoadError)
@@ -439,20 +434,22 @@ public sealed class StatusMonitor : IDisposable, IHealthObservationSource
                 if (result.TimedOut)
                     _logger.LogDebug("Startup-history observation budget expired; remaining sessions will rotate into the next sweep.");
             }
-            var supervisedSessions = planned.Where(supervised.Contains)
-                .OrderByDescending(session => requestedNames.Contains(session.Name)).ToArray();
-            if (supervisedSessions.Length > 0)
+            var supervisedBase = planned.Where(supervised.Contains).ToArray();
+            var supervisedOffset = supervisedBase.Length == 0 ? 0 : _automationRotation % supervisedBase.Length;
+            var supervisedSessions = AutomationSessionScopePlanner.Order(supervisedBase, supervisedOffset, requestedNames);
+            if (supervisedSessions.Count > 0)
             {
-                var batchCount = (supervisedSessions.Length + 1) / 2;
+                _automationRotation = (supervisedOffset + 2) % supervisedBase.Length;
+                var batchCount = (supervisedSessions.Count + 1) / 2;
                 var sessionReadTimeout = TimeSpan.FromSeconds(Math.Clamp(20d / batchCount, 1.5d, 20d));
-                using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                budget.CancelAfter(TimeSpan.FromSeconds(30));
-                try
+                var result = await AutomationSessionObservationScheduler.RunBatchedAsync(
+                    supervisedSessions, 0, async (batch, stop) =>
                 {
-                    var observations = await _sessionReader.ReadContainersAsync(supervisedSessions, discovered,
-                        executable, budget.Token, sessionReadTimeout).ConfigureAwait(false);
-                    await AutomationSessionObservationScheduler.RunAsync(observations, async (observation, stop) =>
+                    var observations = await _sessionReader.ReadContainersAsync(batch, discovered,
+                        executable, discoveredAt, stop, sessionReadTimeout).ConfigureAwait(false);
+                    foreach (var observation in observations)
                     {
+                        stop.ThrowIfCancellationRequested();
                         var current = observation;
                         var session = observation.Session;
                         try
@@ -484,12 +481,12 @@ public sealed class StatusMonitor : IDisposable, IHealthObservationSource
                             current = new(session, new(null, Error: ex.Message), ObservedAt: observation.ObservedAt);
                         }
                         PublishAutomationSessions(new(executable, [current], SelectedSessionName: selectedName, IsPartial: true));
-                    }, budget.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested && budget.IsCancellationRequested)
-                {
-                    _logger.LogDebug("Automatic-action observation budget expired before every session was refreshed.");
-                }
+                    }
+                }, ct, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                if (result.TimedOut)
+                    _automationRotation = Array.IndexOf(supervisedBase, supervisedSessions[result.NextOffset]);
+                if (result.TimedOut)
+                    _logger.LogDebug("Automatic-action observation budget expired; remaining sessions will rotate into the next sweep.");
             }
             await TrackStartupOnlyAsync().ConfigureAwait(false);
         }

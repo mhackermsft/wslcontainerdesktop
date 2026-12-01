@@ -97,18 +97,20 @@ public sealed class WslcSessionInventoryReader
     {
         ValidateSessions(sessions);
         var executable = _executablePath();
+        var discoveredAt = DateTimeOffset.UtcNow;
         var before = await DiscoverAsync(ct).ConfigureAwait(false);
         EnsureSameExecutable(executable);
         using var gate = new SemaphoreSlim(MaxConcurrentSessions);
         var results = await Task.WhenAll(sessions.Select(async session =>
         {
             if (!ContainsGeneration(before, session))
-                return Changed(session);
+                return Changed(session, discoveredAt);
 
             await gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
                 ct.ThrowIfCancellationRequested();
+                var observedAt = DateTimeOffset.UtcNow;
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(_sessionTimeout);
                 var reader = _createReader(session, executable);
@@ -116,14 +118,14 @@ public sealed class WslcSessionInventoryReader
                     token => reader.ListContainersAsync(all: true, ct: token), "containers", session, timeout.Token, ct);
                 if (containersOnly)
                     return new WslcSessionInventory(session, await containers.ConfigureAwait(false),
-                        new(null), new(null), new(null), ObservedAt: DateTimeOffset.UtcNow);
+                        new(null), new(null), new(null), ObservedAt: observedAt);
                 var images = ReadPartAsync(token => reader.ListImagesAsync(token), "images", session, timeout.Token, ct);
                 var volumes = ReadPartAsync(token => reader.ListVolumesAsync(token), "volumes", session, timeout.Token, ct);
                 var networks = ReadPartAsync(token => ReadNetworksAsync(reader, token), "networks", session, timeout.Token, ct);
                 await Task.WhenAll(containers, images, volumes, networks).ConfigureAwait(false);
                 return new WslcSessionInventory(session, await containers.ConfigureAwait(false),
                     await images.ConfigureAwait(false), await volumes.ConfigureAwait(false), await networks.ConfigureAwait(false),
-                    ObservedAt: DateTimeOffset.UtcNow);
+                    ObservedAt: observedAt);
             }
             finally
             {
@@ -133,7 +135,8 @@ public sealed class WslcSessionInventoryReader
         ct.ThrowIfCancellationRequested();
         var after = await DiscoverAsync(ct).ConfigureAwait(false);
         EnsureSameExecutable(executable);
-        return results.Select(result => ContainsGeneration(after, result.Session) ? result : Changed(result.Session)).ToArray();
+        return results.Select(result => ContainsGeneration(after, result.Session)
+            ? result : Changed(result.Session, result.ObservedAt ?? DateTimeOffset.UtcNow)).ToArray();
     }
 
     /// <summary>Reads container lists only, without probing images, volumes or networks.</summary>
@@ -142,14 +145,15 @@ public sealed class WslcSessionInventoryReader
     {
         ValidateSessions(sessions);
         var executable = _executablePath();
+        var discoveredAt = DateTimeOffset.UtcNow;
         var before = await DiscoverAsync(ct).ConfigureAwait(false);
         EnsureSameExecutable(executable);
-        return await ReadContainersAsync(sessions, before, executable, ct, sessionTimeout).ConfigureAwait(false);
+        return await ReadContainersAsync(sessions, before, executable, discoveredAt, ct, sessionTimeout).ConfigureAwait(false);
     }
 
     internal async Task<IReadOnlyList<WslcSessionContainerInventory>> ReadContainersAsync(
         IReadOnlyList<WslcSessionInfo> sessions, IReadOnlyList<WslcSessionInfo> discoveredBefore,
-        string expectedExecutable, CancellationToken ct = default, TimeSpan? sessionTimeout = null)
+        string expectedExecutable, DateTimeOffset discoveredAt, CancellationToken ct = default, TimeSpan? sessionTimeout = null)
     {
         ValidateSessions(sessions);
         ValidateSessions(discoveredBefore);
@@ -160,7 +164,7 @@ public sealed class WslcSessionInventoryReader
         var results = await Task.WhenAll(sessions.Select(async session =>
         {
             if (!ContainsGeneration(discoveredBefore, session))
-                return ChangedContainers(session, DateTimeOffset.UtcNow);
+                return ChangedContainers(session, discoveredAt);
             await gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
@@ -228,8 +232,8 @@ public sealed class WslcSessionInventoryReader
         sessions.Any(session => session.ID == expected.ID && session.CreatorPid == expected.CreatorPid &&
             string.Equals(session.Name, expected.Name, StringComparison.Ordinal));
 
-    private static WslcSessionInventory Changed(WslcSessionInfo session) => new(
-        session, new(null), new(null), new(null), new(null), SessionChanged: true, ObservedAt: DateTimeOffset.UtcNow);
+    private static WslcSessionInventory Changed(WslcSessionInfo session, DateTimeOffset observedAt) => new(
+        session, new(null), new(null), new(null), new(null), SessionChanged: true, ObservedAt: observedAt);
 
     private static WslcSessionContainerInventory ChangedContainers(WslcSessionInfo session, DateTimeOffset observedAt) =>
         new(session, new(null), SessionChanged: true, ObservedAt: observedAt);

@@ -320,12 +320,13 @@
                         VerticalAlignment="Top">
                         <Button
                             AutomationProperties.AutomationId="SendAiDiagnosisButton"
+                            AutomationProperties.Name="{x:Bind SendDiagnosisLabel.Text, Mode=OneWay}"
                             Command="{x:Bind ViewModel.SendAiDiagnosisCommand}"
                             IsEnabled="{x:Bind ViewModel.AiHasPreview, Mode=OneWay}"
                             Style="{ThemeResource AccentButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon FontSize="13" Glyph="&#xE724;" />
-                                <TextBlock x:Uid="Resource_ContainerDetail_023" i18n:Localization.Uid="Resource_ContainerDetail_023" />
+                                <TextBlock x:Name="SendDiagnosisLabel" x:Uid="Resource_ContainerDetail_023" i18n:Localization.Uid="Resource_ContainerDetail_023" />
                             </StackPanel>
                         </Button>
                         <Button
@@ -712,9 +713,7 @@
                                 <TextBlock x:Uid="Resource_ContainerDetail_053" i18n:Localization.Uid="Resource_ContainerDetail_053"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <controls:InfoTip
-                                    Title="{x:Bind helpers:FlagHelp.ContainersSize.Title}"
-                                    Flag="{x:Bind helpers:FlagHelp.ContainersSize.Flag}"
-                                    Text="{x:Bind helpers:FlagHelp.ContainersSize.Text}" />
+                                    Help="{x:Bind helpers:FlagHelp.ContainersSize}" />
                             </StackPanel>
                             <TextBlock
                                 Grid.Row="8"
@@ -775,11 +774,12 @@
                         </Expander.Header>
                         <StackPanel Spacing="8">
                             <Button
+                                AutomationProperties.Name="{x:Bind ConnectNetworkLabel.Text, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.ConnectNetworkCommand}"
                                 Style="{ThemeResource AccentButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <FontIcon FontSize="13" Glyph="&#xE710;" />
-                                    <TextBlock x:Uid="Resource_ContainerDetail_058" i18n:Localization.Uid="Resource_ContainerDetail_058" />
+                                    <TextBlock x:Name="ConnectNetworkLabel" x:Uid="Resource_ContainerDetail_058" i18n:Localization.Uid="Resource_ContainerDetail_058" />
                                 </StackPanel>
                             </Button>
                             <ListView

@@ -101,6 +101,7 @@ public partial class ComposeViewModel : ObservableObject
     private readonly WslcSessionContext _sessionContext;
     private readonly SessionAutomationCoordinator? _sessionAutomation;
     private readonly WslcSessionInventoryReader? _sessionReader;
+    private readonly ManagedSessionService? _managedSessions;
     private readonly ISettingsService? _settings;
     private readonly IWslcSessionSelectionService? _sessionSelection;
     private readonly ILogger<ComposeViewModel> _logger;
@@ -114,9 +115,16 @@ public partial class ComposeViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ManageServicesCommand), nameof(RefreshCommand))]
     private bool _isBusy;
 
+    private Func<string> _statusMessage = () => UiText.Get("Workload_Text_Ready_5fa7aa", "Ready");
+
     /// <summary>Status text displayed above the Compose project list.</summary>
-    [ObservableProperty]
-    private string _statusMessage = UiText.Get("Workload_Text_Ready_5fa7aa", "Ready");
+    public string StatusMessage => _statusMessage();
+
+    private void ShowStatus(Func<string> render)
+    {
+        _statusMessage = render;
+        OnPropertyChanged(nameof(StatusMessage));
+    }
 
     /// <summary>Currently selected Compose project row.</summary>
     [ObservableProperty]
@@ -157,7 +165,7 @@ public partial class ComposeViewModel : ObservableObject
     /// <summary>Refreshes app-owned display text for the current language.</summary>
     public void RefreshLanguage()
     {
-        StatusMessage = UiText.Translate(StatusMessage);
+        OnPropertyChanged(nameof(StatusMessage));
         foreach (var row in Projects) row.RefreshLanguage();
     }
 
@@ -172,7 +180,8 @@ public partial class ComposeViewModel : ObservableObject
         WslcSessionInventoryReader? sessionReader = null,
         ISettingsService? settings = null,
         IWslcSessionSelectionService? sessionSelection = null,
-        ILogger<ComposeViewModel>? logger = null)
+        ILogger<ComposeViewModel>? logger = null,
+        ManagedSessionService? managedSessions = null)
     {
         _store = store;
         _supervisor = supervisor;
@@ -184,6 +193,7 @@ public partial class ComposeViewModel : ObservableObject
         _settings = settings;
         _sessionSelection = sessionSelection;
         _logger = logger ?? NullLogger<ComposeViewModel>.Instance;
+        _managedSessions = managedSessions;
     }
 
     /// <summary>Reloads stored projects and reconciles each row with the current container inventory.</summary>
@@ -192,13 +202,14 @@ public partial class ComposeViewModel : ObservableObject
     {
         var generation = Interlocked.Increment(ref _refreshGeneration);
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Loading_compose_projects_33a0b7", "Loading compose projects…");
+        ShowStatus(() => UiText.Get("Workload_Text_Loading_compose_projects_33a0b7", "Loading compose projects…"));
         try
         {
             IReadOnlyList<ContainerInfo>? containers = null;
             IReadOnlyList<ComposeProject>? projects = null;
             Dictionary<string, IReadOnlyList<ContainerInfo>>? sessionContainers = null;
             string? inventoryError = null;
+            var sessionChanged = false;
             var selection = _sessionContext.CaptureSnapshot();
             var executable = _settings?.WslcPath;
             try
@@ -225,8 +236,8 @@ public partial class ComposeViewModel : ObservableObject
             {
                 containers = null;
                 sessionContainers = null;
-                inventoryError = UiText.Get("CombinedSession_ActionSessionChanged",
-                    "The session changed or is no longer available; refresh before taking action.");
+                sessionChanged = true;
+                inventoryError = null;
             }
 
             projects ??= _store.GetAll();
@@ -261,18 +272,9 @@ public partial class ComposeViewModel : ObservableObject
                 Projects.Add(row);
             }
 
-            StatusMessage = Projects.Count == 0
-                ? UiText.Get("Workload_Text_No_compose_projects_Import_one_to_5185a1", "No compose projects. Import one to get started.")
-                : UiText.Get("Workload_Text_0_project_s_53276f", "{0} project(s)", Projects.Count);
-            if (inventoryError is not null)
-                StatusMessage += UiText.Get("Workload_Text_Container_status_unavailable_0_f892d1", " - Container status unavailable: {0}", inventoryError);
-            else if (incomplete)
-                StatusMessage += UiText.Get("Compose_SessionStatusIncomplete",
-                    " - Some project sessions could not be read; their status is unavailable.");
-            if (_supervisor.ReconciliationWarnings.Count > 0)
-            {
-                StatusMessage += UiText.Get("Workload_Text_Network_attention_f45fdf", " - Network attention: ") + string.Join("; ", _supervisor.ReconciliationWarnings.Select(UiText.TranslateLines));
-            }
+            var projectCount = Projects.Count;
+            var warnings = _supervisor.ReconciliationWarnings.ToArray();
+            ShowStatus(() => ComposeStatusText.Inventory(projectCount, incomplete, sessionChanged, inventoryError, warnings));
         }
         finally
         {
@@ -531,7 +533,9 @@ public partial class ComposeViewModel : ObservableObject
                     _store.Save(project);
             }
             await RefreshAsync();
-            StatusMessage = UiText.Get("Workload_Text_Imported_project_0_1dff8a", "Imported project \"{0}\"", new ComposePreviewProjection(project).Redact(project.Name));
+            var importedName = new ComposePreviewProjection(project).Redact(project.Name);
+            ShowStatus(() => UiText.Get("Workload_Text_Imported_project_0_1dff8a",
+                "Imported project \"{0}\"", importedName));
         }
     }
 
@@ -587,7 +591,7 @@ public partial class ComposeViewModel : ObservableObject
         var launched = await BringUpAsync(project, scope, requireNew: true, ct);
         if (launched && adjustment.Adjusted)
         {
-            StatusMessage = adjustment.Summary;
+            ShowStatus(() => adjustment.DisplaySummary);
         }
 
         return launched
@@ -694,7 +698,9 @@ public partial class ComposeViewModel : ObservableObject
                 return;
             }
 
-            StatusMessage = $"{dialog.OperationLabel} — \"{row.Name}\"…";
+            var operation = request.Operation;
+            var projectName = row.Name;
+            ShowStatus(() => ComposeStatusText.ServiceProgress(operation, projectName));
             using var scope = await ScopeForProjectAsync(row.Project);
             var supervisor = scope?.Supervisor ?? _supervisor;
             var ct = scope?.Lifetime ?? default;
@@ -703,24 +709,20 @@ public partial class ComposeViewModel : ObservableObject
             var outcome = await supervisor.ApplyReviewedAsync(review, confirmed, dialog.SaveReplicaOverrides, ct);
             if (!outcome.AllSucceeded && outcome.Execution is null)
             {
-                StatusMessage = outcome.Message;
+                ShowStatus(() => ComposeStatusText.Review(outcome));
                 return;
             }
             var result = outcome.ToUpResult();
             await RefreshAsync();
-            StatusMessage = result.AllSucceeded
-                ? UiText.Get("Workload_Text_0_completed_for_1_b46404", "{0} completed for \"{1}\"", dialog.OperationLabel, row.Name)
-                : UiText.Get("Workload_Text_0_for_1_some_services_failed_553312", "{0} for \"{1}\" — some services failed", dialog.OperationLabel, row.Name);
-            if (request.Operation is ComposeLifecycleOperation.Up or ComposeLifecycleOperation.Restart)
-            {
-                StatusMessage += UiText.Get("Workload_Text_0_instance_s_started_83484d", " — {0} instance(s) started", result.Started);
-            }
+            ShowStatus(() => outcome.Kind is ComposeReviewOutcomeKind.Cancelled or ComposeReviewOutcomeKind.Blocked
+                ? ComposeStatusText.Review(outcome)
+                : ComposeStatusText.ServiceResult(operation, projectName, result.AllSucceeded, result.Started));
 
             await ShowServiceOutcomesAsync($"{dialog.OperationLabel}: {row.Name}", result, row.Project);
         }
         catch (Exception ex)
         {
-            StatusMessage = UiText.Get("Workload_Text_Service_operation_failed_d4aeef", "Service operation failed");
+            ShowStatus(() => UiText.Get("Workload_Text_Service_operation_failed_d4aeef", "Service operation failed"));
             await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Service_operation_failed_d4aeef", "Service operation failed"), ex.Message);
         }
         finally
@@ -761,7 +763,8 @@ public partial class ComposeViewModel : ObservableObject
         bool requireNew = false, CancellationToken ct = default)
     {
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Bringing_up_0_fc2ceb", "Bringing up \"{0}\"…", project.Name);
+        var projectName = project.Name;
+        ShowStatus(() => UiText.Get("Workload_Text_Bringing_up_0_fc2ceb", "Bringing up \"{0}\"…", projectName));
         try
         {
             var supervisor = scope?.Supervisor ?? _supervisor;
@@ -769,12 +772,14 @@ public partial class ComposeViewModel : ObservableObject
             await RefreshAsync();
             if (result.AllSucceeded)
             {
-                StatusMessage = UiText.Get("Workload_Text_0_applied_1_instance_s_started_b61588", "\"{0}\" applied — {1} instance(s) started", project.Name, result.Started);
+                ShowStatus(() => UiText.Get("Workload_Text_0_applied_1_instance_s_started_b61588",
+                    "\"{0}\" applied — {1} instance(s) started", projectName, result.Started));
             }
             else
             {
                 var failed = result.Services.Where(s => !s.Success).ToList();
-                StatusMessage = UiText.Get("Workload_Text_0_apply_incomplete_1_instance_s_c1d8d4", "\"{0}\" apply incomplete — {1} instance(s) started", project.Name, result.Started);
+                ShowStatus(() => UiText.Get("Workload_Text_0_apply_incomplete_1_instance_s_c1d8d4",
+                    "\"{0}\" apply incomplete — {1} instance(s) started", projectName, result.Started));
 
                 if (failed.Any(f => ComposeProjectSupervisor.IsMountLimitFailure(f.Detail)))
                 {
@@ -810,7 +815,7 @@ public partial class ComposeViewModel : ObservableObject
         catch (Exception ex)
         {
             await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Bring_up_failed_1f4ce8", "Bring up failed"), new ComposePreviewProjection(project).Redact(ex.Message));
-            StatusMessage = UiText.Get("Workload_Text_Error_54a0e8", "Error");
+            ShowStatus(() => UiText.Get("Workload_Text_Error_54a0e8", "Error"));
             return false;
         }
         finally
@@ -840,18 +845,19 @@ public partial class ComposeViewModel : ObservableObject
         }
 
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Bringing_down_0_952aea", "Bringing down \"{0}\"…", row.Name);
+        var projectName = row.Name;
+        ShowStatus(() => UiText.Get("Workload_Text_Bringing_down_0_952aea", "Bringing down \"{0}\"…", projectName));
         try
         {
             using var scope = await ScopeForProjectAsync(row.Project);
             await (scope?.Supervisor ?? _supervisor).DownAsync(row.Name, ct: scope?.Lifetime ?? default);
             await RefreshAsync();
-            StatusMessage = UiText.Get("Workload_Text_0_is_down_5a240a", "\"{0}\" is down", row.Name);
+            ShowStatus(() => UiText.Get("Workload_Text_0_is_down_5a240a", "\"{0}\" is down", projectName));
         }
         catch (Exception ex)
         {
             await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Bring_down_failed_da796d", "Bring down failed"), ex.Message);
-            StatusMessage = UiText.Get("Workload_Text_Error_54a0e8", "Error");
+            ShowStatus(() => UiText.Get("Workload_Text_Error_54a0e8", "Error"));
         }
         finally
         {
@@ -880,7 +886,8 @@ public partial class ComposeViewModel : ObservableObject
         }
 
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Restarting_0_aba7d5", "Restarting \"{0}\"…", row.Name);
+        var projectName = row.Name;
+        ShowStatus(() => UiText.Get("Workload_Text_Restarting_0_aba7d5", "Restarting \"{0}\"…", projectName));
         try
         {
             using var scope = await ScopeForProjectAsync(row.Project);
@@ -891,11 +898,13 @@ public partial class ComposeViewModel : ObservableObject
             await RefreshAsync();
             if (result.AllSucceeded)
             {
-                StatusMessage = UiText.Get("Workload_Text_0_restarted_1_instance_s_started_d1b2df", "\"{0}\" restarted — {1} instance(s) started", row.Name, result.Started);
+                ShowStatus(() => UiText.Get("Workload_Text_0_restarted_1_instance_s_started_d1b2df",
+                    "\"{0}\" restarted — {1} instance(s) started", projectName, result.Started));
             }
             else
             {
-                StatusMessage = UiText.Get("Workload_Text_0_restart_incomplete_1_instance_s_5a55f5", "\"{0}\" restart incomplete — {1} instance(s) started", row.Name, result.Started);
+                ShowStatus(() => UiText.Get("Workload_Text_0_restart_incomplete_1_instance_s_5a55f5",
+                    "\"{0}\" restart incomplete — {1} instance(s) started", projectName, result.Started));
             }
 
             await ShowServiceOutcomesAsync(UiText.Get("Workload_Text_Restart_0_950992", "Restart: {0}", row.Name), result, row.Project);
@@ -903,7 +912,7 @@ public partial class ComposeViewModel : ObservableObject
         catch (Exception ex)
         {
             await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Restart_failed_b8864c", "Restart failed"), ex.Message);
-            StatusMessage = UiText.Get("Workload_Text_Error_54a0e8", "Error");
+            ShowStatus(() => UiText.Get("Workload_Text_Error_54a0e8", "Error"));
         }
         finally
         {
@@ -944,7 +953,8 @@ public partial class ComposeViewModel : ObservableObject
             else
                 await scope.Supervisor.DownAndDeleteAsync(row.Name, removeVolumes: true, scope.Lifetime);
             await RefreshAsync();
-            StatusMessage = UiText.Get("Workload_Text_Removed_0_7285c3", "Removed \"{0}\"", row.Name);
+            var projectName = row.Name;
+            ShowStatus(() => UiText.Get("Workload_Text_Removed_0_7285c3", "Removed \"{0}\"", projectName));
         }
         catch (Exception ex)
         {
@@ -1003,26 +1013,44 @@ public partial class ComposeViewModel : ObservableObject
     private async Task RestartSessionCoreAsync(SessionOperationTarget target)
     {
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Restarting_WSL_session_ab25ce", "Restarting WSL session…");
+        ShowStatus(() => UiText.Get("Workload_Text_Restarting_WSL_session_ab25ce", "Restarting WSL session…"));
         try
         {
             await target.VerifyAsync();
-            var result = await target.Client.RestartSessionAsync();
+            var resumed = false;
+            var success = false;
+            string? errorText = null;
+            if (_managedSessions is not null && target.Selection.Generation is { } generation)
+            {
+                resumed = await _managedSessions.RestartAsync(generation);
+                success = true;
+            }
+            else
+            {
+                var result = await target.Client.RestartSessionAsync();
+                success = result.Success;
+                errorText = result.ErrorText;
+            }
             await RefreshAsync();
-            StatusMessage = result.Success
-                ? UiText.Get("Workload_Text_WSL_session_restarted_mount_slots_released_c52c57", "WSL session restarted — mount slots released. Bring your projects up again.")
-                : UiText.Get("Workload_Text_Restart_failed_b8864c", "Restart failed");
-            if (!result.Success)
+            var sessionName = target.Selection.Target.Name;
+            ShowStatus(() => !success
+                ? UiText.Get("Workload_Text_Restart_failed_b8864c", "Restart failed")
+                : resumed
+                    ? UiText.Get("Workload_Text_WSL_session_restarted_mount_slots_released_c52c57", "WSL session restarted — mount slots released. Bring your projects up again.")
+                    : UiText.Get("WslEngine_NamedSessionTerminated",
+                        "The session {0} was terminated. Start it again from the session list if available, or from the app that created it.",
+                        sessionName ?? UiText.Get("WslEngine_Session_Default", "Default CLI session")));
+            if (!success)
             {
                 await _dialogs.ShowMessageAsync(
                     UiText.Get("Workload_Text_Restart_failed_b8864c", "Restart failed"),
-                    string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardOutput : result.StandardError);
+                    errorText ?? string.Empty);
             }
         }
         catch (Exception ex)
         {
             await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Restart_failed_b8864c", "Restart failed"), ex.Message);
-            StatusMessage = UiText.Get("Workload_Text_Error_54a0e8", "Error");
+            ShowStatus(() => UiText.Get("Workload_Text_Error_54a0e8", "Error"));
         }
         finally
         {

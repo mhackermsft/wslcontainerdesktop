@@ -33,7 +33,7 @@ public partial class VolumesViewModel : ObservableObject
     [System.Text.Json.Serialization.JsonIgnore]
     public string StatusMessageDisplay => _combined is null ? UiText.Translate(StatusMessage)
         : _combined.IsBusy || _combined.HasRefreshFailure || !_combined.HasLoadedSelection ? _combined.StatusText
-        : UiText.Get("Volumes_CombinedSummary", "{0} volumes across {1} active sessions.",
+        : UiText.Get("Volumes_CombinedSummary", "Volumes: {0} · Active sessions: {1}",
             Volumes.Count, _combined.Sessions.Count(session => session.IsAvailable && session.IsSelected));
 
     private readonly IWslcService _wslc;

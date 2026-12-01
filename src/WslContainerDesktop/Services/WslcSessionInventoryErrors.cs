@@ -30,6 +30,10 @@ internal static class WslcSessionInventoryErrors
 
     internal sealed class SystemInfoException() : JsonException(Describe(Kind.InvalidSessions)) { }
 
+    internal static bool IsSessionFailure(Exception error) =>
+        error is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or
+            JsonException or System.ComponentModel.Win32Exception or TimeoutException or OperationCanceledException;
+
     internal static string Describe(Kind kind) => kind switch
     {
         Kind.InvalidSessions => UiText.Get("WslcSystemInfo_InvalidSessions",

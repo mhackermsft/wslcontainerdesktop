@@ -38,7 +38,6 @@
                     Margin="0,0,8,0"
                     Padding="12,6"
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="Open Container AI Assistant"
                     Background="{ThemeResource AccentFillColorSecondaryBrush}"
                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                     CornerRadius="{ThemeResource ControlCornerRadius}"

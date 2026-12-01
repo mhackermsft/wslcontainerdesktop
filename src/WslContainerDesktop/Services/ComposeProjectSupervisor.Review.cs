@@ -93,6 +93,8 @@ public sealed class ComposeReviewOutcome
     public bool AllSucceeded => Kind == ComposeReviewOutcomeKind.Applied;
     /// <summary>Raw execution result kept inside the assembly for callers that need exact state.</summary>
     internal ComposeUpResult? Execution { get; init; }
+    /// <summary>Whether preparation or execution may have changed state before an exception.</summary>
+    internal bool PreparationOrExecutionMayBePartial { get; init; }
     /// <summary>Projects the review outcome back to a regular compose result for legacy callers.</summary>
     internal ComposeUpResult ToUpResult() => Execution ?? new()
     {
@@ -266,6 +268,7 @@ public sealed partial class ComposeProjectSupervisor
         {
             return new() { Kind = ComposeReviewOutcomeKind.Cancelled,
                 Message = "Apply cancelled. Preparation or execution may have completed partially; refresh actual state before retrying.",
+                PreparationOrExecutionMayBePartial = true,
                 RetainedResources = token.Request.Operation == ComposeLifecycleOperation.Up
                     ? RetainedReviewResources(token.Project, token.Plan, false) : [] };
         }
@@ -277,6 +280,7 @@ public sealed partial class ComposeProjectSupervisor
             {
                 Kind = ComposeReviewOutcomeKind.PartialFailure,
                 Message = "Apply failed. Preparation or execution may have completed partially; refresh actual state and review again. Technical values withheld.",
+                PreparationOrExecutionMayBePartial = true,
                 RetainedResources = token.Request.Operation == ComposeLifecycleOperation.Up
                     ? RetainedReviewResources(token.Project, token.Plan, false) : [],
             };

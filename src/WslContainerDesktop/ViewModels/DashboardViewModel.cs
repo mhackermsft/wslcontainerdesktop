@@ -210,9 +210,9 @@ public partial class DashboardViewModel : ObservableObject
         ? _combined.StatusText
         : _combined.OldestRead is { } oldest
             ? UiText.Get("Dashboard_AllSessionsFreshness",
-                "{0} active sessions · {1} networks · {2} endpoints · Oldest inventory read: {3}",
+                "Active sessions: {0} · Networks: {1} · Endpoints: {2} · Oldest inventory read: {3}",
                 ActiveSessions, NetworkCountDisplay, EndpointCountDisplay, oldest.ToLocalTime().ToString("g"))
-            : UiText.Get("Dashboard_AllSessionsCount", "{0} active sessions · {1} networks · {2} endpoints",
+            : UiText.Get("Dashboard_AllSessionsCount", "Active sessions: {0} · Networks: {1} · Endpoints: {2}",
                 ActiveSessions, NetworkCountDisplay, EndpointCountDisplay);
     public string InventoryWarning => string.Join(Environment.NewLine, new[]
     {

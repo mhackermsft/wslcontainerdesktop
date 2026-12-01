@@ -31,7 +31,7 @@ public sealed class WslcSessionContainerActions
     private readonly Func<string> _defaultSessionName;
     private readonly Action<WslcContainerAction, WslcContainerActionTarget> _beforeManagedAction;
     private readonly Action _afterManagedAction;
-    private readonly Action<WslcContainerAction, WslcContainerActionTarget, string> _beforeAnyAction;
+    private readonly Func<WslcContainerAction, WslcContainerActionTarget, string, Action<bool>?> _beforeAnyAction;
     private readonly Action _afterAnyAction;
     private readonly object _gpuCacheGate = new();
     private readonly Dictionary<(string Executable, WslcContainerActionTarget Target, ulong StateChangedAt),
@@ -60,7 +60,7 @@ public sealed class WslcSessionContainerActions
             },
             monitor.RequestRefresh,
             (action, target, executable) =>
-                SuppressManualAction(suppression, action, target, executable, WslcSessionActionGuard.ResolveDefaultSessionName),
+                BeginManualAction(suppression, action, target, executable, WslcSessionActionGuard.ResolveDefaultSessionName),
             monitor.RequestAutomationRefresh,
             createGuardedClient: clients.CreateGuarded)
     {
@@ -68,14 +68,16 @@ public sealed class WslcSessionContainerActions
 
 #endif
 
-    internal static void SuppressManualAction(RestartSuppressionState suppression, WslcContainerAction action,
+    internal static Action<bool>? BeginManualAction(RestartSuppressionState suppression, WslcContainerAction action,
         WslcContainerActionTarget target, string executable, Func<string> defaultSessionName)
     {
         if (action is not (WslcContainerAction.Stop or WslcContainerAction.Kill or WslcContainerAction.Remove))
-            return;
+            return null;
         var targetName = string.Equals(target.Session.Name, defaultSessionName(), StringComparison.Ordinal)
             ? null : target.Session.Name;
-        suppression.Suppress(target.Name, AutomationSessionOwner.Capture(executable, new(targetName)), target.Id);
+        var pending = suppression.BeginPendingStop(target.Name,
+            AutomationSessionOwner.Capture(executable, new(targetName)), target.Id);
+        return success => suppression.CompletePendingStop(pending, success);
     }
 
     internal WslcSessionContainerActions(
@@ -86,7 +88,7 @@ public sealed class WslcSessionContainerActions
         Func<string> defaultSessionName,
         Action<WslcContainerAction, WslcContainerActionTarget> beforeManagedAction,
         Action afterManagedAction,
-        Action<WslcContainerAction, WslcContainerActionTarget, string>? beforeAnyAction = null,
+        Func<WslcContainerAction, WslcContainerActionTarget, string, Action<bool>?>? beforeAnyAction = null,
         Action? afterAnyAction = null,
         Func<WslcSessionInfo, string, bool, IWslcService>? createGuardedClient = null)
     {
@@ -98,7 +100,7 @@ public sealed class WslcSessionContainerActions
         _defaultSessionName = defaultSessionName;
         _beforeManagedAction = beforeManagedAction;
         _afterManagedAction = afterManagedAction;
-        _beforeAnyAction = beforeAnyAction ?? ((_, _, _) => { });
+        _beforeAnyAction = beforeAnyAction ?? ((_, _, _) => null);
         _afterAnyAction = afterAnyAction ?? (() => { });
     }
 
@@ -122,13 +124,14 @@ public sealed class WslcSessionContainerActions
         var managed = WslcSessionActionGuard.IsManaged(_context, target.Session, _defaultSessionName);
         var (client, _) = await PrepareAsync(target, executable, managed: true, ct, guardedClient: true).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        _beforeAnyAction(action, target, executable);
-        if (managed)
-            _beforeManagedAction(action, target);
-
+        Action<bool>? completePendingStop = null;
+        var succeeded = false;
         try
         {
-            return action switch
+            completePendingStop = _beforeAnyAction(action, target, executable);
+            if (managed)
+                _beforeManagedAction(action, target);
+            var result = action switch
             {
                 WslcContainerAction.Start => await client.StartContainerAsync(target.Id, ct).ConfigureAwait(false),
                 WslcContainerAction.Stop => await client.StopContainerAsync(target.Id, ct).ConfigureAwait(false),
@@ -138,13 +141,19 @@ public sealed class WslcSessionContainerActions
                     removeAnonymousVolumes: removeAnonymousVolumes).ConfigureAwait(false),
                 _ => throw new ArgumentOutOfRangeException(nameof(action)),
             };
+            succeeded = result.Success;
+            return result;
         }
 
         finally
         {
-            if (managed)
-                _afterManagedAction();
-            _afterAnyAction();
+            try { completePendingStop?.Invoke(succeeded); }
+            finally
+            {
+                if (managed)
+                    _afterManagedAction();
+                _afterAnyAction();
+            }
         }
     }
 

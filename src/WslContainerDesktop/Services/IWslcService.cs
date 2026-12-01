@@ -84,7 +84,8 @@ public interface IWslcService
     /// <summary>
     /// Starts container work requested by the UI or a background supervisor.
     /// </summary>
-    Task<CommandResult> StartContainerAsync(string id, CancellationToken ct = default, bool explicitStart = true);
+    Task<CommandResult> StartContainerAsync(string id, CancellationToken ct = default, bool explicitStart = true,
+        long? maximumStopVersion = null);
     /// <summary>
     /// Stops container work requested by the UI or a background supervisor.
     /// </summary>

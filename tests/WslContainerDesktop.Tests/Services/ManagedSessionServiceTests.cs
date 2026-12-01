@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #if WINDOWS
+using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Dispatching;
 using WslContainerDesktop.Models;
@@ -38,7 +39,126 @@ public sealed class ManagedSessionServiceTests
         Assert.True(fixture.RemovalGuard.IsBlocked(owner, generation, DateTimeOffset.UtcNow));
         await fixture.Service.StartSavedAsync(definition);
         Assert.False(fixture.RemovalGuard.IsIntentionallyStopped(owner));
-        Assert.False(fixture.RemovalGuard.IsBlocked(owner, Assert.Single(fixture.Snapshot()), DateTimeOffset.UtcNow));
+        var resumedGeneration = Assert.Single(fixture.Snapshot());
+        Assert.NotEqual(generation, resumedGeneration);
+        Assert.False(fixture.RemovalGuard.IsBlocked(owner, resumedGeneration, DateTimeOffset.UtcNow));
+        Assert.True(fixture.RemovalGuard.IsBlocked(owner, generation, DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public async Task StoppingOwnedSessionDrainsLocalAiBeforeTerminatingItsHandle()
+    {
+        using var fixture = new Fixture(withLocalAi: true);
+        var definition = await fixture.Service.CreateAsync("work");
+        var configuration = new AiChatConfiguration(AiProviderKind.Ollama, "http://localhost:11434", "model");
+        using var request = await fixture.EndpointGuard.EnterAsync(configuration,
+            fixture.EndpointGuard.CaptureGeneration(), CancellationToken.None);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = request.Token.Register(() => cancelled.TrySetResult());
+
+        var stop = fixture.Service.StopAsync(definition);
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, fixture.Handles[0].TerminateCount);
+        Assert.Equal(AiProviderKind.None, fixture.Settings.AiProvider);
+        request.Dispose();
+        await stop.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(1, fixture.Handles[0].TerminateCount);
+        Assert.Empty(fixture.Snapshot());
+    }
+
+    [Fact]
+    public async Task RestartingOwnedSessionUsesManagedStopAndStartLifecycle()
+    {
+        using var fixture = new Fixture();
+        var definition = await fixture.Service.CreateAsync("work");
+        var original = Assert.Single(fixture.Snapshot());
+
+        var resumed = await fixture.Service.RestartAsync(original);
+
+        Assert.True(resumed);
+        Assert.True(fixture.Service.IsRunning(definition));
+        Assert.NotEqual(original, Assert.Single(fixture.Snapshot()));
+        Assert.Equal(2, fixture.Handles.Count);
+        Assert.True(fixture.Handles[0].Disposed);
+    }
+
+    [Fact]
+    public async Task RestartingOwnedSessionLeavesRememberedContainersStopped()
+    {
+        using var fixture = new Fixture();
+        var definition = await fixture.Service.CreateAsync("work");
+        var owner = AutomationSessionOwner.Capture(@"C:\wslc.exe", new("work"));
+        fixture.AutostartStore.EnableTracking(owner);
+        fixture.AutostartStore.ReplaceOwned(owner,
+            [new AutostartEntry { Id = "container-id", Name = "web", SessionOwner = owner }]);
+
+        await fixture.Service.RestartAsync(Assert.Single(fixture.Snapshot()));
+
+        Assert.True(fixture.AutostartStore.Tracks(owner));
+        Assert.DoesNotContain(fixture.AutostartStore.Snapshot(),
+            entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner) && !entry.TracksSession);
+        Assert.True(fixture.Service.IsRunning(definition));
+    }
+
+    [Fact]
+    public async Task RestartingDefaultSessionResumesItsPausedLifecycle()
+    {
+        using var fixture = new Fixture();
+        var initial = new WslcSessionInfo
+            { ID = 50, CreatorPid = 60, Name = WslcSessionActionGuard.ResolveDefaultSessionName() };
+        fixture.SetSessions(initial);
+
+        var resumed = await fixture.Service.RestartAsync(initial);
+
+        Assert.True(resumed);
+        Assert.False(fixture.Context.IsDefaultSessionStopped(@"C:\wslc.exe", WslcSessionTarget.Default));
+        Assert.Contains(fixture.Snapshot(), session => session.Name == initial.Name && session.ID != initial.ID);
+        Assert.Equal(1, fixture.ExternalStops);
+        Assert.Equal(1, fixture.ExternalStarts);
+    }
+
+    [Fact]
+    public async Task RestartingDefaultSessionDoesNotResumeRememberedContainers()
+    {
+        using var fixture = new Fixture();
+        var defaultName = WslcSessionActionGuard.ResolveDefaultSessionName();
+        var initial = new WslcSessionInfo { ID = 50, CreatorPid = 60, Name = defaultName };
+        fixture.SetSessions(initial);
+        var defaultOwner = AutomationSessionOwner.Capture(@"C:\wslc.exe", WslcSessionTarget.Default);
+        var namedOwner = AutomationSessionOwner.Capture(@"C:\wslc.exe", new(defaultName));
+        foreach (var owner in new[] { defaultOwner, namedOwner })
+        {
+            fixture.AutostartStore.EnableTracking(owner);
+            fixture.AutostartStore.ReplaceOwned(owner,
+                [new AutostartEntry { Id = "container-id", Name = "web", SessionOwner = owner }]);
+        }
+
+        await fixture.Service.RestartAsync(initial);
+
+        foreach (var owner in new[] { defaultOwner, namedOwner })
+        {
+            Assert.True(fixture.AutostartStore.Tracks(owner));
+            Assert.DoesNotContain(fixture.AutostartStore.Snapshot(),
+                entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner) && !entry.TracksSession);
+        }
+    }
+
+    [Fact]
+    public async Task RestartingExternalNamedSessionQueuesItsAutomaticActionsUntilItStartsAgain()
+    {
+        using var fixture = new Fixture();
+        var initial = new WslcSessionInfo { ID = 50, CreatorPid = 60, Name = "external" };
+        fixture.SetSessions(initial);
+        var owner = AutomationSessionOwner.Capture(@"C:\wslc.exe", new("external"));
+        fixture.AutostartStore.EnableTracking(owner);
+
+        var resumed = await fixture.Service.RestartAsync(initial);
+
+        Assert.False(resumed);
+        Assert.Empty(fixture.Snapshot());
+        Assert.True(fixture.AutostartStore.Tracks(owner));
+        Assert.True(fixture.RemovalGuard.IsIntentionallyStopped(owner));
     }
 
     [Fact]
@@ -520,10 +640,13 @@ public sealed class ManagedSessionServiceTests
         public ManualResetEventSlim ReleaseDeletion { get; } = new(false);
         public List<FakeHandle> Handles { get; } = [];
         public bool FailNextStart { get; set; }
+        public SettingsService Settings { get; }
+        public AiLocalEndpointGuard EndpointGuard { get; } = new();
         private IWslcService? _discovery;
         private ISettingsService? _settings;
 
-        public Fixture(bool corruptSettings = false, TimeSpan? waitTimeout = null, TimeSpan? commandTimeout = null)
+        public Fixture(bool corruptSettings = false, TimeSpan? waitTimeout = null, TimeSpan? commandTimeout = null,
+            bool withLocalAi = false)
         {
             Directory.CreateDirectory(_root);
             Store = new ManagedSessionStore(NullLogger.Instance, Path.Combine(_root, "store"));
@@ -537,6 +660,14 @@ public sealed class ManagedSessionServiceTests
             {
                 WslcPath = @"C:\wslc.exe",
             };
+            Settings = settings;
+            if (withLocalAi)
+            {
+                settings.AiProvider = AiProviderKind.Ollama;
+                settings.AiOllamaEndpoint = "http://localhost:11434";
+                settings.AiOllamaModel = "model";
+                settings.Save();
+            }
             _settings = settings;
             if (corruptSettings)
                 settings.Load();
@@ -597,15 +728,34 @@ public sealed class ManagedSessionServiceTests
                     : Task.CompletedTask, waitForAutostart: WaitForAutostartAsync,
                 stopQuiescenceTimeout: waitTimeout, stopCommandTimeout: commandTimeout,
                 pauseAutostart: PauseAutostartAsync, resumeAutostart: Autostart.ResumeOwnerAsync,
+                clearAutostartHistory: Autostart.ClearOwnerHistoryAsync,
                 createGenerationClient: (target, executable, generation) =>
                     NetworkTestProxy.Create<IWslcService>((method, args) => method.Name switch
                     {
                         nameof(IWslcService.RestartSessionAsync) => StopExternalWithGenerationCheck(
                             target, executable, generation, (CancellationToken)args[0]!),
                         nameof(IWslcService.ListImagesAsync) => StartExternalAsync(target),
+                        nameof(IWslcService.ListContainersAsync) when withLocalAi =>
+                            Task.FromResult<IReadOnlyList<ContainerInfo>>(
+                                [new ContainerInfo { Id = RuntimeId, Name = "wslcd-ollama", StateValue = (int)ContainerState.Running }]),
+                        nameof(IWslcService.InspectContainerAsync) when withLocalAi => Task.FromResult(new CommandResult
+                        {
+                            StandardOutput = JsonSerializer.Serialize(new
+                            {
+                                Id = RuntimeId,
+                                Name = "/wslcd-ollama",
+                                Config = new { Labels = new Dictionary<string, string> { ["com.wslcontainerdesktop.managed"] = "local-ai" } },
+                            }),
+                        }),
                         _ => throw new InvalidOperationException(method.Name),
-                    }));
+                    }),
+                aiRuntimeGuard: withLocalAi
+                    ? new AiRuntimeLifecycleGuard(settings, EndpointGuard, () => { },
+                        action => { action(); return Task.CompletedTask; }, TimeSpan.FromSeconds(5))
+                    : null);
         }
+
+        private const string RuntimeId = "123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0";
 
         private async Task PauseAutostartAsync(AutomationSessionOwner owner, CancellationToken ct)
         {

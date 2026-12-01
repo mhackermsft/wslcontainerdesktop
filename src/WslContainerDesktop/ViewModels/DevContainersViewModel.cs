@@ -125,9 +125,57 @@ public partial class DevContainersViewModel(
     [ObservableProperty]
     private bool _isBusy;
 
+    private Func<string> _statusMessage = () => UiText.Get("Workload_Text_Ready_5fa7aa", "Ready");
+
     /// <summary>Status text shown above the Dev Containers list.</summary>
-    [ObservableProperty]
-    private string _statusMessage = UiText.Get("Workload_Text_Ready_5fa7aa", "Ready");
+    public string StatusMessage => _statusMessage();
+
+    private void ShowStatus(Func<string> render)
+    {
+        _statusMessage = render;
+        OnPropertyChanged(nameof(StatusMessage));
+    }
+
+    private enum Operation { Start, Rebuild, RebuildWithoutCache, Stop, Remove }
+
+    private void ShowProgress(Operation operation, string name) => ShowStatus(() => operation switch
+    {
+        Operation.Start => UiText.Get("DevContainer_StatusStarting", "Starting \"{0}\"…", name),
+        Operation.Rebuild => UiText.Get("DevContainer_StatusRebuilding", "Rebuilding \"{0}\"…", name),
+        Operation.RebuildWithoutCache => UiText.Get("DevContainer_StatusRebuildingNoCache", "Rebuilding \"{0}\" without cache…", name),
+        Operation.Stop => UiText.Get("Workload_Text_Stopping_0_a7625f", "Stopping \"{0}\"…", name),
+        Operation.Remove => UiText.Get("Workload_Text_Removing_0_4bf34d", "Removing \"{0}\"…", name),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null),
+    });
+
+    private void ShowCancelled(Operation operation, string name) => ShowStatus(() => operation switch
+    {
+        Operation.Start => UiText.Get("DevContainer_StatusStartCancelled", "Starting \"{0}\" was cancelled; refresh to check its actual state.", name),
+        Operation.Rebuild => UiText.Get("DevContainer_StatusRebuildCancelled", "Rebuilding \"{0}\" was cancelled; refresh to check its actual state.", name),
+        Operation.RebuildWithoutCache => UiText.Get("DevContainer_StatusRebuildNoCacheCancelled", "Rebuilding \"{0}\" without cache was cancelled; refresh to check its actual state.", name),
+        Operation.Stop => UiText.Get("DevContainer_StatusStopCancelled", "Stopping \"{0}\" was cancelled; refresh to check its actual state.", name),
+        Operation.Remove => UiText.Get("DevContainer_StatusRemoveCancelled", "Removing \"{0}\" was cancelled; refresh to check its actual state.", name),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null),
+    });
+
+    private void ShowNotStarted(string name) =>
+        ShowStatus(() => UiText.Get("DevContainer_StatusNotStarted", "No operation was started for \"{0}\".", name));
+
+    private void ShowFailed(string name) =>
+        ShowStatus(() => UiText.Get("Workload_Text_0_failed_47953d", "{0}: failed", name));
+
+    private static string SuccessStatus(DevContainerOperationResult result) => result.Started switch
+    {
+        { UsesCompose: true } started => UiText.Get("DevContainer_StatusStartedCompose",
+            "Started {0} using Compose service {1}.", started.WorkspaceName, started.TargetName),
+        { UsesCompose: false } started => UiText.Get("DevContainer_StatusStartedContainer",
+            "Started {0} as {1}.", started.WorkspaceName, started.TargetName),
+        _ => result.Detail,
+    };
+
+    private static string FailureTitle(Operation operation) => operation == Operation.Start
+        ? UiText.Get("Workload_Final_9cd854d29b", "Start failed")
+        : UiText.Get("Workload_Text_Rebuild_failed_8da927", "Rebuild failed");
 
     /// <summary>Currently selected Dev Container row.</summary>
     [ObservableProperty]
@@ -136,7 +184,7 @@ public partial class DevContainersViewModel(
     /// <summary>Refreshes app-owned display text for the current language.</summary>
     public void RefreshLanguage()
     {
-        StatusMessage = UiText.Translate(StatusMessage);
+        OnPropertyChanged(nameof(StatusMessage));
         foreach (var row in DevContainers) row.RefreshLanguage();
     }
 
@@ -149,7 +197,7 @@ public partial class DevContainersViewModel(
     {
         var generation = Interlocked.Increment(ref _refreshGeneration);
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Loading_dev_containers_c83356", "Loading dev containers…");
+        ShowStatus(() => UiText.Get("Workload_Text_Loading_dev_containers_c83356", "Loading dev containers…"));
         try
         {
             var rows = new List<DevContainerRow>();
@@ -179,9 +227,10 @@ public partial class DevContainersViewModel(
             if (generation != Volatile.Read(ref _refreshGeneration)) return;
             DevContainers.Clear();
             foreach (var row in rows) DevContainers.Add(row);
-            StatusMessage = DevContainers.Count == 0
+            var count = DevContainers.Count;
+            ShowStatus(() => count == 0
                 ? UiText.Get("Workload_Text_No_dev_containers_Open_a_workspace_3fac89", "No dev containers. Open a workspace folder to import one.")
-                : UiText.Get("Workload_Text_0_dev_container_s_88a6a2", "{0} dev container(s)", DevContainers.Count);
+                : UiText.Get("Workload_Text_0_dev_container_s_88a6a2", "{0} dev container(s)", count));
         }
         finally
         {
@@ -217,7 +266,8 @@ public partial class DevContainersViewModel(
 
             store.Save(config);
             await RefreshAsync();
-            StatusMessage = UiText.Get("Workload_Text_Imported_0_94041e", "Imported \"{0}\"", config.Name);
+            var name = config.Name;
+            ShowStatus(() => UiText.Get("Workload_Text_Imported_0_94041e", "Imported \"{0}\"", name));
         }
         finally
         {
@@ -236,7 +286,7 @@ public partial class DevContainersViewModel(
         }
 
         await RunOperationAsync(row, (scope, config) => scope.Supervisor.UpAsync(config, ct: scope.Lifetime,
-            approveHostCommandsAsync: hostCommandPresenter.ConfirmAsync), UiText.Get("Workload_Text_Starting_aeed4d", "Starting"), UiText.Get("Workload_Final_9cd854d29b", "Start failed"));
+            approveHostCommandsAsync: hostCommandPresenter.ConfirmAsync), Operation.Start);
     }
 
     /// <summary>Rebuilds and starts the selected Dev Container.</summary>
@@ -250,7 +300,7 @@ public partial class DevContainersViewModel(
         }
 
         await RunOperationAsync(row, (scope, config) => scope.Supervisor.UpAsync(config, rebuild: true, ct: scope.Lifetime,
-            approveHostCommandsAsync: hostCommandPresenter.ConfirmAsync), UiText.Get("Workload_Text_Rebuilding_c3a834", "Rebuilding"), UiText.Get("Workload_Text_Rebuild_failed_8da927", "Rebuild failed"));
+            approveHostCommandsAsync: hostCommandPresenter.ConfirmAsync), Operation.Rebuild);
     }
 
     /// <summary>Rebuilds the selected Dev Container without using the image build cache.</summary>
@@ -264,7 +314,7 @@ public partial class DevContainersViewModel(
         }
 
         await RunOperationAsync(row, (scope, config) => scope.Supervisor.UpAsync(config, rebuild: true, noCache: true, ct: scope.Lifetime,
-            approveHostCommandsAsync: hostCommandPresenter.ConfirmAsync), UiText.Get("Workload_Text_Rebuilding_without_cache_1f1e26", "Rebuilding without cache"), UiText.Get("Workload_Text_Rebuild_failed_8da927", "Rebuild failed"));
+            approveHostCommandsAsync: hostCommandPresenter.ConfirmAsync), Operation.RebuildWithoutCache);
     }
 
     /// <summary>Stops the selected Dev Container.</summary>
@@ -283,21 +333,27 @@ public partial class DevContainersViewModel(
         }
 
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Stopping_0_a7625f", "Stopping \"{0}\"…", row.Name);
+        var name = row.Name;
+        ShowProgress(Operation.Stop, name);
         try
         {
             using var scope = await sessions.OpenAsync(row.Config, allowChoice: true, startDefault: false);
-            if (scope is null) return;
+            if (scope is null) { ShowCancelled(Operation.Stop, name); return; }
             var config = await EnsureOwnedAsync(row.Config, scope, requireExisting: true);
-            if (config is null) return;
+            if (config is null) { ShowNotStarted(name); return; }
             await scope.Target.VerifyAsync();
             await scope.Supervisor.StopAsync(config, scope.Lifetime);
             await RefreshAsync();
-            StatusMessage = UiText.Get("Workload_Text_Stopped_0_9ae09a", "Stopped \"{0}\"", row.Name);
+            ShowStatus(() => UiText.Get("Workload_Text_Stopped_0_9ae09a", "Stopped \"{0}\"", name));
+        }
+        catch (OperationCanceledException)
+        {
+            ShowCancelled(Operation.Stop, name);
         }
         catch (Exception ex)
         {
-            await dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Stop_failed_68349a", "Stop failed"), ex.Message);
+            ShowFailed(name);
+            await dialogs.ShowLocalizedMessageAsync(UiText.Get("Workload_Text_Stop_failed_68349a", "Stop failed"), ex.Message);
         }
         finally
         {
@@ -321,27 +377,37 @@ public partial class DevContainersViewModel(
         }
 
         BeginBusyOperation();
-        StatusMessage = UiText.Get("Workload_Text_Removing_0_4bf34d", "Removing \"{0}\"…", row.Name);
+        var name = row.Name;
+        ShowProgress(Operation.Remove, name);
         try
         {
             using var scope = await sessions.OpenAsync(row.Config, allowChoice: true, startDefault: false);
-            if (scope is null) return;
+            if (scope is null) { ShowCancelled(Operation.Remove, name); return; }
             if (!await dialogs.ShowLocalizedConfirmAsync(() => (
                     UiText.Get("Workload_Text_Remove_dev_container_89dc8e", "Remove dev container"),
                     UiText.Get("DevContainer_RemoveConfirmation",
                         "Stop, remove, and forget \"{0}\" in session {1}?", row.Name, scope.Target.DisplayName),
                     UiText.Get("Workload_Text_Remove_c3812f", "Remove"),
-                    UiText.Get("Workload_Text_Cancel_19766e", "Cancel")))) return;
+                    UiText.Get("Workload_Text_Cancel_19766e", "Cancel"))))
+            {
+                ShowCancelled(Operation.Remove, name);
+                return;
+            }
             var config = await EnsureOwnedAsync(row.Config, scope, requireExisting: row.Config.SessionOwner?.IsValid != true);
-            if (config is null) return;
+            if (config is null) { ShowNotStarted(name); return; }
             await scope.Target.VerifyAsync();
             await scope.Supervisor.RemoveAsync(config, scope.Lifetime);
             await RefreshAsync();
-            StatusMessage = UiText.Get("Workload_Text_Removed_0_7285c3", "Removed \"{0}\"", row.Name);
+            ShowStatus(() => UiText.Get("Workload_Text_Removed_0_7285c3", "Removed \"{0}\"", name));
+        }
+        catch (OperationCanceledException)
+        {
+            ShowCancelled(Operation.Remove, name);
         }
         catch (Exception ex)
         {
-            await dialogs.ShowMessageAsync(UiText.Get("Workload_Final_7a91db72b7", "Remove failed"), ex.Message);
+            ShowFailed(name);
+            await dialogs.ShowLocalizedMessageAsync(UiText.Get("Workload_Final_7a91db72b7", "Remove failed"), ex.Message);
         }
         finally
         {
@@ -379,7 +445,7 @@ public partial class DevContainersViewModel(
 
     private async Task RunOperationAsync(DevContainerRow row,
         Func<DevContainerSessionScope, DevContainerConfig, Task<DevContainerOperationResult>> operation,
-        string progress, string failureTitle)
+        Operation action)
     {
         if (IsBusy)
         {
@@ -387,31 +453,35 @@ public partial class DevContainersViewModel(
         }
 
         BeginBusyOperation();
-        StatusMessage = $"{progress} \"{row.Name}\"…";
+        var name = row.Name;
+        ShowProgress(action, name);
         try
         {
             using var scope = await sessions.OpenAsync(row.Config, allowChoice: true);
-            if (scope is null) return;
+            if (scope is null) { ShowCancelled(action, name); return; }
             var config = await EnsureOwnedAsync(row.Config, scope, requireExisting: false);
-            if (config is null) return;
+            if (config is null) { ShowNotStarted(name); return; }
             await scope.Target.VerifyAsync();
             var result = await operation(scope, config);
             await RefreshAsync();
-            StatusMessage = result.Success ? result.Detail : UiText.Get("Workload_Text_0_failed_47953d", "{0}: failed", row.Name);
+            if (result.Success)
+                ShowStatus(() => SuccessStatus(result));
+            else
+                ShowFailed(name);
             if (!result.Success)
             {
-                await dialogs.ShowMessageAsync(failureTitle, result.Detail);
+                await dialogs.ShowLocalizedMessageAsync(FailureTitle(action), result.Detail);
             }
 
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = UiText.Get("Workload_Text_0_1_cancelled_969bd2", "{0} \"{1}\" cancelled.", progress, row.Name);
+            ShowCancelled(action, name);
         }
         catch (Exception ex)
         {
-            StatusMessage = UiText.Get("Workload_Text_0_failed_47953d", "{0}: failed", row.Name);
-            await dialogs.ShowMessageAsync(failureTitle, ex.Message);
+            ShowFailed(name);
+            await dialogs.ShowLocalizedMessageAsync(FailureTitle(action), ex.Message);
         }
         finally
         {

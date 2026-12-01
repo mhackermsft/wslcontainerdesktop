@@ -26,11 +26,11 @@
         </Style>
     </Page.Resources>
 
-    <ScrollViewer>
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel
             MaxWidth="880"
             Margin="24,16,24,24"
-            HorizontalAlignment="Stretch"
+            HorizontalAlignment="Center"
             Spacing="16">
 
             <TextBlock Style="{ThemeResource TitleTextBlockStyle}" x:Uid="Settings_Title" i18n:Localization.Uid="Settings_Title" />
@@ -48,14 +48,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Language_Label" i18n:Localization.Uid="Settings_Language_Label" />
+                            <TextBlock x:Name="LanguageLabel" x:Uid="Settings_Language_Label" i18n:Localization.Uid="Settings_Language_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Language_Help" i18n:Localization.Uid="Settings_Language_Help" />
+                                x:Uid="Settings_Language_Help" i18n:Localization.Uid="Settings_Language_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <ComboBox
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind LanguageLabel.Text, Mode=OneWay}"
                             MinWidth="160"
                             ItemsSource="{x:Bind ViewModel.LanguageOptions}"
                             ItemTemplate="{StaticResource LocalizedOptionTemplate}"
@@ -131,14 +132,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Behavior_CloseToTray_Label" i18n:Localization.Uid="Settings_Behavior_CloseToTray_Label" />
+                            <TextBlock x:Name="CloseToTrayLabel" x:Uid="Settings_Behavior_CloseToTray_Label" i18n:Localization.Uid="Settings_Behavior_CloseToTray_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Behavior_CloseToTray_Help" i18n:Localization.Uid="Settings_Behavior_CloseToTray_Help" />
+                                x:Uid="Settings_Behavior_CloseToTray_Help" i18n:Localization.Uid="Settings_Behavior_CloseToTray_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch x:Uid="Settings_Toggle" i18n:Localization.Uid="Settings_Toggle"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind CloseToTrayLabel.Text, Mode=OneWay}"
                             MinWidth="0"
                             IsOn="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
                     </Grid>
@@ -149,7 +151,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Behavior_Animations_Label" i18n:Localization.Uid="Settings_Behavior_Animations_Label" />
+                            <TextBlock x:Uid="Settings_Behavior_Animations_Label" i18n:Localization.Uid="Settings_Behavior_Animations_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -168,14 +170,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Behavior_StartMinimized_Label" i18n:Localization.Uid="Settings_Behavior_StartMinimized_Label" />
+                            <TextBlock x:Name="StartMinimizedLabel" x:Uid="Settings_Behavior_StartMinimized_Label" i18n:Localization.Uid="Settings_Behavior_StartMinimized_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Behavior_StartMinimized_Help" i18n:Localization.Uid="Settings_Behavior_StartMinimized_Help" />
+                                x:Uid="Settings_Behavior_StartMinimized_Help" i18n:Localization.Uid="Settings_Behavior_StartMinimized_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch x:Uid="Settings_Toggle" i18n:Localization.Uid="Settings_Toggle"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind StartMinimizedLabel.Text, Mode=OneWay}"
                             MinWidth="0"
                             IsOn="{x:Bind ViewModel.StartMinimized, Mode=TwoWay}" />
                     </Grid>
@@ -186,7 +189,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Behavior_Restart_Label" i18n:Localization.Uid="Settings_Behavior_Restart_Label" />
+                            <TextBlock x:Uid="Settings_Behavior_Restart_Label" i18n:Localization.Uid="Settings_Behavior_Restart_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -205,7 +208,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Behavior_SignIn_Label" i18n:Localization.Uid="Settings_Behavior_SignIn_Label" />
+                            <TextBlock x:Uid="Settings_Behavior_SignIn_Label" i18n:Localization.Uid="Settings_Behavior_SignIn_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -225,14 +228,16 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Behavior_Refresh_Label" i18n:Localization.Uid="Settings_Behavior_Refresh_Label" />
+                            <TextBlock x:Name="RefreshIntervalLabel" x:Uid="Settings_Behavior_Refresh_Label" i18n:Localization.Uid="Settings_Behavior_Refresh_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Behavior_Refresh_Help" i18n:Localization.Uid="Settings_Behavior_Refresh_Help" />
+                                x:Uid="Settings_Behavior_Refresh_Help" i18n:Localization.Uid="Settings_Behavior_Refresh_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <NumberBox
+                            x:Name="RefreshIntervalBox"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind RefreshIntervalLabel.Text, Mode=OneWay}"
                             MinWidth="120"
                             Maximum="120"
                             Minimum="2"
@@ -254,14 +259,15 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Spacing="2">
-                        <TextBlock x:Uid="Settings_Theme_Label" i18n:Localization.Uid="Settings_Theme_Label" />
+                        <TextBlock x:Name="ThemeLabel" x:Uid="Settings_Theme_Label" i18n:Localization.Uid="Settings_Theme_Label" TextWrapping="Wrap" />
                         <TextBlock
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            x:Uid="Settings_Theme_Help" i18n:Localization.Uid="Settings_Theme_Help" />
+                            x:Uid="Settings_Theme_Help" i18n:Localization.Uid="Settings_Theme_Help" TextWrapping="Wrap" />
                     </StackPanel>
                     <ComboBox
                         Grid.Column="1"
+                        AutomationProperties.Name="{x:Bind ThemeLabel.Text, Mode=OneWay}"
                         MinWidth="160"
                         ItemsSource="{x:Bind ViewModel.ThemeOptions}"
                         ItemTemplate="{StaticResource LocalizedOptionTemplate}"
@@ -282,14 +288,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Notify_Master_Label" i18n:Localization.Uid="Settings_Notify_Master_Label" />
+                            <TextBlock x:Name="NotifyMasterLabel" x:Uid="Settings_Notify_Master_Label" i18n:Localization.Uid="Settings_Notify_Master_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Notify_Master_Help" i18n:Localization.Uid="Settings_Notify_Master_Help" />
+                                x:Uid="Settings_Notify_Master_Help" i18n:Localization.Uid="Settings_Notify_Master_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch x:Uid="Settings_Toggle" i18n:Localization.Uid="Settings_Toggle"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind NotifyMasterLabel.Text, Mode=OneWay}"
                             MinWidth="0"
                             IsOn="{x:Bind ViewModel.NotificationsEnabled, Mode=TwoWay}" />
                     </Grid>
@@ -300,14 +307,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Notify_Image_Label" i18n:Localization.Uid="Settings_Notify_Image_Label" />
+                            <TextBlock x:Name="NotifyImageLabel" x:Uid="Settings_Notify_Image_Label" i18n:Localization.Uid="Settings_Notify_Image_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Notify_Image_Help" i18n:Localization.Uid="Settings_Notify_Image_Help" />
+                                x:Uid="Settings_Notify_Image_Help" i18n:Localization.Uid="Settings_Notify_Image_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch x:Uid="Settings_Toggle" i18n:Localization.Uid="Settings_Toggle"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind NotifyImageLabel.Text, Mode=OneWay}"
                             MinWidth="0"
                             IsEnabled="{x:Bind ViewModel.NotificationsEnabled, Mode=OneWay}"
                             IsOn="{x:Bind ViewModel.NotifyImageEvents, Mode=TwoWay}" />
@@ -319,14 +327,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Notify_Stopped_Label" i18n:Localization.Uid="Settings_Notify_Stopped_Label" />
+                            <TextBlock x:Name="NotifyStoppedLabel" x:Uid="Settings_Notify_Stopped_Label" i18n:Localization.Uid="Settings_Notify_Stopped_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Notify_Stopped_Help" i18n:Localization.Uid="Settings_Notify_Stopped_Help" />
+                                x:Uid="Settings_Notify_Stopped_Help" i18n:Localization.Uid="Settings_Notify_Stopped_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch x:Uid="Settings_Toggle" i18n:Localization.Uid="Settings_Toggle"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind NotifyStoppedLabel.Text, Mode=OneWay}"
                             MinWidth="0"
                             IsEnabled="{x:Bind ViewModel.NotificationsEnabled, Mode=OneWay}"
                             IsOn="{x:Bind ViewModel.NotifyContainerEvents, Mode=TwoWay}" />
@@ -338,14 +347,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Notify_Engine_Label" i18n:Localization.Uid="Settings_Notify_Engine_Label" />
+                            <TextBlock x:Name="NotifyEngineLabel" x:Uid="Settings_Notify_Engine_Label" i18n:Localization.Uid="Settings_Notify_Engine_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                x:Uid="Settings_Notify_Engine_Help" i18n:Localization.Uid="Settings_Notify_Engine_Help" />
+                                x:Uid="Settings_Notify_Engine_Help" i18n:Localization.Uid="Settings_Notify_Engine_Help" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch x:Uid="Settings_Toggle" i18n:Localization.Uid="Settings_Toggle"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind NotifyEngineLabel.Text, Mode=OneWay}"
                             MinWidth="0"
                             IsEnabled="{x:Bind ViewModel.NotificationsEnabled, Mode=OneWay}"
                             IsOn="{x:Bind ViewModel.NotifyEngineEvents, Mode=TwoWay}" />
@@ -366,7 +376,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock x:Uid="Settings_Ai_Enable_Label" i18n:Localization.Uid="Settings_Ai_Enable_Label" />
+                            <TextBlock x:Name="AiEnabledLabel" x:Uid="Settings_Ai_Enable_Label" i18n:Localization.Uid="Settings_Ai_Enable_Label" TextWrapping="Wrap" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -375,6 +385,7 @@
                         </StackPanel>
                         <ToggleSwitch x:Uid="Settings_Toggle" i18n:Localization.Uid="Settings_Toggle"
                             Grid.Column="1"
+                            AutomationProperties.Name="{x:Bind AiEnabledLabel.Text, Mode=OneWay}"
                             MinWidth="0"
                             IsOn="{x:Bind ViewModel.AiFeaturesEnabled, Mode=TwoWay}" />
                     </Grid>
@@ -444,13 +455,14 @@
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button
                                     AutomationProperties.AutomationId="SetUpLocalAiButton"
+                                    AutomationProperties.Name="{x:Bind SetUpOllamaLabel.Text, Mode=OneWay}"
                                     Command="{x:Bind ViewModel.SetUpLocalAiCommand}"
                                     IsEnabled="{x:Bind ViewModel.CanQuickStartOllama, Mode=OneWay}"
                                     Style="{ThemeResource AccentButtonStyle}"
                                     Visibility="{x:Bind ViewModel.ShowLocalSetupButtons, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon FontSize="13" Glyph="&#xE945;" />
-                                        <TextBlock x:Uid="Settings_Ai_SetupOllama" i18n:Localization.Uid="Settings_Ai_SetupOllama" />
+                                        <TextBlock x:Name="SetUpOllamaLabel" x:Uid="Settings_Ai_SetupOllama" i18n:Localization.Uid="Settings_Ai_SetupOllama" />
                                     </StackPanel>
                                 </Button>
                                 <Button
@@ -516,6 +528,7 @@
                         AutomationProperties.AutomationId="AiProviderComboBox"
                         x:Uid="Settings_Ai_Provider_Header" i18n:Localization.Uid="Settings_Ai_Provider_Header"
                         MinWidth="260"
+                        IsEnabled="{x:Bind ViewModel.CanEditAiProvider, Mode=OneWay}"
                         ItemsSource="{x:Bind ViewModel.AiProviderOptions}"
                         ItemTemplate="{StaticResource LocalizedOptionTemplate}"
                         SelectedIndex="{x:Bind ViewModel.SelectedAiProviderIndex, Mode=TwoWay}" />
@@ -534,6 +547,7 @@
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
                         x:Uid="Settings_Ai_ProviderSettings_Header" i18n:Localization.Uid="Settings_Ai_ProviderSettings_Header"
+                        IsEnabled="{x:Bind ViewModel.CanEditAiProvider, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.ShowAiProviderSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Spacing="10">
                             <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.ShowGitHubCopilotSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
@@ -689,6 +703,7 @@
                     </Grid>
                     <Expander
                         AutomationProperties.AutomationId="AiCapabilityStatusExpander"
+                        AutomationProperties.Name="{x:Bind ViewModel.AiCapabilityHeadline, Mode=OneWay}"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
                         Header="{x:Bind ViewModel.AiCapabilityHeadline, Mode=OneWay}">
@@ -838,7 +853,8 @@
                     <TextBlock
                         FontSize="12"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        x:Uid="Settings_About_Tagline" i18n:Localization.Uid="Settings_About_Tagline" />
+                        x:Uid="Settings_About_Tagline" i18n:Localization.Uid="Settings_About_Tagline"
+                        TextWrapping="Wrap" />
                     <StackPanel Margin="-12,0,0,0" Orientation="Horizontal">
                         <HyperlinkButton x:Uid="Settings_About_Learn" i18n:Localization.Uid="Settings_About_Learn" NavigateUri="https://aka.ms/wslc" />
                         <HyperlinkButton x:Uid="Settings_About_GitHub" i18n:Localization.Uid="Settings_About_GitHub" NavigateUri="{x:Bind ViewModel.RepositoryUri}" />

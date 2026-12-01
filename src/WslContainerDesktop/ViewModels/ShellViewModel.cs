@@ -120,7 +120,7 @@ public partial class ShellViewModel : ObservableObject
                     .Select(choice => choice.Session).ToArray(), at);
                 foreach (var observation in _combined.SessionObservations)
                     _sessionStatuses.ObserveContainers(new(observation.Session, observation.Containers,
-                        observation.SessionChanged, observation.ObservedAt));
+                        observation.SessionChanged, observation.ContainersObservedAt ?? observation.ObservedAt));
             }
             RefreshSessionStatus();
         };
@@ -226,12 +226,12 @@ public partial class ShellViewModel : ObservableObject
                 ? UiText.Get("Shell_OneSessionActive", "1 session active")
                 : UiText.Get("Shell_SessionsActive", "{0} sessions active", active),
             SessionIndicatorState.Attention or SessionIndicatorState.Failed =>
-                UiText.Get("Shell_SessionsAttention", "{0} sessions · needs attention", values.Length),
+                UiText.Get("Shell_SessionsAttention", "Sessions: {0} · needs attention", values.Length),
             SessionIndicatorState.Paused when values.Any(item => item.State == SessionIndicatorState.Removing) =>
-                UiText.Get("Shell_SessionsRemoving", "{0} sessions · removing", values.Length),
+                UiText.Get("Shell_SessionsRemoving", "Sessions: {0} · removing", values.Length),
             SessionIndicatorState.Paused when values.Length > 0 =>
-                UiText.Get("Shell_SessionsPaused", "{0} sessions · paused", values.Length),
-            _ => UiText.Get("Shell_SessionsUnconfirmed", "{0} sessions · status not confirmed", values.Length),
+                UiText.Get("Shell_SessionsPaused", "Sessions: {0} · paused", values.Length),
+            _ => UiText.Get("Shell_SessionsUnconfirmed", "Sessions: {0} · status not confirmed", values.Length),
         };
         EngineStatusBrush = new SolidColorBrush(overall switch
         {
@@ -252,7 +252,7 @@ public partial class ShellViewModel : ObservableObject
                 _ => UiText.Get("Shell_SessionUnknown", "Not recently checked"),
             };
             var counts = item.Running is { } running && item.Total is { } total
-                ? UiText.Get("Shell_SessionCounts", "{0}/{1} containers running", running, total)
+                ? UiText.Get("Shell_SessionCounts", "Running containers: {0}/{1}", running, total)
                 : UiText.Get("Shell_SessionCountsUnknown", "Container count unavailable");
             var checkedAt = item.ObservedAt is { } at
                 ? UiText.Get("Shell_SessionChecked", "Last checked: {0}", at.ToLocalTime().ToString("g"))

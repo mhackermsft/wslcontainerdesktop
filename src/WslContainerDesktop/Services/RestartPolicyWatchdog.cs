@@ -200,6 +200,14 @@ public sealed class RestartPolicyWatchdog : IDisposable
         var policies = _settings.RestartPolicies
             .Where(p => p.Enabled && p.IsValid &&
                 _legacyOwners.OwnerFor(p)?.Matches(_settings.WslcPath, observation.Selection.Target) == true)
+            .Select(p => new RestartPolicyConfig
+            {
+                ContainerName = p.ContainerName,
+                SessionOwner = _legacyOwners.OwnerFor(p),
+                Policy = p.Policy,
+                MaxRestarts = p.MaxRestarts,
+                Enabled = p.Enabled,
+            })
             .ToList();
 
         // Containers that also have a health check are owned by the HealthWatchdog; don't fight it.
@@ -232,6 +240,12 @@ public sealed class RestartPolicyWatchdog : IDisposable
             if (rt.InProgress)
             {
                 continue;
+            }
+            if (rt.Policy != policy.Policy || rt.MaxRestarts != policy.MaxRestarts)
+            {
+                rt.Policy = policy.Policy;
+                rt.MaxRestarts = policy.MaxRestarts;
+                rt.Exhausted = false;
             }
 
             var container = containers.FirstOrDefault(c =>
@@ -273,9 +287,7 @@ public sealed class RestartPolicyWatchdog : IDisposable
                 continue;
             }
 
-            var suppressed = _suppression.IsSuppressed(policy.ContainerName,
-                AutomationSessionOwner.Capture(_settings.WslcPath, observation.Selection.Target));
-            if (suppressed && policy.Policy != RestartPolicyKind.Always)
+            if (IsSuppressedForPolicy(policy, observation.Selection))
             {
                 continue;
             }
@@ -318,26 +330,27 @@ public sealed class RestartPolicyWatchdog : IDisposable
             // on-failure only restarts after a non-zero exit. Other policies restart unconditionally.
             if (policy.Policy == RestartPolicyKind.OnFailure && await ExitedCleanlyAsync(container.Id, ct).ConfigureAwait(false))
             {
-                rt.Exhausted = true; // a clean exit is terminal for on-failure
+                if (IsStillActive(policy, snapshot))
+                    rt.Exhausted = true; // a clean exit is terminal for on-failure
                 return;
             }
 
-            rt.LastAttempt = _clock.GetUtcNow();
-            rt.RestartCount++;
-
-            Notify(UiText.Get("Automation_RestartingTitle", "Restarting {0}", policy.ContainerName),
-                UiText.Get("Automation_Restarting", "Container exited; restarting (attempt {0} of {1}).",
-                    rt.RestartCount, policy.MaxRestarts), snapshot);
-
             await VerifyScopeAsync(ct).ConfigureAwait(false);
             var latest = _observation;
+            var startVersion = _suppression.Version;
             if (latest is null || latest.Selection != snapshot ||
                 !latest.Containers.Any(item => item.Id == container.Id &&
                     item.StateChangedAt == container.StateChangedAt &&
                     item.State is ContainerState.Created or ContainerState.Stopped) ||
-                !IsStillActive(policy, snapshot))
+                !IsStillActive(policy, snapshot) || IsSuppressedForPolicy(policy, snapshot))
                 return;
-            var start = await _wslc.StartContainerAsync(container.Id, ct, explicitStart: false).ConfigureAwait(false);
+            rt.LastAttempt = _clock.GetUtcNow();
+            rt.RestartCount++;
+            var start = await _wslc.StartContainerAsync(container.Id, ct, explicitStart: false,
+                maximumStopVersion: startVersion).ConfigureAwait(false);
+            Notify(UiText.Get("Automation_RestartingTitle", "Restarting {0}", policy.ContainerName),
+                UiText.Get("Automation_Restarting", "Container exited; restarting (attempt {0} of {1}).",
+                    rt.RestartCount, policy.MaxRestarts), snapshot);
             if (!start.Success)
             {
                 _logger.LogDebug("Restart of {Name} failed: {Detail}", policy.ContainerName,
@@ -347,6 +360,11 @@ public sealed class RestartPolicyWatchdog : IDisposable
         catch (OperationCanceledException)
         {
             // shutting down
+        }
+        catch (RestartSuppressionState.StartBlockedException)
+        {
+            rt.RestartCount--;
+            rt.LastAttempt = default;
         }
         catch (Exception ex)
         {
@@ -390,10 +408,25 @@ public sealed class RestartPolicyWatchdog : IDisposable
         _settings.RestartPolicies.Any(p =>
             p.Enabled && p.IsValid &&
             _legacyOwners.OwnerFor(p)?.Matches(_settings.WslcPath, snapshot.Target) == true &&
-            string.Equals(p.ContainerName, policy.ContainerName, StringComparison.Ordinal));
+            string.Equals(p.ContainerName, policy.ContainerName, StringComparison.Ordinal) &&
+            p.Policy == policy.Policy && p.MaxRestarts == policy.MaxRestarts) &&
+        !_settings.HealthChecks.Any(h =>
+            h.Enabled && h.IsValid && h.MaxRestarts > 0 && h.DesiredHealth?.IsDisabled != true &&
+            _legacyOwners.OwnerFor(h)?.Matches(_settings.WslcPath, snapshot.Target) == true &&
+            string.Equals(h.ContainerName, policy.ContainerName, StringComparison.Ordinal));
+
+    private bool IsSuppressedForPolicy(RestartPolicyConfig policy, WslcSessionContext.SelectionSnapshot snapshot)
+    {
+        var owner = AutomationSessionOwner.Capture(_settings.WslcPath, snapshot.Target);
+        return _suppression.HasPendingStop(policy.ContainerName, owner) ||
+            policy.Policy != RestartPolicyKind.Always &&
+            _suppression.IsCommittedSuppressed(policy.ContainerName, owner);
+    }
 
     /// <summary>Returns whether user stop intent currently suppresses restarts for this container.</summary>
     public bool IsRestartSuppressed(string containerName) => _suppression.IsSuppressed(containerName, CurrentOwner());
+
+    internal long CaptureStopVersion() => _suppression.Version;
 
     private AutomationSessionOwner CurrentOwner() =>
         AutomationSessionOwner.Capture(_settings.WslcPath, _sessionContext.Capture());
@@ -435,6 +468,8 @@ public sealed class RestartPolicyWatchdog : IDisposable
         public DateTimeOffset? RunningSince;
         public int RestartCount;
         public bool Exhausted;
+        public RestartPolicyKind? Policy;
+        public int MaxRestarts;
         public DateTimeOffset LastAttempt = DateTimeOffset.MinValue;
         public volatile bool InProgress;
     }

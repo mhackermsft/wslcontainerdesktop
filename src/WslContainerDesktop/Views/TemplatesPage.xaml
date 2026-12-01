@@ -111,7 +111,7 @@
                         Grid.Column="2"
                         VerticalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource UiTextConverter}}"
+                        Text="{x:Bind ViewModel.Status.Text, Mode=OneWay}"
                         TextWrapping="Wrap" />
                 </Grid>
             </Border>
@@ -237,6 +237,7 @@
                                     Orientation="Horizontal"
                                     Spacing="8">
                                     <Button
+                                        AutomationProperties.Name="{x:Bind LaunchAccessibleName, Mode=OneWay}"
                                         Click="LaunchButton_Click"
                                         IsEnabled="{x:Bind CanLaunch, Mode=OneWay}"
                                         MinWidth="122"

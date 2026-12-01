@@ -462,8 +462,9 @@ directory. Workspaces without host initialization commands are unaffected.
   the action stops instead of silently switching to another session. Rows require a fresh scan after changing the
   engine path or when their session changes. Kubernetes remains separate.
 - Opening Settings checks active sessions for the app-managed local AI runtime; this one-time check
-  can wake an idle session. Removing that runtime keeps the selected AI provider, because another
-  session or an external runtime might still be using it.
+  can wake an idle session. Before removing that runtime, the app disconnects a selected AI provider
+  using its local address and stops its active requests. Providers using other addresses stay selected.
+  The saved endpoint and model remain available if you explicitly select the provider again.
 - **Automatic actions need a session.** Existing health and restart rules, Compose projects, and
   automatic-start work pause normally when you stop their session, without an attention warning.
   Starting the session again resumes them and retries remembered starts automatically.

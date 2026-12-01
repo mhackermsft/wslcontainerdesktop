@@ -91,9 +91,8 @@ public partial class TemplatesViewModel : ObservableObject
     [ObservableProperty]
     private bool _showHidden;
 
-    /// <summary>Bindable state for status message used by the view.</summary>
-    [ObservableProperty]
-    private string _statusMessage = UiText.Get("Workload_Text_Pick_a_template_to_get_started_e1abfd", "Pick a template to get started.");
+    /// <summary>Bindable status that retains its original message inputs across language changes.</summary>
+    public TemplateStatusMessage Status { get; } = new();
 
     /// <summary>Value for groups shown or edited by the view.</summary>
     public ObservableCollection<TemplateGroup> Groups { get; } = new();
@@ -150,7 +149,7 @@ public partial class TemplatesViewModel : ObservableObject
     /// <summary>Refreshes labels from the catalog while preserving custom template contents.</summary>
     public void RefreshLanguage()
     {
-        StatusMessage = UiText.Translate(StatusMessage);
+        Status.RefreshLanguage();
         foreach (var template in _catalog.Templates) template.RefreshLanguage();
         foreach (var group in Groups) group.RefreshLanguage();
         UpdateDeploymentState();
@@ -212,11 +211,11 @@ public partial class TemplatesViewModel : ObservableObject
         {
             if (e.Health is WslContainerDesktop.Tray.EngineHealth.Healthy or WslContainerDesktop.Tray.EngineHealth.Degraded)
             {
-                try { _combined.UpdateManagedContainers(e.Session, e.ExecutablePath, e.Containers); }
+                try { _combined.UpdateManagedContainers(e.Session, e.ExecutablePath, e.Containers, e.ObservedAt); }
                 catch (InvalidOperationException ex)
                 {
                     _logger.LogWarning(ex, "Could not identify the default session for template status.");
-                    StatusMessage = ex.Message;
+                    Status.ShowRaw(ex.Message);
                 }
             }
         });
@@ -246,7 +245,7 @@ public partial class TemplatesViewModel : ObservableObject
         catch (InvalidOperationException ex)
         {
             _logger.LogWarning(ex, "Could not identify template deployment sessions.");
-            StatusMessage = ex.Message;
+            Status.ShowRaw(ex.Message);
         }
     }
 
@@ -255,10 +254,14 @@ public partial class TemplatesViewModel : ObservableObject
     /// onto <c>name-2</c>, <c>name-3</c> rather than disturbing what is already running — so the
     /// gallery has to talk about a specific one rather than "the" deployment.
     /// </summary>
-    /// <param name="Label">What the user sees, e.g. "sqlserver-2".</param>
     /// <param name="Target">Container name, or Compose project name.</param>
+    /// <param name="IsDefaultSession">Whether the CLI's default session owns this deployment.</param>
     public sealed record TemplateDeployment(
-        string Label, string Target, bool IsCompose, WslcSessionInfo Session, ContainerInfo? Container);
+        string Target, bool IsCompose, WslcSessionInfo Session, ContainerInfo? Container, bool IsDefaultSession)
+    {
+        /// <summary>Deployment name with a localized default-session label when appropriate.</summary>
+        public string Label => TemplateStatusMessage.DeploymentLabel(Target, Session.Name, IsDefaultSession);
+    }
 
     /// <summary>Finds deployments without merging identities from different sessions.</summary>
     private List<TemplateDeployment> FindDeployments(StackTemplate template)
@@ -273,7 +276,6 @@ public partial class TemplatesViewModel : ObservableObject
             var containers = group.Select(row => row.Container!).ToArray();
             var target = string.Equals(session.Name, defaultName, StringComparison.Ordinal)
                 ? WslcSessionTarget.Default : new WslcSessionTarget(session.Name);
-            var label = target.Name is null ? UiText.Get("WslEngine_Session_Default", "Default CLI session") : session.Name;
             if (template.Kind == StackTemplateKind.Compose)
             {
                 var (_, projectName) = ResolveComposeConfig(template);
@@ -288,8 +290,7 @@ public partial class TemplatesViewModel : ObservableObject
                         containers.Any(container => container.Name.TrimStart('/').StartsWith(
                             project.Name + "_", StringComparison.OrdinalIgnoreCase));
                     if (ownsVisibleContainer)
-                        found.Add(new(UiText.Get("Template_DeploymentSession", "{0} · {1}", project.Name, label),
-                            project.Name, IsCompose: true, session, null));
+                        found.Add(new(project.Name, IsCompose: true, session, null, target.Name is null));
                 }
             }
             else
@@ -302,8 +303,7 @@ public partial class TemplatesViewModel : ObservableObject
                     var name = container.Name.TrimStart('/');
                     if (TemplateDeploymentNaming.IsBaseOrSuffixed(name, configured) &&
                         !found.Any(d => d.Target == name && d.Session == session))
-                        found.Add(new(UiText.Get("Template_DeploymentSession", "{0} · {1}", name, label),
-                            name, IsCompose: false, session, container));
+                        found.Add(new(name, IsCompose: false, session, container, target.Name is null));
                 }
             }
         }
@@ -399,7 +399,7 @@ public partial class TemplatesViewModel : ObservableObject
     /// <summary>Helper for the report launch failure workflow in this view model.</summary>
     private async Task ReportLaunchFailureAsync(Exception error)
     {
-        StatusMessage = UiText.Get("Workload_Text_Launch_failed_1755d5", "Launch failed");
+        Status.Show(() => UiText.Get("Workload_Text_Launch_failed_1755d5", "Launch failed"));
         await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Launch_failed_1755d5", "Launch failed"),
             UiText.Get("Workload_Text_The_launch_could_not_complete_Check_6eee79", "The launch could not complete. Check the container engine and retry.\n\n{0}", error.Message));
     }
@@ -513,9 +513,10 @@ public partial class TemplatesViewModel : ObservableObject
         }
 
         var removeVolumes = volumesCheck.IsChecked == true;
+        var templateText = TemplateStatusMessage.CaptureTemplate(template);
 
         template.IsRemoving = true;
-        StatusMessage = UiText.Get("Workload_Text_Removing_0_8e3a5e", "Removing {0}…", template.DisplayName);
+        Status.Show(() => UiText.Get("Workload_Text_Removing_0_8e3a5e", "Removing {0}…", templateText.Name));
         try
         {
             if (template.Kind == StackTemplateKind.Compose)
@@ -527,16 +528,16 @@ public partial class TemplatesViewModel : ObservableObject
                 await RemoveContainerAsync(target, removeVolumes);
             }
 
-            StatusMessage = removeVolumes
+            Status.Show(() => removeVolumes
                 ? UiText.Get("Template_RemovedWithCleanup", "{0} removed with the requested volume cleanup.", target.Label)
-                : UiText.Get("Workload_Text_0_1_removed_ae80f8", "{0}{1} removed.", target.Label, string.Empty);
+                : UiText.Get("Workload_Text_0_1_removed_ae80f8", "{0}{1} removed.", target.Label, string.Empty));
             _monitor.RequestRefresh();
             await _combined.RefreshAllAsync();
         }
         catch (Exception ex)
         {
             await _dialogs.ShowMessageAsync(UiText.Get("Workload_Final_7a91db72b7", "Remove failed"), ex.Message);
-            StatusMessage = UiText.Get("Workload_Final_7a91db72b7", "Remove failed");
+            Status.Show(() => UiText.Get("Workload_Final_7a91db72b7", "Remove failed"));
             _monitor.RequestRefresh();
             await _combined.RefreshAllAsync();
         }
@@ -586,7 +587,9 @@ public partial class TemplatesViewModel : ObservableObject
         _userTemplates.Delete(template.Id);
         _configs.Delete(template.Id);
         _visibility.SetHidden(template.Id, false);
-        StatusMessage = UiText.Get("Workload_Text_Deleted_the_0_template_cdabb5", "Deleted the \"{0}\" template.", template.DisplayName);
+        var deletedName = template.Name;
+        Status.Show(() => UiText.Get("Workload_Text_Deleted_the_0_template_cdabb5",
+            "Deleted the \"{0}\" template.", deletedName));
     }
 
     /// <summary>Opens the editor to author a brand-new user template, saving it on confirm.</summary>
@@ -620,8 +623,7 @@ public partial class TemplatesViewModel : ObservableObject
     /// <summary>Helper for the show editor workflow in this view model.</summary>
     private async Task ShowEditorAsync(StackTemplate? source, bool isDuplicate)
     {
-        var categories = _catalog.Templates.Select(t => t.Category);
-        var dialog = new TemplateEditorDialog(categories, source, isDuplicate);
+        var dialog = new TemplateEditorDialog(_catalog.Templates, source, isDuplicate);
         if (await _dialogs.ShowDialogAsync(dialog) != ContentDialogResult.Primary || dialog.Result is null)
         {
             return;
@@ -632,8 +634,13 @@ public partial class TemplatesViewModel : ObservableObject
         _configs.Delete(template.Id);
         _userTemplates.Save(template);
 
-        var verb = source is null ? UiText.Get("Workload_Text_Created_d70b9e", "Created") : (isDuplicate ? UiText.Get("Workload_Text_Created_a_copy_e721ce", "Created a copy") : UiText.Get("Workload_Text_Saved_b5c120", "Saved"));
-        StatusMessage = $"{verb}: \"{template.Name}\".";
+        var (key, english) = source is null
+            ? ("Template_Status_Created", "Created: \"{0}\".")
+            : isDuplicate
+                ? ("Template_Status_Copied", "Created a copy: \"{0}\".")
+                : ("Template_Status_Saved", "Saved: \"{0}\".");
+        var name = template.Name;
+        Status.Show(() => UiText.Get(key, english, name));
     }
 
     /// <summary>True when the user has at least one custom/imported template that could be exported.</summary>
@@ -718,7 +725,9 @@ public partial class TemplatesViewModel : ObservableObject
         }
 
         _userTemplates.SaveRange(toSave);
-        StatusMessage = UiText.Get("Workload_Text_Imported_0_template_s_6e2106", "Imported {0} template(s).", toSave.Count);
+        var importedCount = toSave.Count;
+        Status.Show(() => UiText.Get("Workload_Text_Imported_0_template_s_6e2106",
+            "Imported {0} template(s).", importedCount));
     }
 
     /// <summary>Helper for the make unique id workflow in this view model.</summary>
@@ -880,19 +889,24 @@ public partial class TemplatesViewModel : ObservableObject
         var adjustment = await new DeploymentConflictResolver(client).ResolveAsync(options);
         if (adjustment.Adjusted)
         {
-            var again = await _dialogs.ShowConfirmAsync(
-                UiText.Get("Workload_Text_0_is_already_deployed_314a85", "{0} is already deployed", template.DisplayName),
-                UiText.Get("Workload_Text_Launch_another_one_It_runs_alongside_a9e08c", "Launch another one? It runs alongside the existing deployment as \"{0}\", with its own ports and its own data volumes, so neither can affect the other's data.\n\n{1}\n\nTo replace the existing deployment instead, remove it first.", options.Name, adjustment.Summary),
-                UiText.Get("Workload_Text_Launch_another_c189f3", "Launch another"));
+            var display = TemplateStatusMessage.CaptureTemplate(template);
+            var deploymentName = options.Name;
+            var again = await _dialogs.ShowLocalizedConfirmAsync(() => (
+                UiText.Get("Workload_Text_0_is_already_deployed_314a85", "{0} is already deployed", display.Name),
+                UiText.Get("Workload_Text_Launch_another_one_It_runs_alongside_a9e08c", "Launch another one? It runs alongside the existing deployment as \"{0}\", with its own ports and its own data volumes, so neither can affect the other's data.\n\n{1}\n\nTo replace the existing deployment instead, remove it first.", deploymentName, adjustment.DisplayPlan),
+                UiText.Get("Workload_Text_Launch_another_c189f3", "Launch another"),
+                UiText.Get("Workload_Text_Cancel_19766e", "Cancel")));
             if (!again)
             {
-                StatusMessage = UiText.Get("Workload_Text_Launch_cancelled_c36806", "Launch cancelled.");
+                Status.Show(() => UiText.Get("Workload_Text_Launch_cancelled_c36806", "Launch cancelled."));
                 return;
             }
         }
 
+        var templateText = TemplateStatusMessage.CaptureTemplate(template);
         IsBusy = true;
-        StatusMessage = UiText.Get("Workload_Text_Starting_0_downloading_the_image_if_1a0af8", "Starting {0}… downloading the image if needed, this can take a moment.", template.DisplayName);
+        Status.Show(() => UiText.Get("Workload_Text_Starting_0_downloading_the_image_if_1a0af8",
+            "Starting {0}… downloading the image if needed, this can take a moment.", templateText.Name));
         try
         {
             // `wslc run` auto-pulls if the image is absent, so refresh Azure auth first.
@@ -905,15 +919,13 @@ public partial class TemplatesViewModel : ObservableObject
             if (!result.Success)
             {
                 await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Launch_failed_1755d5", "Launch failed"), result.ErrorText);
-                StatusMessage = UiText.Get("Workload_Text_Launch_failed_1755d5", "Launch failed");
+                Status.Show(() => UiText.Get("Workload_Text_Launch_failed_1755d5", "Launch failed"));
             }
             else
             {
-                var note = NoteClause(template);
                 // Name the deployment that actually started; "MySQL started" would be ambiguous once
                 // more than one exists.
-                var started = adjustment.Adjusted ? UiText.Get("Workload_Text_0_started_as_1_d8356c", "{0} started as \"{1}\"", template.DisplayName, options.Name) : UiText.Get("Workload_Text_0_started_43003e", "{0} started", template.DisplayName);
-                StatusMessage = UiText.Get("Workload_Text_0_1_See_it_in_the_60c2ff", "{0}{1}. See it in the Containers view.", started, note);
+                Status.ShowContainerStarted(template, adjustment.Adjusted ? options.Name : null);
                 _monitor.RequestRefresh();
                 await _combined.RefreshAllAsync();
             }
@@ -924,14 +936,6 @@ public partial class TemplatesViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// The template's note as a clause that can be composed into a longer sentence. Notes are
-    /// authored as sentences and usually end in a period, which produced "…password "mysql".. See it
-    /// in the Containers view." once a status line continued after one.
-    /// </summary>
-    private static string NoteClause(StackTemplate template) =>
-        string.IsNullOrWhiteSpace(template.DisplayNote) ? string.Empty : $" — {template.DisplayNote.TrimEnd('.', ' ')}";
-
     /// <summary>Resolves the compose YAML/name to use: the saved config if present, else defaults.</summary>
     private (string Yaml, string? Name) ResolveComposeConfig(StackTemplate template)
     {
@@ -940,11 +944,6 @@ public partial class TemplatesViewModel : ObservableObject
         var name = !string.IsNullOrWhiteSpace(saved?.ComposeProjectName) ? saved!.ComposeProjectName : template.ComposeProjectName;
         return (yaml, name);
     }
-
-    /// <summary>Notes GPU passthrough when the deployed runtime asked for it. The container's GPU
-    /// badge confirms the access itself; this only reports what was requested.</summary>
-    private static string Acceleration(OpenWebUiPlanner.Plan? plan) =>
-        plan is { UsesGpu: true } ? UiText.Get("Workload_Text_using_your_GPU_4b145b", " using your GPU") : string.Empty;
 
     /// <summary>Helper for the launch compose workflow in this view model.</summary>
     private async Task LaunchComposeAsync(StackTemplate template, WslcSessionSelection destination)
@@ -976,25 +975,27 @@ public partial class TemplatesViewModel : ObservableObject
                 var choice = await _dialogs.ShowDialogAsync(chooser);
                 if (choice == ContentDialogResult.None)
                 {
-                    StatusMessage = UiText.Get("Workload_Text_Launch_cancelled_c36806", "Launch cancelled.");
+                    Status.Show(() => UiText.Get("Workload_Text_Launch_cancelled_c36806", "Launch cancelled."));
                     return;
                 }
                 model = choice == ContentDialogResult.Primary ? chooser.Model : string.Empty;
             }
         }
 
+        var templateText = TemplateStatusMessage.CaptureTemplate(template);
         IsBusy = true;
-        StatusMessage = UiText.Get("Workload_Text_Reviewing_0_no_images_or_services_2159fa", "Reviewing {0}… no images or services are changed before confirmation.", template.DisplayName);
+        Status.Show(() => UiText.Get("Workload_Text_Reviewing_0_no_images_or_services_2159fa",
+            "Reviewing {0}… no images or services are changed before confirmation.", templateText.Name));
         try
         {
             var deployed = await _compose.ImportAndUpAsync(yaml, suggestedName: name, scope: scope);
             if (deployed is null)
             {
-                StatusMessage = UiText.Get("Workload_Text_Compose_launch_was_cancelled_blocked_or_41a796", "Compose launch was cancelled, blocked, or incomplete. Check Compose details and refresh actual state before retrying.");
+                Status.Show(() => UiText.Get("Workload_Text_Compose_launch_was_cancelled_blocked_or_41a796",
+                    "Compose launch was cancelled, blocked, or incomplete. Check Compose details and refresh actual state before retrying."));
                 return;
             }
             await _combined.RefreshAllAsync();
-            var note = NoteClause(template);
             if (plan is { ReusesExistingRuntime: true })
             {
                 // The web UI resolves Ollama by alias, so the reused runtime joins this project's
@@ -1002,27 +1003,36 @@ public partial class TemplatesViewModel : ObservableObject
                 // silently lists no models.
                 var network = deployed.Networks.Single().Name;
                 var attach = await planner.AttachExistingAsync(plan.ExistingOllamaId!, scope.Lifetime, network);
-                StatusMessage = attach.Success
-                    ? UiText.Get("Workload_Text_0_launched_using_the_existing_1_ee72be", "{0} launched using the existing \"{1}\" runtime{2}.", template.DisplayName, plan.ExistingOllamaName, note)
-                    : UiText.Get("Workload_Text_0_started_but_1_could_not_6165d9", "{0} started, but \"{1}\" could not join the {2} network, so no models will appear. Connect it from the Networks page.", template.DisplayName, plan.ExistingOllamaName, network);
+                var runtimeName = plan.ExistingOllamaName;
+                if (attach.Success)
+                    Status.ShowComposeReused(template, runtimeName);
+                else
+                    Status.Show(() => UiText.Get("Workload_Text_0_started_but_1_could_not_6165d9",
+                        "{0} started, but \"{1}\" could not join the {2} network, so no models will appear. Connect it from the Networks page.",
+                        templateText.Name, runtimeName, network));
             }
             else if (!string.IsNullOrEmpty(model))
             {
-                StatusMessage = UiText.Get("Workload_Text_Downloading_0_this_can_take_several_8294ec", "Downloading {0}… this can take several minutes.", model);
+                Status.Show(() => UiText.Get("Workload_Text_Downloading_0_this_can_take_several_8294ec",
+                    "Downloading {0}… this can take several minutes.", model));
                 if (!deployed.AppliedServices.TryGetValue("ollama", out var runtime) ||
                     string.IsNullOrWhiteSpace(runtime.ContainerId))
                     throw new InvalidOperationException(UiText.Get("Deployment_OllamaIdentityMissing",
                         "The new Ollama container could not be identified. No model was downloaded."));
                 var pull = await planner.InstallModelAsync(model, scope.Lifetime, runtime.ContainerId);
-                StatusMessage = pull.Success
-                    ? UiText.Get("Workload_Text_0_is_ready_with_1_2_12e6ac", "{0} is ready with {1}{2}{3}.", template.DisplayName, model, Acceleration(plan), note)
-                    : UiText.Get("Workload_Text_0_started_but_1_could_not_c04bc8", "{0} started, but {1} could not be downloaded. Open the web UI and pull a model there, or retry from the container's terminal.", template.DisplayName, model);
+                if (pull.Success)
+                    Status.ShowComposeModelReady(template, model, plan is { UsesGpu: true });
+                else
+                    Status.Show(() => UiText.Get("Workload_Text_0_started_but_1_could_not_c04bc8",
+                        "{0} started, but {1} could not be downloaded. Open the web UI and pull a model there, or retry from the container's terminal.",
+                        templateText.Name, model));
             }
             else
             {
-                StatusMessage = plan is null
-                    ? UiText.Get("Workload_Text_0_launched_1_See_it_in_2da307", "{0} launched{1}. See it in the Containers view.", template.DisplayName, note)
-                    : UiText.Get("Workload_Text_0_launched_without_a_model_1_c556f5", "{0} launched without a model{1}{2}. Add one from the web UI before chatting.", template.DisplayName, Acceleration(plan), note);
+                if (plan is null)
+                    Status.ShowComposeLaunched(template);
+                else
+                    Status.ShowComposeWithoutModel(template, plan.UsesGpu);
             }
             _monitor.RequestRefresh();
         }
@@ -1048,8 +1058,9 @@ public partial class TemplatesViewModel : ObservableObject
         }
 
         using var scope = await _sessionAutomation.GetComposeScopeAsync(destination);
+        var templateText = TemplateStatusMessage.CaptureTemplate(template);
         IsBusy = true;
-        StatusMessage = UiText.Get("Workload_Text_Launching_0_3dad1d", "Launching {0}…", template.DisplayName);
+        Status.Show(() => UiText.Get("Workload_Text_Launching_0_3dad1d", "Launching {0}…", templateText.Name));
         try
         {
             if (await _compose.ImportAndUpAsync(
@@ -1057,7 +1068,8 @@ public partial class TemplatesViewModel : ObservableObject
                 suggestedName: string.IsNullOrWhiteSpace(dialog.ProjectName) ? template.ComposeProjectName : dialog.ProjectName,
                 scope: scope) is null)
             {
-                StatusMessage = UiText.Get("Workload_Text_Compose_launch_was_cancelled_blocked_or_e9222d", "Compose launch was cancelled, blocked, or incomplete. Saved template defaults were not changed; check Compose details.");
+                Status.Show(() => UiText.Get("Workload_Text_Compose_launch_was_cancelled_blocked_or_e9222d",
+                    "Compose launch was cancelled, blocked, or incomplete. Saved template defaults were not changed; check Compose details."));
                 return;
             }
             // Preserve template defaults unless the reviewed deployment completed successfully.
@@ -1067,7 +1079,7 @@ public partial class TemplatesViewModel : ObservableObject
                 ComposeYaml = dialog.Yaml,
                 ComposeProjectName = string.IsNullOrWhiteSpace(dialog.ProjectName) ? null : dialog.ProjectName,
             });
-            StatusMessage = UiText.Get("Workload_Text_0_launched_680a32", "{0} launched", template.DisplayName);
+            Status.Show(() => UiText.Get("Workload_Text_0_launched_680a32", "{0} launched", templateText.Name));
             await _combined.RefreshAllAsync();
         }
         finally

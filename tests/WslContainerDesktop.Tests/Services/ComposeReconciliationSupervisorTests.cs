@@ -700,6 +700,25 @@ public sealed class ComposeReconciliationSupervisorTests
     }
 
     [Fact]
+    public async Task FailedConcurrentStopIsNotPersistedAsComposeStopIntent()
+    {
+        var fixture = new Fixture();
+        await UpSuccessfullyAsync(fixture);
+        RestartSuppressionState.PendingStop? pending = null;
+        fixture.BeforeCapabilities = () =>
+        {
+            pending ??= fixture.Suppression.BeginPendingStop("demo_web", fixture.CurrentOwner, "demo_web");
+            return Task.CompletedTask;
+        };
+
+        await UpSuccessfullyAsync(fixture);
+        Assert.NotNull(pending);
+        fixture.Suppression.CompletePendingStop(pending.Value, success: false);
+
+        Assert.False(fixture.SavedProject!.AppliedServices["web"].ManuallyStopped);
+    }
+
+    [Fact]
     public async Task InstanceReplacementAfterPreflightCannotBeMutatedOrRecordedAsApplied()
     {
         var fixture = new Fixture();
@@ -975,23 +994,44 @@ public sealed class ComposeReconciliationSupervisorTests
     }
 
     [Fact]
-    public async Task TransientReadoptionInspectFailurePreservesExistingPolicyObjects()
+    public async Task ReadoptionInspectFailureRemovesSupervisionForUnverifiedService()
     {
         var fixture = new Fixture();
         fixture.Project.Services[0].Restart = RestartPolicyKind.Always;
         await UpSuccessfullyAsync(fixture);
-        var restart = Assert.Single(fixture.RestartPolicies);
-        var health = new HealthCheckConfig { ContainerName = "demo_web", Command = "retained-probe" };
-        fixture.HealthChecks.Add(health);
+        Assert.Single(fixture.RestartPolicies);
+        fixture.HealthChecks.Add(new()
+        {
+            ContainerName = "demo_web",
+            Command = "retained-probe",
+            SessionOwner = AutomationSessionOwner.Capture("wslc", WslcSessionTarget.Default),
+        });
         fixture.Engine.InspectionErrors["demo_web"] = "WSLC_E_ACCESS_DENIED";
         fixture.Engine.Mutations.Clear();
 
         await fixture.Supervisor.ReconcileAsync();
 
         Assert.NotEmpty(fixture.Supervisor.ReconciliationWarnings);
-        Assert.Same(restart, Assert.Single(fixture.RestartPolicies));
-        Assert.Same(health, Assert.Single(fixture.HealthChecks));
+        Assert.Empty(fixture.RestartPolicies);
+        Assert.Empty(fixture.HealthChecks);
         Assert.Empty(fixture.Engine.Mutations);
+    }
+
+    [Fact]
+    public async Task SuccessfulReadoptionClearsPriorServiceWarning()
+    {
+        var fixture = new Fixture();
+        fixture.Project.Services[0].Restart = RestartPolicyKind.Always;
+        await UpSuccessfullyAsync(fixture);
+        fixture.Engine.InspectionErrors["demo_web"] = "WSLC_E_ACCESS_DENIED";
+        await fixture.Supervisor.ReconcileAsync();
+        Assert.NotEmpty(fixture.Supervisor.ReconciliationWarnings);
+
+        fixture.Engine.InspectionErrors.Clear();
+        await fixture.Supervisor.ReconcileAsync();
+
+        Assert.Empty(fixture.Supervisor.ReconciliationWarnings);
+        Assert.Equal("demo_web", Assert.Single(fixture.RestartPolicies).ContainerName);
     }
 
     [Theory]

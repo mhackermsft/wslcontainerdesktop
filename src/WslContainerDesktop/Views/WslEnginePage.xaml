@@ -49,6 +49,7 @@
                 <!-- Actions  -->
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Command="{x:Bind ViewModel.RestartSessionCommand}" Style="{ThemeResource AccentButtonStyle}"
+                        AutomationProperties.Name="{x:Bind RestartSessionLabel.Text, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanRestartSelectedSession, Mode=OneWay}">
                         <ToolTipService.ToolTip>
                             <ToolTip>
@@ -61,10 +62,11 @@
                         </ToolTipService.ToolTip>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                            <TextBlock x:Uid="Resource_WslEngine_002" i18n:Localization.Uid="Resource_WslEngine_002" />
+                            <TextBlock x:Name="RestartSessionLabel" x:Uid="Resource_WslEngine_002" i18n:Localization.Uid="Resource_WslEngine_002" />
                         </StackPanel>
                     </Button>
                     <Button Command="{x:Bind ViewModel.ShutdownWslCommand}"
+                        AutomationProperties.Name="{x:Bind ShutdownWslLabel.Text, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanManageSessions, Mode=OneWay}">
                         <ToolTipService.ToolTip>
                             <ToolTip>
@@ -77,14 +79,15 @@
                         </ToolTipService.ToolTip>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE7E8;" />
-                            <TextBlock x:Uid="Resource_WslEngine_003" i18n:Localization.Uid="Resource_WslEngine_003" />
+                            <TextBlock x:Name="ShutdownWslLabel" x:Uid="Resource_WslEngine_003" i18n:Localization.Uid="Resource_WslEngine_003" />
                         </StackPanel>
                     </Button>
                     <Button Command="{x:Bind ViewModel.RefreshCommand}"
+                        AutomationProperties.Name="{x:Bind RefreshEngineLabel.Text, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanManageSessions, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                            <TextBlock x:Uid="Resource_WslEngine_004" i18n:Localization.Uid="Resource_WslEngine_004" />
+                            <TextBlock x:Name="RefreshEngineLabel" x:Uid="Resource_WslEngine_004" i18n:Localization.Uid="Resource_WslEngine_004" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -344,9 +347,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock x:Uid="Resource_WslEngine_012" i18n:Localization.Uid="Resource_WslEngine_012" VerticalAlignment="Center" />
                                     <controls:InfoTip
-                                        Title="{x:Bind helpers:FlagHelp.WslPreRelease.Title}"
-                                        Flag="{x:Bind helpers:FlagHelp.WslPreRelease.Flag}"
-                                        Text="{x:Bind helpers:FlagHelp.WslPreRelease.Text}" />
+                                        Help="{x:Bind helpers:FlagHelp.WslPreRelease}" />
                                 </StackPanel>
                             </ToggleSwitch.Header>
                         </ToggleSwitch>

@@ -60,10 +60,11 @@
                     Grid.Column="0"
                     HorizontalSpacing="8"
                     VerticalSpacing="8">
-                    <Button Command="{x:Bind ViewModel.RunCommand}" Style="{ThemeResource AccentButtonStyle}">
+                    <Button Command="{x:Bind ViewModel.RunCommand}" Style="{ThemeResource AccentButtonStyle}"
+                        AutomationProperties.Name="{x:Bind RunContainerLabel.Text, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE768;" />
-                            <TextBlock x:Uid="Resource_Containers_002" i18n:Localization.Uid="Resource_Containers_002" />
+                            <TextBlock x:Name="RunContainerLabel" x:Uid="Resource_Containers_002" i18n:Localization.Uid="Resource_Containers_002" />
                         </StackPanel>
                     </Button>
                     <Button x:Uid="Resource_Containers_003" i18n:Localization.Uid="Resource_Containers_003"
@@ -74,16 +75,18 @@
                             <TextBlock x:Uid="Resource_Containers_004" i18n:Localization.Uid="Resource_Containers_004" />
                         </StackPanel>
                     </Button>
-                    <Button Command="{x:Bind ViewModel.RefreshCommand}">
+                    <Button Command="{x:Bind ViewModel.RefreshCommand}"
+                        AutomationProperties.Name="{x:Bind RefreshContainersLabel.Text, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                            <TextBlock x:Uid="Resource_Containers_005" i18n:Localization.Uid="Resource_Containers_005" />
+                            <TextBlock x:Name="RefreshContainersLabel" x:Uid="Resource_Containers_005" i18n:Localization.Uid="Resource_Containers_005" />
                         </StackPanel>
                     </Button>
-                    <Button Command="{x:Bind ViewModel.PruneCommand}">
+                    <Button Command="{x:Bind ViewModel.PruneCommand}"
+                        AutomationProperties.Name="{x:Bind PruneContainersLabel.Text, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                            <TextBlock x:Uid="Resource_Containers_006" i18n:Localization.Uid="Resource_Containers_006" />
+                            <TextBlock x:Name="PruneContainersLabel" x:Uid="Resource_Containers_006" i18n:Localization.Uid="Resource_Containers_006" />
                         </StackPanel>
                     </Button>
                     <ToggleButton x:Uid="Resource_Containers_007" i18n:Localization.Uid="Resource_Containers_007" IsChecked="{x:Bind ViewModel.IsSelectionMode, Mode=TwoWay}" >
@@ -99,12 +102,11 @@
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
                     Spacing="8">
-                    <TextBlock x:Uid="Resource_Containers_009" i18n:Localization.Uid="Resource_Containers_009" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ShowAllContainersLabel" x:Uid="Resource_Containers_009" i18n:Localization.Uid="Resource_Containers_009" VerticalAlignment="Center" />
                     <controls:InfoTip
-                        Title="{x:Bind helpers:FlagHelp.ContainersShowAll.Title}"
-                        Flag="{x:Bind helpers:FlagHelp.ContainersShowAll.Flag}"
-                        Text="{x:Bind helpers:FlagHelp.ContainersShowAll.Text}" />
-                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.ShowAll, Mode=TwoWay}" />
+                        Help="{x:Bind helpers:FlagHelp.ContainersShowAll}" />
+                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.ShowAll, Mode=TwoWay}"
+                        AutomationProperties.Name="{x:Bind ShowAllContainersLabel.Text, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
 
@@ -118,28 +120,28 @@
                     VerticalAlignment="Center"
                     FontWeight="SemiBold"
                     Text="{x:Bind ViewModel.SelectionSummary, Mode=OneWay}" />
-                <Button Click="BulkStart_Click">
+                <Button Click="BulkStart_Click" AutomationProperties.Name="{x:Bind BulkStartContainersLabel.Text, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE768;" />
-                        <TextBlock x:Uid="Resource_Containers_010" i18n:Localization.Uid="Resource_Containers_010" />
+                        <TextBlock x:Name="BulkStartContainersLabel" x:Uid="Resource_Containers_010" i18n:Localization.Uid="Resource_Containers_010" />
                     </StackPanel>
                 </Button>
-                <Button Click="BulkStop_Click">
+                <Button Click="BulkStop_Click" AutomationProperties.Name="{x:Bind BulkStopContainersLabel.Text, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE71A;" />
-                        <TextBlock x:Uid="Resource_Containers_011" i18n:Localization.Uid="Resource_Containers_011" />
+                        <TextBlock x:Name="BulkStopContainersLabel" x:Uid="Resource_Containers_011" i18n:Localization.Uid="Resource_Containers_011" />
                     </StackPanel>
                 </Button>
-                <Button Click="BulkRemove_Click">
+                <Button Click="BulkRemove_Click" AutomationProperties.Name="{x:Bind BulkRemoveContainersLabel.Text, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                        <TextBlock x:Uid="Resource_Containers_012" i18n:Localization.Uid="Resource_Containers_012" />
+                        <TextBlock x:Name="BulkRemoveContainersLabel" x:Uid="Resource_Containers_012" i18n:Localization.Uid="Resource_Containers_012" />
                     </StackPanel>
                 </Button>
-                <Button Click="BulkCancel_Click">
+                <Button Click="BulkCancel_Click" AutomationProperties.Name="{x:Bind BulkCancelContainersLabel.Text, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE711;" />
-                        <TextBlock x:Uid="Resource_Containers_013" i18n:Localization.Uid="Resource_Containers_013" />
+                        <TextBlock x:Name="BulkCancelContainersLabel" x:Uid="Resource_Containers_013" i18n:Localization.Uid="Resource_Containers_013" />
                     </StackPanel>
                 </Button>
             </converters:WrapPanel>
@@ -184,9 +186,7 @@
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4">
                     <controls:ResourceSortHeader State="{x:Bind ViewModel.Grid}" SortKey="size"><controls:ResourceSortHeader.Header><TextBlock x:Uid="Resource_Containers_018" i18n:Localization.Uid="Resource_Containers_018" Style="{ThemeResource CaptionTextBlockStyle}" /></controls:ResourceSortHeader.Header></controls:ResourceSortHeader>
                     <controls:InfoTip
-                        Title="{x:Bind helpers:FlagHelp.ContainersSize.Title}"
-                        Flag="{x:Bind helpers:FlagHelp.ContainersSize.Flag}"
-                        Text="{x:Bind helpers:FlagHelp.ContainersSize.Text}" />
+                        Help="{x:Bind helpers:FlagHelp.ContainersSize}" />
                 </StackPanel>
                 <controls:ResourceSortHeader Grid.Column="7" State="{x:Bind ViewModel.Grid}" SortKey="created"><controls:ResourceSortHeader.Header><TextBlock x:Uid="Resource_Containers_019" i18n:Localization.Uid="Resource_Containers_019" Style="{ThemeResource CaptionTextBlockStyle}" /></controls:ResourceSortHeader.Header></controls:ResourceSortHeader>
                 <TextBlock x:Uid="Resource_Containers_020" i18n:Localization.Uid="Resource_Containers_020"

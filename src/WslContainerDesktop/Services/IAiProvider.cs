@@ -30,6 +30,10 @@ public interface IAiProvider
     /// <summary>Sends one sanitized diagnostic prompt and returns the parsed diagnosis.</summary>
     Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct);
 
+    /// <summary>Sends a diagnostic prompt using the configuration captured before observation.</summary>
+    Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, AiChatConfiguration configuration, CancellationToken ct) =>
+        CompleteAsync(request, ct);
+
     /// <summary>Performs a lightweight provider-specific health check and returns a status message.</summary>
     Task<string> TestAsync(CancellationToken ct);
 }

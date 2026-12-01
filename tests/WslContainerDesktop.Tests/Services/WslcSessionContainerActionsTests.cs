@@ -140,16 +140,52 @@ public sealed class WslcSessionContainerActionsTests
     }
 
     [Fact]
-    public void ManualStopSuppressesOnlyTheOwningSession()
+    public void ManualStopSuppressionIsCommittedOnlyAfterSuccess()
     {
         var suppression = new RestartSuppressionState();
         var target = WslcContainerActionTarget.Capture(Session, Container);
 
-        WslcSessionContainerActions.SuppressManualAction(suppression, WslcContainerAction.Stop, target,
+        var complete = WslcSessionContainerActions.BeginManualAction(suppression, WslcContainerAction.Stop, target,
             "engine", () => "wslc-cli-user");
 
         Assert.True(suppression.IsSuppressed("web", AutomationSessionOwner.Capture("engine", new("target"))));
         Assert.False(suppression.IsSuppressed("web", AutomationSessionOwner.Capture("engine", new("other"))));
+        Assert.False(suppression.IsCommittedSuppressed("web", AutomationSessionOwner.Capture("engine", new("target"))));
+
+        complete!(false);
+
+        Assert.False(suppression.IsSuppressed("web", AutomationSessionOwner.Capture("engine", new("target"))));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedStopActionPreservesCommittedAndPendingAutostartIntent(bool succeeds)
+    {
+        var suppression = new RestartSuppressionState();
+        var owner = AutomationSessionOwner.Capture("engine", new("target"));
+        var notifications = 0;
+        var suppressedDuringAction = false;
+        suppression.Suppressed += (_, _, _) => notifications++;
+        var calls = new List<string>();
+        var actions = Create(new WslcSessionContext(), () => [Session],
+            (_, _, _) => Client(Container, calls, () =>
+            {
+                suppressedDuringAction = suppression.IsSuppressed("web", owner);
+                return Task.FromResult(new CommandResult { ExitCode = succeeds ? 0 : 1 });
+            }),
+            beforeAnyAction: (action, target, executable) =>
+                WslcSessionContainerActions.BeginManualAction(suppression, action, target, executable,
+                    () => "wslc-cli-user"));
+
+        var result = await actions.ExecuteAsync(WslcContainerActionTarget.Capture(Session, Container),
+            WslcContainerAction.Stop);
+
+        Assert.Equal(succeeds, result.Success);
+        Assert.True(suppressedDuringAction);
+        Assert.Equal(succeeds, suppression.IsCommittedSuppressed("web", owner));
+        Assert.Equal(succeeds ? 1 : 0, notifications);
+        Assert.Equal(succeeds, suppression.IsSuppressed("web", owner));
     }
 
     [Fact]
@@ -477,7 +513,8 @@ public sealed class WslcSessionContainerActionsTests
         Action<WslcContainerAction, WslcContainerActionTarget>? before = null,
         Action? after = null,
         Func<string>? path = null,
-        Func<string>? defaultName = null)
+        Func<string>? defaultName = null,
+        Func<WslcContainerAction, WslcContainerActionTarget, string, Action<bool>?>? beforeAnyAction = null)
     {
         var discovery = NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
         {
@@ -488,7 +525,8 @@ public sealed class WslcSessionContainerActionsTests
             _ => throw new InvalidOperationException(method.Name),
         });
         return new WslcSessionContainerActions(discovery, context, client, path ?? (() => "engine"),
-            defaultName ?? (() => "wslc-cli-user"), before ?? ((_, _) => { }), after ?? (() => { }));
+            defaultName ?? (() => "wslc-cli-user"), before ?? ((_, _) => { }), after ?? (() => { }),
+            beforeAnyAction: beforeAnyAction);
     }
 
     private static IWslcService Client(ContainerInfo current, List<string> calls, Func<Task<CommandResult>>? mutation = null,

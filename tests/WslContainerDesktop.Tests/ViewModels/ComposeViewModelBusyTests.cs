@@ -26,8 +26,36 @@ namespace WslContainerDesktop.Tests.ViewModels;
 /// <summary>
 /// Tests Compose view-model busy ownership so overlapping refresh and lifecycle work cannot clear each other's UI state.
 /// </summary>
+[Collection("UiText")]
 public sealed class ComposeViewModelBusyTests
 {
+    [Fact]
+    public async Task InventoryStatusSwitchesLanguageWithoutChangingBusyStateOrRawError()
+    {
+        using var resources = new WorkloadResourceScope();
+        var fixture = new Fixture();
+        var inventory = fixture.AddInventory();
+        var statusChanges = 0;
+        fixture.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ComposeViewModel.StatusMessage)) statusChanges++;
+        };
+        var refresh = fixture.ViewModel.RefreshAsync();
+        Assert.Equal("Loading compose projects…", fixture.ViewModel.StatusMessage);
+        UiText.SetLanguage("zh-Hans");
+        fixture.ViewModel.RefreshLanguage();
+        Assert.Equal("正在加载 Compose 项目…", fixture.ViewModel.StatusMessage);
+        Assert.True(fixture.ViewModel.IsBusy);
+        inventory.SetException(new InvalidOperationException("Ready"));
+        await refresh;
+        Assert.Equal("没有 Compose 项目。请先导入项目。 容器状态不可用：Ready", fixture.ViewModel.StatusMessage);
+        UiText.SetLanguage("en-US");
+        fixture.ViewModel.RefreshLanguage();
+        Assert.Equal("No compose projects. Import one to get started. Container status unavailable: Ready", fixture.ViewModel.StatusMessage);
+        Assert.False(fixture.ViewModel.IsBusy);
+        Assert.True(statusChanges >= 4);
+    }
+
     [Fact]
     public async Task RefreshDiscardsInventoryWhenManagementSessionChanges()
     {

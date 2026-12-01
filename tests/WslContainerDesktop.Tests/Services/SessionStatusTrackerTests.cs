@@ -42,6 +42,68 @@ public sealed class SessionStatusTrackerTests
     }
 
     [Fact]
+    public void FreshDiscoveryKeepsAnUnchangedSessionActiveButDropsStaleContainerCounts()
+    {
+        var tracker = new SessionStatusTracker();
+        tracker.Observe(new("alpha", Alpha, SessionIndicatorState.Active, Now, Running: 2, Total: 3));
+
+        tracker.Discover([Alpha], Now + SessionStatusTracker.MaximumAge + TimeSpan.FromSeconds(1));
+
+        var refreshed = Assert.Single(tracker.Snapshot(Now + SessionStatusTracker.MaximumAge + TimeSpan.FromSeconds(1)));
+        Assert.Equal(SessionIndicatorState.Active, refreshed.State);
+        Assert.Null(refreshed.Running);
+        Assert.Null(refreshed.Total);
+    }
+
+    [Fact]
+    public void FreshDiscoveryPreservesRecentContainerCountsWithoutRefreshingTheirAge()
+    {
+        var tracker = new SessionStatusTracker();
+        tracker.Observe(new("alpha", Alpha, SessionIndicatorState.Active, Now, Running: 2, Total: 3));
+
+        tracker.Discover([Alpha], Now.AddSeconds(20));
+
+        var refreshed = Assert.Single(tracker.Snapshot(Now.AddSeconds(20)));
+        Assert.Equal(SessionIndicatorState.Active, refreshed.State);
+        Assert.Equal(2, refreshed.Running);
+        Assert.Equal(3, refreshed.Total);
+        Assert.Equal(Now, refreshed.ContainersObservedAt);
+    }
+
+    [Fact]
+    public void DelayedContainerReadAddsCountsToNewerDiscoveryForSameGeneration()
+    {
+        var tracker = new SessionStatusTracker();
+        tracker.Discover([Alpha], Now.AddSeconds(2));
+
+        tracker.ObserveContainers(new(Alpha, new([new() { StateValue = (int)ContainerState.Running }]),
+            ObservedAt: Now.AddSeconds(1)));
+
+        var result = Assert.Single(tracker.Snapshot(Now.AddSeconds(2)));
+        Assert.Equal(SessionIndicatorState.Active, result.State);
+        Assert.Equal(Now.AddSeconds(2), result.ObservedAt);
+        Assert.Equal(Now.AddSeconds(1), result.ContainersObservedAt);
+        Assert.Equal(1, result.Running);
+        Assert.Equal(1, result.Total);
+    }
+
+    [Fact]
+    public void DelayedContainerReadCannotReplaceNewerCountsOrFailedStatus()
+    {
+        var tracker = new SessionStatusTracker();
+        tracker.Observe(new("alpha", Alpha, SessionIndicatorState.Active, Now.AddSeconds(1), 2, 2));
+        tracker.Discover([Alpha], Now.AddSeconds(3));
+        tracker.ObserveContainers(new(Alpha, new([]), ObservedAt: Now));
+        Assert.Equal(2, Assert.Single(tracker.Snapshot(Now.AddSeconds(3))).Total);
+
+        tracker.Observe(new("alpha", Alpha, SessionIndicatorState.Failed, Now.AddSeconds(4)));
+        tracker.ObserveContainers(new(Alpha, new([]), ObservedAt: Now.AddSeconds(2)));
+        var failed = Assert.Single(tracker.Snapshot(Now.AddSeconds(4)));
+        Assert.Equal(SessionIndicatorState.Failed, failed.State);
+        Assert.Null(failed.Total);
+    }
+
+    [Fact]
     public void ContainerCountsArePerSessionAndEmptySessionCanBeActive()
     {
         var tracker = new SessionStatusTracker();

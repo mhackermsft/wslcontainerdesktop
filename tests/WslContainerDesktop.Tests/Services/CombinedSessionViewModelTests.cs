@@ -29,6 +29,66 @@ public sealed class CombinedSessionViewModelTests
     private static readonly WslcSessionInfo Second = new() { ID = 2, CreatorPid = 200, Name = "second" };
 
     [Fact]
+    public async Task DelayedDiscoveryDoesNotAppearNewerThanItsRequest()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<WslcSystemInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var discovery = NetworkTestProxy.Create<IWslcService>((method, _) =>
+        {
+            Assert.Equal(nameof(IWslcService.GetSystemInfoAsync), method.Name);
+            started.TrySetResult();
+            return release.Task;
+        });
+        var reader = new WslcSessionInventoryReader(discovery, (_, _) => throw new InvalidOperationException(),
+            () => "wslc", NullLogger<WslcSessionInventoryReader>.Instance);
+        using var vm = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance);
+
+        var discovering = vm.DiscoverAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var newerAt = DateTimeOffset.UtcNow;
+        await Task.Delay(25);
+        release.TrySetResult(new WslcSystemInfo { Server = new WslcServerInfo { Sessions = [First] } });
+        await discovering.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(vm.LastDiscoveryAt <= newerAt);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task SummaryRetainsResourceCountsForZeroOneAndMany(int count)
+    {
+        UiText.Configure(null);
+        var containers = Enumerable.Range(0, count).Select(index => new ContainerInfo
+        {
+            Id = $"container-{index}",
+            Name = $"container-{index}",
+            StateValue = (int)ContainerState.Running,
+            PortsKnown = true,
+            Ports = [new PortMapping { HostPort = 8000 + index }],
+        }).ToArray();
+        var client = NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>(containers),
+            nameof(IWslcService.ListImagesAsync) => Task.FromResult<IReadOnlyList<ImageInfo>>(
+                Enumerable.Range(0, count).Select(index => new ImageInfo { Id = $"image-{index}" }).ToArray()),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>(
+                Enumerable.Range(0, count).Select(index => new VolumeInfo { Name = $"volume-{index}" }).ToArray()),
+            nameof(IWslcService.ListNetworksAsync) => Task.FromResult<IReadOnlyList<NetworkInfo>>(
+                Enumerable.Range(0, count).Select(index => new NetworkInfo { Id = $"network-{index}", Name = $"network-{index}" }).ToArray()),
+            _ => throw new InvalidOperationException(method.Name),
+        });
+        using var vm = new CombinedSessionViewModel(CreateReader(() => [First], _ => client),
+            NullLogger<CombinedSessionViewModel>.Instance);
+
+        await vm.RefreshAllAsync();
+
+        Assert.StartsWith($"Running containers: {count}/{count} · Images: {count} · Volumes: {count} · " +
+            $"Networks: {count + 1} · Endpoints: {count}", vm.StatusText);
+    }
+
+    [Fact]
     public async Task DashboardRefreshReadsOnlyContainersAndKeepsMetadataUntilFullRefresh()
     {
         var calls = new List<string>();
@@ -55,11 +115,14 @@ public sealed class CombinedSessionViewModelTests
         vm.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
         calls.Clear();
 
+        await Task.Delay(25);
+        var containersRequestedAt = DateTimeOffset.UtcNow;
         await vm.RefreshDashboardAsync(CancellationToken.None);
 
         Assert.Equal([nameof(IWslcService.ListContainersAsync)], calls);
         Assert.Same(image, Assert.Single(vm.Inventory.Images).Value);
         Assert.Equal(observedAt, vm.OldestRead);
+        Assert.True(Assert.Single(vm.SessionObservations).ContainersObservedAt >= containersRequestedAt);
         Assert.Same(imageRows, vm.ImageRows);
         Assert.DoesNotContain(nameof(CombinedSessionViewModel.ImageRows), notifications);
         calls.Clear();
@@ -284,7 +347,8 @@ public sealed class CombinedSessionViewModelTests
         using var vm = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance, management);
         await vm.RefreshAllAsync();
 
-        vm.UpdateManagedContainers(First, "wslc", [new ContainerInfo { Id = "updated", Name = "updated" }]);
+        vm.UpdateManagedContainers(First, "wslc", [new ContainerInfo { Id = "updated", Name = "updated" }],
+            DateTimeOffset.UtcNow);
 
         Assert.Contains(vm.Inventory.Containers, row => row.Session == First && row.Value.Name == "updated");
         Assert.Contains(vm.Inventory.Containers, row => row.Session == Second && row.Value.Name == "second");
@@ -301,12 +365,127 @@ public sealed class CombinedSessionViewModelTests
         await vm.RefreshAllAsync();
         IReadOnlyList<ContainerInfo> snapshot = [new ContainerInfo { Id = "updated", Name = "updated" }];
 
-        vm.UpdateManagedContainers(First, "wslc", snapshot);
+        vm.UpdateManagedContainers(First, "wslc", snapshot, DateTimeOffset.UtcNow);
         var row = Assert.Single(vm.ContainerRows);
-        vm.UpdateManagedContainers(First, "wslc", snapshot);
+        vm.UpdateManagedContainers(First, "wslc", snapshot, DateTimeOffset.UtcNow);
 
         Assert.Same(row, Assert.Single(vm.ContainerRows));
         Assert.True(vm.IsCurrentRow(row));
+    }
+
+    [Fact]
+    public async Task OlderMonitorSnapshotDoesNotReplaceNewerInventoryOrInvalidateItsSession()
+    {
+        var management = new WslcSessionContext();
+        management.Select("first");
+        var reader = CreateReader(() => [First], session => Inventory(session.Name));
+        using var vm = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance, management);
+        await vm.RefreshAllAsync();
+        var row = Assert.Single(vm.ContainerRows);
+        var older = Assert.Single(vm.SessionObservations).ObservedAt!.Value.AddTicks(-1);
+
+        vm.UpdateManagedContainers(First, "wslc", [new ContainerInfo { Id = "old", Name = "old" }], older);
+        vm.UpdateManagedContainers(First with { ID = 9 }, "wslc", [], older);
+
+        Assert.Same(row, Assert.Single(vm.ContainerRows));
+        Assert.True(Assert.Single(vm.Sessions).IsAvailable);
+    }
+
+    [Fact]
+    public async Task RepeatedMonitorSnapshotAdvancesFreshnessWithoutReplacingRows()
+    {
+        var management = new WslcSessionContext();
+        var reader = CreateReader(() => [First], session => Inventory(session.Name));
+        using var vm = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance, management);
+        await vm.RefreshAllAsync();
+        var at = Assert.Single(vm.SessionObservations).ObservedAt!.Value;
+        IReadOnlyList<ContainerInfo> snapshot = [new ContainerInfo { Id = "new", Name = "new" }];
+
+        vm.UpdateManagedContainers(First, "wslc", snapshot, at.AddSeconds(1));
+        var row = Assert.Single(vm.ContainerRows);
+        vm.UpdateManagedContainers(First, "wslc", snapshot, at.AddSeconds(3));
+        vm.UpdateManagedContainers(First, "wslc", [new ContainerInfo { Id = "old", Name = "old" }], at.AddSeconds(2));
+
+        Assert.Same(row, Assert.Single(vm.ContainerRows));
+        Assert.Equal(at.AddSeconds(3), Assert.Single(vm.SessionObservations).ContainersObservedAt);
+    }
+
+    [Fact]
+    public async Task NewerMonitorSnapshotDuringInventoryReadIsAppliedAfterTheRead()
+    {
+        var management = new WslcSessionContext();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        var reader = CreateReader(() => [First], session => Inventory(session.Name, async ct =>
+        {
+            if (++reads > 1)
+            {
+                started.TrySetResult();
+                await release.Task.WaitAsync(ct);
+            }
+            return [new ContainerInfo { Id = "old", Name = "old" }];
+        }));
+        using var vm = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance, management);
+        await vm.RefreshAllAsync();
+        var refreshing = vm.RefreshAllAsync();
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(25);
+            vm.UpdateManagedContainers(First, "wslc", [new ContainerInfo { Id = "new", Name = "new" }],
+                DateTimeOffset.UtcNow);
+            release.TrySetResult();
+            await refreshing.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal("new", Assert.Single(vm.ContainerRows).Name);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task MonitorSnapshotsForDifferentSessionsAreRetainedDuringInventoryRead()
+    {
+        var management = new WslcSessionContext();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocking = false;
+        var blockedReads = 0;
+        var reader = CreateReader(() => [First, Second], session => Inventory(session.Name, async ct =>
+        {
+            if (blocking)
+            {
+                if (Interlocked.Increment(ref blockedReads) == 2) started.TrySetResult();
+                await release.Task.WaitAsync(ct);
+            }
+            return [new ContainerInfo { Id = "old", Name = "old" }];
+        }));
+        using var vm = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance, management);
+        await vm.RefreshAllAsync();
+        blocking = true;
+        var refreshing = vm.RefreshAllAsync();
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(25);
+            var observedAt = DateTimeOffset.UtcNow;
+            vm.UpdateManagedContainers(First, "wslc", [new ContainerInfo { Id = "first-new", Name = "first-new" }],
+                observedAt);
+            vm.UpdateManagedContainers(Second, "wslc", [new ContainerInfo { Id = "second-new", Name = "second-new" }],
+                observedAt.AddTicks(1));
+            release.TrySetResult();
+            await refreshing.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Contains(vm.ContainerRows, row => row.Session == First && row.Name == "first-new");
+            Assert.Contains(vm.ContainerRows, row => row.Session == Second && row.Name == "second-new");
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
     }
 
     [Theory]
@@ -323,7 +502,8 @@ public sealed class CombinedSessionViewModelTests
         var old = Assert.Single(vm.ContainerRows);
         active = First with { ID = id, CreatorPid = creatorPid };
 
-        vm.UpdateManagedContainers(active, "wslc", [new ContainerInfo { Id = "replacement", Name = "new" }]);
+        vm.UpdateManagedContainers(active, "wslc", [new ContainerInfo { Id = "replacement", Name = "new" }],
+            DateTimeOffset.UtcNow);
 
         Assert.Empty(vm.ContainerRows);
         Assert.Empty(vm.ImageRows);
@@ -343,7 +523,7 @@ public sealed class CombinedSessionViewModelTests
         await vm.RefreshAllAsync();
         var old = Assert.Single(vm.ContainerRows);
 
-        vm.UpdateManagedContainers(First, "other", []);
+        vm.UpdateManagedContainers(First, "other", [], DateTimeOffset.UtcNow);
 
         Assert.Same(old, Assert.Single(vm.ContainerRows));
     }

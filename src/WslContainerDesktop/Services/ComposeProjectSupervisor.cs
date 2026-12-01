@@ -178,7 +178,10 @@ public sealed partial class ComposeProjectSupervisor
         var review = await PrepareReviewAsync(project, new ComposeOperationRequest(), ct, requireNew: true).ConfigureAwait(false);
         var confirmed = _reviewPresenter is not null &&
             await _reviewPresenter.ConfirmAsync(review.Preview, ct).ConfigureAwait(false);
-        return (await ApplyReviewedAsync(review, confirmed, false, ct).ConfigureAwait(false)).ToUpResult();
+        var result = (await ApplyReviewedAsync(review, confirmed, false, ct).ConfigureAwait(false)).ToUpResult();
+        if (result.AllSucceeded)
+            ClearReconciliationWarningsForProject(project.Name);
+        return result;
     }
 
     /// <summary>Checkpoints successful actions before fallible local completion or later services.
@@ -191,7 +194,10 @@ public sealed partial class ComposeProjectSupervisor
         var review = await PrepareReviewAsync(project, request, ct).ConfigureAwait(false);
         var confirmed = _reviewPresenter is not null &&
             await _reviewPresenter.ConfirmAsync(review.Preview, ct).ConfigureAwait(false);
-        return (await ApplyReviewedAsync(review, confirmed, false, onServiceSucceeded, ct).ConfigureAwait(false)).ToUpResult();
+        var result = (await ApplyReviewedAsync(review, confirmed, false, onServiceSucceeded, ct).ConfigureAwait(false)).ToUpResult();
+        if (result.AllSucceeded)
+            ClearReconciliationWarningsForProject(project.Name);
+        return result;
     }
 
     /// <summary>Per-instance decision about native network startup, health ownership and compatibility warnings.</summary>
@@ -664,11 +670,12 @@ public sealed partial class ComposeProjectSupervisor
         await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         using var selection = _sessionContext?.LockSelection();
         var warnings = new List<string>();
+        ComposeProject[] projects = [];
         try
         {
             var target = _sessionContext?.Capture() ?? WslcSessionTarget.Default;
             var executable = _settings.WslcPath;
-            var projects = _store.GetAll()
+            projects = _store.GetAll()
                 .Where(project => !project.ImportedOnly && project.SessionOwner?.Matches(executable, target) == true).ToArray();
             if (projects.Length == 0)
             {
@@ -722,7 +729,7 @@ public sealed partial class ComposeProjectSupervisor
                         }
                         if (applied?.ManuallyStopped == true)
                         {
-                            if (_suppression?.IsSuppressed(ResolveContainerName(project, service), CurrentAutomationOwner()) == false)
+                            if (_suppression?.IsCommittedSuppressed(ResolveContainerName(project, service), CurrentAutomationOwner()) == false)
                                 _suppression.Suppress(ResolveContainerName(project, service), CurrentAutomationOwner());
                             var stoppedService = ProjectWithServices(project, [service]);
                             RemoveHealthChecks(stoppedService);
@@ -763,8 +770,11 @@ public sealed partial class ComposeProjectSupervisor
                     }
                     catch (Exception ex)
                     {
+                        var unsafeService = ProjectWithServices(project, [service]);
+                        RemoveHealthChecks(unsafeService);
+                        RemoveRestartPolicies(unsafeService);
                         warnings.Add($"{project.Name}/{service.Name}: {ex.Message}");
-                        _logger.LogWarning(ex, "Network reconciliation failed for {Project}/{Service}", project.Name, service.Name);
+                        _logger.LogWarning(ex, "Compose reconciliation failed for {Project}/{Service}", project.Name, service.Name);
                     }
                 }
 
@@ -779,6 +789,12 @@ public sealed partial class ComposeProjectSupervisor
         }
         catch (Exception ex)
         {
+            foreach (var project in projects)
+            {
+                var unsafeProject = ProjectWithServices(project, project.Services);
+                RemoveHealthChecks(unsafeProject);
+                RemoveRestartPolicies(unsafeProject);
+            }
             warnings.Add(ex.Message);
             _logger.LogDebug(ex, "Compose reconcile on startup failed.");
         }
@@ -1642,6 +1658,18 @@ public sealed partial class ComposeProjectSupervisor
 
         _settings.RestartPolicies = remaining;
         _settings.Save();
+    }
+
+    private void ClearReconciliationWarningsForProject(string projectName)
+    {
+        var prefix = $"{projectName}/";
+        var remaining = ReconciliationWarnings
+            .Where(warning => !warning.StartsWith(prefix, StringComparison.Ordinal))
+            .ToArray();
+        if (remaining.SequenceEqual(ReconciliationWarnings, StringComparer.Ordinal))
+            return;
+        ReconciliationWarnings = remaining;
+        ReconciliationChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Converts an engine command result to the user-facing error text used by Compose operations.</summary>

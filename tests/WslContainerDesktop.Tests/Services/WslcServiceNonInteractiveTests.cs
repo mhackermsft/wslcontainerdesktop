@@ -236,6 +236,50 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Assert.Contains(_stub.Invocations(_stub.Quiet), command => command.StartsWith("--session wslc-cli-user "));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartOrRestartDoesNotRunWhileManualStopIsPending(bool restart)
+    {
+        var executable = Path.Combine(_stub.Directory, "named-container.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\necho {\"Name\":\"web\"}\r\nexit /b 0\r\n");
+        var suppression = new RestartSuppressionState();
+        var owner = AutomationSessionOwner.Capture(executable, WslcSessionTarget.Default);
+        var pending = suppression.BeginPendingStop("web", owner, "id");
+        var service = Service(executable, suppression: suppression);
+
+        await Assert.ThrowsAsync<RestartSuppressionState.StartBlockedException>(() => restart
+            ? service.RestartContainerAsync("id")
+            : service.StartContainerAsync("id"));
+        Assert.Equal(["inspect --type container id"], _stub.Invocations(executable));
+
+        suppression.CompletePendingStop(pending, success: true);
+        var result = restart ? await service.RestartContainerAsync("id") : await service.StartContainerAsync("id");
+        Assert.True(result.Success);
+        Assert.False(suppression.IsSuppressed("web", owner));
+        Assert.Contains(_stub.Invocations(executable), invocation =>
+            invocation.StartsWith(restart ? "restart " : "start ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AutomaticStartDoesNotOverrideStopCompletedAfterItsDecision()
+    {
+        var suppression = new RestartSuppressionState();
+        var owner = AutomationSessionOwner.Capture(_stub.Quiet, WslcSessionTarget.Default);
+        var service = Service(_stub.Quiet, suppression: suppression);
+        var decisionVersion = suppression.Version;
+        suppression.Suppress("web", owner);
+
+        await Assert.ThrowsAsync<RestartSuppressionState.StartBlockedException>(() =>
+            service.StartContainerAsync("web", explicitStart: false, maximumStopVersion: decisionVersion));
+        Assert.Empty(_stub.Invocations(_stub.Quiet));
+
+        var composeStyleStart = await service.StartContainerAsync("web", explicitStart: false);
+        Assert.True(composeStyleStart.Success);
+        Assert.True(suppression.IsSuppressed("web", owner));
+    }
+
     [Fact]
     public async Task ManagedDefaultAliasRecordsHealthAgainstTheDefaultOwner()
     {

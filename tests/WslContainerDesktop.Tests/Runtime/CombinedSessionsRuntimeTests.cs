@@ -123,7 +123,7 @@ public sealed class CombinedSessionsRuntimeTests
             });
             var owners = new LegacyPolicyOwnershipStore(NullLogger<LegacyPolicyOwnershipStore>.Instance,
                 Path.Combine(root, "owners.json"));
-            var clients = new WslcSessionClientFactory((session, _, _) =>
+            var clients = new WslcSessionClientFactoryHarness((session, _, _) =>
                 Client(new(session.Name), ct => WslcSessionActionGuard.VerifyAsync(
                     discovery, () => settings.WslcPath, session, executable, ct)));
             var emptyStore = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, Path.Combine(root, "empty-compose"));

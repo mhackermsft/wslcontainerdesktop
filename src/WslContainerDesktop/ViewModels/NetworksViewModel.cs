@@ -39,7 +39,7 @@ public partial class NetworksViewModel : ObservableObject
             if (_combined is not null)
                 return _combined.IsBusy || _combined.HasRefreshFailure || !_combined.HasLoadedSelection
                     ? _combined.StatusText
-                    : UiText.Get("Networks_CombinedSummary", "{0} networks across {1} active sessions.",
+                    : UiText.Get("Networks_CombinedSummary", "Networks: {0} · Active sessions: {1}",
                         Networks.Count, _combined.Sessions.Count(session => session.IsAvailable && session.IsSelected));
             if (_loadedSummary is not { } summary || StatusMessage != summary.Raw)
                 return UiText.Translate(StatusMessage);

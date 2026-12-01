@@ -532,7 +532,10 @@ public sealed class DevContainerLifecycleTests
     public async Task ScalingRetainedPrimaryDoesNotScheduleHooksForAdditionalReplicas()
     {
         var fixture = new Fixture();
-        Assert.True((await fixture.Up()).Success);
+        var firstStart = await fixture.Up();
+        Assert.True(firstStart.Success);
+        Assert.Equal(new DevContainerOperationResult.StartDetails("dev", "web", true), firstStart.Started);
+        Assert.DoesNotContain("\"Started\"", JsonSerializer.Serialize(firstStart));
         fixture.Commands.Clear();
         fixture.ExecIds.Clear();
         fixture.Config.Compose!.Project.Services[0].Replicas = 3;

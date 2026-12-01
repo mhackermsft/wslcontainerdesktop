@@ -256,12 +256,18 @@ public sealed class ProcessRunnerNonInteractiveTests
             {
                 if (int.TryParse(line, out var id)) started.TrySetResult(id);
             },
-            timeout: TimeSpan.FromSeconds(5),
+            timeout: callerCancellation ? TimeSpan.FromSeconds(60) : TimeSpan.FromSeconds(15),
             ct: cancel.Token);
         int pid;
         try
         {
-            pid = await started.Task.WaitAsync(Guard);
+            var first = await Task.WhenAny(started.Task, run).WaitAsync(Guard);
+            if (first == run)
+            {
+                var earlyResult = await run;
+                Assert.Fail($"The child exited before reporting its PID: {earlyResult.ErrorText}");
+            }
+            pid = await started.Task;
             if (callerCancellation)
             {
                 cancel.Cancel();
@@ -277,6 +283,8 @@ public sealed class ProcessRunnerNonInteractiveTests
         finally
         {
             cancel.Cancel();
+            try { await run; }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         }
 
         try

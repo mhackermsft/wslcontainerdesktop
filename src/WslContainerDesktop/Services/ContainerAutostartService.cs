@@ -55,14 +55,14 @@ public sealed class ContainerAutostartService : IDisposable
     /// <summary>Raised when the pending-problem list changes.</summary>
     public event EventHandler? ProblemsChanged;
 
-#if !WSLCD_TEST_NO_DISPATCHER
+#if !WSLCD_TEST_NO_DISPATCHER || WINDOWS
     /// <summary>Creates a coordinator using immutable session-bound engine clients.</summary>
     public ContainerAutostartService(IWslcService discovery, StatusMonitor monitor, ISettingsService settings,
         ILogger<ContainerAutostartService> logger, WslcSessionContext sessionContext,
         WslcSessionClientFactory clients, WslcSessionInventoryReader reader, AutostartStateStore store,
         RestartSuppressionState suppression, SessionRemovalGuard removalGuard)
         : this(discovery, monitor, settings, logger, sessionContext, store,
-            owner => clients.Create(new WslcSessionTarget(owner.SessionName), owner.ExecutablePath, managed: false),
+            owner => clients.Create(new WslcSessionTarget(owner.SessionName), owner.ExecutablePath, managed: true),
             reader.DiscoverAsync,
             (session, executable, ct) => WslcSessionActionGuard.VerifyAsync(
                 discovery, () => settings.WslcPath, session, executable, ct), suppression: suppression,
@@ -202,6 +202,24 @@ public sealed class ContainerAutostartService : IDisposable
         finally { _restoreGate.Release(); }
     }
 
+    internal async Task ClearOwnerHistoryAsync(AutomationSessionOwner owner, CancellationToken ct)
+    {
+        await _restoreGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_store.HasLoadError || _settings.HasLoadError)
+                throw new InvalidOperationException(UiText.Get("Automation_AutostartReadFailed",
+                    "Saved automatic-start history could not be read. It was not changed."));
+            lock (_gate)
+            {
+                _store.ClearOwnedEntries(owner);
+                _pending.RemoveAll(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner));
+            }
+            ClearProblemIfNoPending(owner);
+        }
+        finally { _restoreGate.Release(); }
+    }
+
     internal async Task WaitForCurrentRestoreAsync(CancellationToken ct)
     {
         await _restoreGate.WaitAsync(ct).ConfigureAwait(false);
@@ -299,8 +317,11 @@ public sealed class ContainerAutostartService : IDisposable
                 }
                 if (_suppression.IsSuppressed(container.Name, owner))
                 {
-                    _store.ForgetContainer(owner, container.Name, entry.Id);
-                    RemovePending(entry);
+                    if (_suppression.IsCommittedSuppressed(container.Name, owner))
+                    {
+                        _store.ForgetContainer(owner, container.Name, entry.Id);
+                        RemovePending(entry);
+                    }
                     continue;
                 }
                 if (container.State == ContainerState.Running)
@@ -324,13 +345,31 @@ public sealed class ContainerAutostartService : IDisposable
                     await _verifySession(generation, owner.ExecutablePath, timeout.Token).ConfigureAwait(false);
                 if (_removalGuard?.IsBlocked(owner, generation, DateTimeOffset.UtcNow) == true)
                     return;
+                var startVersion = _suppression.Version;
                 if (_suppression.IsSuppressed(container.Name, owner))
                 {
-                    _store.ForgetContainer(owner, container.Name, entry.Id);
-                    RemovePending(entry);
+                    if (_suppression.IsCommittedSuppressed(container.Name, owner))
+                    {
+                        _store.ForgetContainer(owner, container.Name, entry.Id);
+                        RemovePending(entry);
+                    }
                     continue;
                 }
-                var result = await client.StartContainerAsync(container.Id, timeout.Token, explicitStart: false).ConfigureAwait(false);
+                CommandResult result;
+                try
+                {
+                    result = await client.StartContainerAsync(container.Id, timeout.Token, explicitStart: false,
+                        maximumStopVersion: startVersion).ConfigureAwait(false);
+                }
+                catch (RestartSuppressionState.StartBlockedException)
+                {
+                    if (_suppression.IsCommittedSuppressed(container.Name, owner))
+                    {
+                        _store.ForgetContainer(owner, container.Name, entry.Id);
+                        RemovePending(entry);
+                    }
+                    continue;
+                }
                 if (!result.Success)
                 {
                     SetProblem(owner, ProblemKind.StartFailed, result.ErrorText);
@@ -420,15 +459,17 @@ public sealed class ContainerAutostartService : IDisposable
                     "The container inventory is incomplete or ambiguous. Refresh before retrying."));
                 return;
             }
+            bool resolvedPending;
             lock (_gate)
             {
-                if (_removalGuard?.IsBlocked(owner, generation, observedAt) == true)
+                if (_removalGuard?.IsBlockedForTracking(owner, generation, observedAt) == true)
                     return;
                 if (!_store.Tracks(owner))
                     _store.EnableTracking(owner);
-                var legacy = _store.Snapshot().Where(entry => !entry.TracksSession && entry.SessionOwner?.IsValid != true).ToArray();
+                var saved = _store.Snapshot();
+                var legacy = saved.Where(entry => !entry.TracksSession && entry.SessionOwner?.IsValid != true).ToArray();
                 var running = containers.Where(container => container.State == ContainerState.Running &&
-                        !_suppression.IsSuppressed(container.Name, owner))
+                        !_suppression.IsCommittedSuppressed(container.Name, owner))
                     .Select(container => new AutostartEntry
                     {
                         Id = container.Id, Name = container.Name.TrimStart('/'), SessionOwner = owner,
@@ -436,16 +477,29 @@ public sealed class ContainerAutostartService : IDisposable
                         !string.IsNullOrWhiteSpace(unassigned.Name) &&
                         string.Equals(entry.Name, unassigned.Name, StringComparison.Ordinal)))
                     .OrderBy(entry => entry.Id, StringComparer.Ordinal).ToList();
+                foreach (var entry in saved.Where(entry => !entry.TracksSession &&
+                             AutostartStateStore.SameOwner(entry.SessionOwner, owner) &&
+                             _suppression.IsPendingStop(entry.Name, entry.Id, owner)))
+                    if (!running.Any(current => SameContainer(entry, current)))
+                        running.Add(entry);
+                var intentionallyStopped = _removalGuard?.IsIntentionallyStopped(owner) == true;
+                if (intentionallyStopped)
+                    foreach (var entry in running)
+                        if (!_pending.Any(existing => SameEntry(existing, entry)))
+                            _pending.Add(entry);
                 _pending.RemoveAll(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner) &&
-                    !string.IsNullOrWhiteSpace(entry.Name) && _suppression.IsSuppressed(entry.Name, owner));
+                    !string.IsNullOrWhiteSpace(entry.Name) &&
+                    _suppression.IsCommittedSuppressed(entry.Name, owner));
                 foreach (var entry in _pending.Where(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner)))
                     if (!running.Any(current => SameContainer(entry, current)))
                         running.Add(entry);
                 _store.ReplaceOwned(owner, running);
-                _pending.RemoveAll(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner) &&
-                    containers.Any(container => container.State == ContainerState.Running &&
-                        SameContainer(entry, new AutostartEntry { Id = container.Id, Name = container.Name.TrimStart('/') })));
+                resolvedPending = _pending.RemoveAll(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner) &&
+                    !intentionallyStopped && containers.Any(container => container.State == ContainerState.Running &&
+                        SameContainer(entry, new AutostartEntry { Id = container.Id, Name = container.Name.TrimStart('/') }))) > 0;
             }
+            if (resolvedPending)
+                ClearProblemIfNoPending(owner);
             ClearStorageProblem(owner);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -461,13 +515,16 @@ public sealed class ContainerAutostartService : IDisposable
             return;
         try
         {
+            bool resolvedPending;
             lock (_gate)
             {
                 _store.ForgetContainer(owner, name, id);
-                _pending.RemoveAll(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner) &&
+                resolvedPending = _pending.RemoveAll(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner) &&
                     (string.Equals(entry.Name.TrimStart('/'), name, StringComparison.Ordinal) ||
-                     !string.IsNullOrWhiteSpace(id) && string.Equals(entry.Id, id, StringComparison.Ordinal)));
+                     !string.IsNullOrWhiteSpace(id) && string.Equals(entry.Id, id, StringComparison.Ordinal))) > 0;
             }
+            if (resolvedPending)
+                ClearProblemIfNoPending(owner);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -538,6 +595,17 @@ public sealed class ContainerAutostartService : IDisposable
         lock (_gate)
             removed = _problems.RemoveAll(problem => AutostartStateStore.SameOwner(problem.Owner, owner) &&
                 problem.Kind != ProblemKind.StorageFailed);
+        if (removed > 0)
+            ProblemsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearProblemIfNoPending(AutomationSessionOwner owner)
+    {
+        int removed;
+        lock (_gate)
+            removed = _pending.Any(entry => AutostartStateStore.SameOwner(entry.SessionOwner, owner))
+                ? 0 : _problems.RemoveAll(problem => AutostartStateStore.SameOwner(problem.Owner, owner) &&
+                    problem.Kind != ProblemKind.StorageFailed);
         if (removed > 0)
             ProblemsChanged?.Invoke(this, EventArgs.Empty);
     }

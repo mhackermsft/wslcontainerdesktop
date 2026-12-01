@@ -23,20 +23,22 @@
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource UiTextConverter}}" />
+                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" />
         </StackPanel>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-            <Button Click="OpenFolderButton_Click" Style="{ThemeResource AccentButtonStyle}">
+            <Button Click="OpenFolderButton_Click" Style="{ThemeResource AccentButtonStyle}"
+                AutomationProperties.Name="{x:Bind OpenWorkspaceLabel.Text, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE8B7;" />
-                    <TextBlock x:Uid="Workload_DevContainersPage_002" i18n:Localization.Uid="Workload_DevContainersPage_002"  />
+                    <TextBlock x:Name="OpenWorkspaceLabel" x:Uid="Workload_DevContainersPage_002" i18n:Localization.Uid="Workload_DevContainersPage_002"  />
                 </StackPanel>
             </Button>
-            <Button Command="{x:Bind ViewModel.RefreshCommand}">
+            <Button Command="{x:Bind ViewModel.RefreshCommand}"
+                AutomationProperties.Name="{x:Bind RefreshDevContainersLabel.Text, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                    <TextBlock x:Uid="Workload_DevContainersPage_003" i18n:Localization.Uid="Workload_DevContainersPage_003"  />
+                    <TextBlock x:Name="RefreshDevContainersLabel" x:Uid="Workload_DevContainersPage_003" i18n:Localization.Uid="Workload_DevContainersPage_003"  />
                 </StackPanel>
             </Button>
         </StackPanel>
@@ -130,7 +132,7 @@
                 <TextBlock
                     HorizontalAlignment="Center"
                     Style="{ThemeResource BodyStrongTextBlockStyle}"
-                    Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource UiTextConverter}}"
+                    Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     TextAlignment="Center" />
             </StackPanel>
         </Grid>

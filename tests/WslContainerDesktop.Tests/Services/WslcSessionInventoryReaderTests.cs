@@ -58,6 +58,140 @@ public sealed class WslcSessionInventoryReaderTests
         Assert.True(result.Single(item => item.Session == First).ObservedAt <= releasedAt);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DelayedInventoryDoesNotOverwriteANewerContainerObservation(bool containersOnly)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<IReadOnlyList<ContainerInfo>> ReadContainers()
+        {
+            if (containersOnly)
+            {
+                started.TrySetResult();
+                await release.Task;
+            }
+            return [new ContainerInfo { StateValue = (int)ContainerState.Running }];
+        }
+        async Task<IReadOnlyList<ImageInfo>> ReadImages()
+        {
+            started.TrySetResult();
+            await release.Task;
+            return [];
+        }
+        var reader = CreateReader(() => [First], _ =>
+            NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+            {
+                nameof(IWslcService.ListContainersAsync) => ReadContainers(),
+                nameof(IWslcService.ListImagesAsync) => ReadImages(),
+                nameof(IWslcService.ListVolumesAsync) => Result<VolumeInfo>(),
+                nameof(IWslcService.ListNetworksAsync) => Result<NetworkInfo>(),
+                _ => throw new InvalidOperationException(method.Name),
+            }));
+
+        var reading = reader.ReadAsync([First], containersOnly: containersOnly);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var newerAt = DateTimeOffset.UtcNow;
+        var tracker = new SessionStatusTracker();
+        tracker.ObserveContainers(new(First, new([new ContainerInfo { StateValue = (int)ContainerState.Stopped }]),
+            ObservedAt: newerAt));
+        await Task.Delay(25);
+        release.TrySetResult();
+        var result = Assert.Single(await reading.WaitAsync(TimeSpan.FromSeconds(5)));
+        tracker.ObserveContainers(new(First, result.Containers, ObservedAt: result.ObservedAt));
+
+        Assert.True(result.ObservedAt <= newerAt);
+        Assert.Equal(0, Assert.Single(tracker.Snapshot(DateTimeOffset.UtcNow)).Running);
+    }
+
+    [Fact]
+    public async Task DelayedChangedSessionDoesNotHideANewerReplacement()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replacement = First with { ID = 9 };
+        IReadOnlyList<WslcSessionInfo> active = [First];
+        async Task<IReadOnlyList<ContainerInfo>> ReadContainers()
+        {
+            started.TrySetResult();
+            await release.Task;
+            return [];
+        }
+        var reader = CreateReader(() => active, _ =>
+            NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+            {
+                nameof(IWslcService.ListContainersAsync) => ReadContainers(),
+                _ => throw new InvalidOperationException(method.Name),
+            }));
+
+        var reading = reader.ReadAsync([First], containersOnly: true);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        active = [replacement];
+        var newerAt = DateTimeOffset.UtcNow;
+        var tracker = new SessionStatusTracker();
+        tracker.Observe(new(replacement.Name, replacement, SessionIndicatorState.Active, newerAt));
+        await Task.Delay(25);
+        release.TrySetResult();
+        var result = Assert.Single(await reading.WaitAsync(TimeSpan.FromSeconds(5)));
+        tracker.ObserveContainers(new(result.Session, result.Containers, result.SessionChanged, result.ObservedAt));
+
+        Assert.True(result.SessionChanged);
+        var current = Assert.Single(tracker.Snapshot(DateTimeOffset.UtcNow));
+        Assert.Equal(replacement, current.Generation);
+        Assert.Equal(SessionIndicatorState.Active, current.State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DelayedDiscoveryOfMissingSessionDoesNotHideNewerObservation(bool containersOnly)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<WslcSystemInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var discoveries = 0;
+        var discovery = NetworkTestProxy.Create<IWslcService>((method, _) =>
+        {
+            Assert.Equal(nameof(IWslcService.GetSystemInfoAsync), method.Name);
+            if (Interlocked.Increment(ref discoveries) == 1)
+            {
+                started.TrySetResult();
+                return release.Task;
+            }
+            return Task.FromResult(new WslcSystemInfo { Server = new WslcServerInfo { Sessions = [First] } });
+        });
+        var reader = new WslcSessionInventoryReader(discovery, (_, _) => throw new InvalidOperationException(),
+            () => "wslc", NullLogger<WslcSessionInventoryReader>.Instance);
+        async Task<WslcSessionContainerInventory> ReadAsync()
+        {
+            if (containersOnly)
+                return Assert.Single(await reader.ReadContainersAsync([First]));
+            var result = Assert.Single(await reader.ReadAsync([First], containersOnly: true));
+            return new(result.Session, result.Containers, result.SessionChanged, result.ObservedAt);
+        }
+
+        var reading = ReadAsync();
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var newerAt = DateTimeOffset.UtcNow;
+            var tracker = new SessionStatusTracker();
+            tracker.Observe(new(First.Name, First, SessionIndicatorState.Active, newerAt));
+            await Task.Delay(25);
+            release.TrySetResult(new WslcSystemInfo { Server = new WslcServerInfo { Sessions = [] } });
+            var result = await reading.WaitAsync(TimeSpan.FromSeconds(5));
+            tracker.ObserveContainers(result);
+
+            Assert.True(result.SessionChanged);
+            Assert.True(result.ObservedAt <= newerAt);
+            Assert.Equal(SessionIndicatorState.Active, Assert.Single(tracker.Snapshot(DateTimeOffset.UtcNow)).State);
+        }
+        finally
+        {
+            release.TrySetResult(new WslcSystemInfo { Server = new WslcServerInfo { Sessions = [] } });
+        }
+    }
+
     [Fact]
     public async Task ShortStartupTimeoutRetainsSuccessfulPeerInsteadOfDroppingTheWholePair()
     {
@@ -117,9 +251,10 @@ public sealed class WslcSessionInventoryReaderTests
         });
         var reader = new WslcSessionInventoryReader(discovery, (_, _) => client, () => "wslc",
             NullLogger<WslcSessionInventoryReader>.Instance);
+        var discoveredAt = DateTimeOffset.UtcNow;
         var initial = await reader.DiscoverAsync();
 
-        var results = await reader.ReadContainersAsync(sessions, initial, "wslc");
+        var results = await reader.ReadContainersAsync(sessions, initial, "wslc", discoveredAt);
 
         Assert.Equal(2, discoveries);
         Assert.All(results, result => Assert.True(result.IsComplete));

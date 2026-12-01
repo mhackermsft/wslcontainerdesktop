@@ -26,6 +26,9 @@ public sealed record WslcSessionInventory(
     bool SessionChanged = false,
     DateTimeOffset? ObservedAt = null)
 {
+    /// <summary>When the containers were observed independently of the full resource inventory.</summary>
+    public DateTimeOffset? ContainersObservedAt { get; init; }
+
     /// <summary>Whether every requested inventory is complete and still belongs to this session generation.</summary>
     public bool IsComplete => !SessionChanged && Containers.IsComplete && Images.IsComplete &&
         Volumes.IsComplete && Networks.IsComplete;

@@ -24,7 +24,8 @@ namespace WslContainerDesktop.Services;
 public sealed class AiCapabilityService(
     IEnumerable<IAiCapabilityObserver> observers,
     IAiCredentialStore credentials,
-    TimeProvider? clock = null) : IAiCapabilityService
+    TimeProvider? clock = null,
+    AiLocalEndpointGuard? endpointGuard = null) : IAiCapabilityService
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -112,7 +113,11 @@ public sealed class AiCapabilityService(
     public async Task<AiCapabilitySnapshot> GetAsync(AiChatConfiguration configuration,
         bool probe = false, CancellationToken ct = default)
     {
-        var (result, changed) = await ObserveAsync(configuration, probe, ct).ConfigureAwait(false);
+        var endpointGeneration = endpointGuard?.CaptureGeneration() ?? 0;
+        using var lease = endpointGuard is null ? null :
+            await endpointGuard.EnterAsync(configuration, endpointGeneration, ct).ConfigureAwait(false);
+        var (result, changed) = await ObserveAsync(configuration, probe, endpointGeneration, lease?.Token ?? ct)
+            .ConfigureAwait(false);
         // Raised after the observation gate is released: a handler that reads capabilities back
         // would otherwise wait on a semaphore this call is still holding.
         if (changed) Changed?.Invoke(this, EventArgs.Empty);
@@ -120,7 +125,7 @@ public sealed class AiCapabilityService(
     }
 
     private async Task<(AiCapabilitySnapshot Snapshot, bool Changed)> ObserveAsync(
-        AiChatConfiguration configuration, bool probe, CancellationToken ct)
+        AiChatConfiguration configuration, bool probe, long endpointGeneration, CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         CancellationTokenSource? timeout = null;
@@ -158,7 +163,8 @@ public sealed class AiCapabilityService(
             var identityChanged = false;
             try
             {
-                snapshot = await observer.ReadMetadataAsync(configuration, timeout.Token)
+                snapshot = await ObserveWithLeaseAsync(configuration, endpointGeneration,
+                        token => observer.ReadMetadataAsync(configuration, token), timeout.Token)
                     .WaitAsync(timeout.Token).ConfigureAwait(false);
                 timeout.Token.ThrowIfCancellationRequested();
                 ValidateConfiguration(snapshot, configuration);
@@ -184,7 +190,9 @@ public sealed class AiCapabilityService(
                 else if (probe)
                 {
                     didProbe = true;
-                    snapshot = await observer.ProbeAsync(snapshot, timeout.Token)
+                    var metadata = snapshot;
+                    snapshot = await ObserveWithLeaseAsync(configuration, endpointGeneration,
+                            token => observer.ProbeAsync(metadata, token), timeout.Token)
                         .WaitAsync(timeout.Token).ConfigureAwait(false);
                     ValidateConfiguration(snapshot, configuration);
                 }
@@ -224,6 +232,15 @@ public sealed class AiCapabilityService(
             timeout?.Dispose();
             _gate.Release();
         }
+    }
+
+    private async Task<AiCapabilitySnapshot> ObserveWithLeaseAsync(AiChatConfiguration configuration,
+        long generation, Func<CancellationToken, Task<AiCapabilitySnapshot>> observe, CancellationToken ct)
+    {
+        if (endpointGuard is null)
+            return await observe(ct).ConfigureAwait(false);
+        using var lease = await endpointGuard.EnterAsync(configuration, generation, ct).ConfigureAwait(false);
+        return await observe(lease.Token).ConfigureAwait(false);
     }
 
     private static AiCapabilityObservation PreferMetadata(AiCapabilityObservation metadata, AiCapabilityObservation probe) =>

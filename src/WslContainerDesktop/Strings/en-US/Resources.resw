@@ -3926,7 +3926,7 @@ Upgrade to {6} first instead? You can repeat the upgrade afterwards to continue 
   <data name="Resource_Endpoints_007.Text" xml:space="preserve">
     <value>ACTIONS</value>
   </data>
-  <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Open in browser</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
@@ -3953,7 +3953,7 @@ Upgrade to {6} first instead? You can repeat the upgrade afterwards to continue 
   <data name="Resource_Endpoints_013.Text" xml:space="preserve">
     <value>ADDRESS</value>
   </data>
-  <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Open in browser</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
@@ -10887,7 +10887,7 @@ Session: {1}</value>
     <value>No active WSLC sessions were found.</value>
   </data>
   <data name="CombinedSession_Summary" xml:space="preserve">
-    <value>{0} of {1} containers running · {2} images · {3} volumes · {4} networks · {5} endpoints</value>
+    <value>Running containers: {0}/{1} · Images: {2} · Volumes: {3} · Networks: {4} · Endpoints: {5}</value>
   </data>
   <data name="CombinedSession_OldestRead" xml:space="preserve">
     <value>{0}
@@ -11462,13 +11462,13 @@ Processes: {4}</value>
     <value>Remove all unused networks in {0}?</value>
   </data>
   <data name="Volumes_CombinedSummary" xml:space="preserve">
-    <value>{0} volumes across {1} active sessions.</value>
+    <value>Volumes: {0} · Active sessions: {1}</value>
   </data>
   <data name="Networks_CombinedSummary" xml:space="preserve">
-    <value>{0} networks across {1} active sessions.</value>
+    <value>Networks: {0} · Active sessions: {1}</value>
   </data>
   <data name="Endpoints_CombinedSummary" xml:space="preserve">
-    <value>{0} endpoints across {1} active sessions.</value>
+    <value>Endpoints: {0} · Active sessions: {1}</value>
   </data>
   <data name="ResourceSessionDestination" xml:space="preserve">
     <value>Choose a session when creating or pruning. Existing resources stay in their own session.</value>
@@ -11480,7 +11480,7 @@ Processes: {4}</value>
     <value>Choose a session when pulling, building, importing or pruning. Existing images stay in their own session.</value>
   </data>
   <data name="Images_CombinedSummary" xml:space="preserve">
-    <value>{0} images across {1} active sessions.</value>
+    <value>Images: {0} · Active sessions: {1}</value>
   </data>
   <data name="Images_SessionDetailsUnavailable" xml:space="preserve">
     <value>{0}: image usage may be incomplete: {1}</value>
@@ -11525,7 +11525,7 @@ Processes: {4}</value>
     <value>Remove all dangling (unused) images in {0}?</value>
   </data>
   <data name="Containers_CombinedSummary" xml:space="preserve">
-    <value>{0} containers across {1} active sessions.</value>
+    <value>Containers: {0} · Active sessions: {1}</value>
   </data>
   <data name="Containers_ManagementDestination" xml:space="preserve">
     <value>Choose a session when pruning. Existing containers stay in their own session.</value>
@@ -11705,6 +11705,7 @@ Processes: {4}</value>
     <value>Compose recovery needs attention: {0}</value>
   </data>
   <data name="ManagedSession_OperationInProgress" xml:space="preserve"><value>A session action is already in progress.</value></data>
+  <data name="Container_StopInProgress" xml:space="preserve"><value>This container is still stopping. Wait for the action to finish, then try again.</value></data>
   <data name="ManagedSession_Removing" xml:space="preserve"><value>Removing session {0}…</value></data>
   <data name="ManagedSession_Removed" xml:space="preserve"><value>Session {0} was removed.</value></data>
   <data name="ManagedSession_RemoveFailed" xml:space="preserve"><value>Could not remove session {0}: {1}</value></data>
@@ -11779,6 +11780,69 @@ Processes: {4}</value>
   <data name="Activity_ReadTimedOut" xml:space="preserve"><value>Read timed out</value></data>
   <data name="Activity_ReadUnavailable" xml:space="preserve"><value>Read unavailable</value></data>
   <data name="Activity_ListPaused" xml:space="preserve"><value>{0} · list paused</value></data>
+  <data name="Template_LaunchAccessibleName" xml:space="preserve"><value>Launch {0}</value></data>
+  <data name="Template_LaunchingAccessibleName" xml:space="preserve"><value>Launching {0}</value></data>
+  <data name="Template_Icon_Package" xml:space="preserve"><value>Package</value></data>
+  <data name="Template_Icon_Folder" xml:space="preserve"><value>Folder</value></data>
+  <data name="Template_Icon_Library" xml:space="preserve"><value>Library</value></data>
+  <data name="Template_Icon_Page" xml:space="preserve"><value>Page</value></data>
+  <data name="Template_Icon_Document" xml:space="preserve"><value>Document</value></data>
+  <data name="Template_Icon_Cloud" xml:space="preserve"><value>Cloud</value></data>
+  <data name="Template_Icon_Globe" xml:space="preserve"><value>Globe</value></data>
+  <data name="Template_Icon_Home" xml:space="preserve"><value>Home</value></data>
+  <data name="Template_Icon_Lightning" xml:space="preserve"><value>Lightning bolt</value></data>
+  <data name="Template_Icon_Star" xml:space="preserve"><value>Star</value></data>
+  <data name="Template_Icon_Lock" xml:space="preserve"><value>Lock</value></data>
+  <data name="Template_Icon_Wrench" xml:space="preserve"><value>Wrench</value></data>
+  <data name="Template_Icon_Gear" xml:space="preserve"><value>Gear</value></data>
+  <data name="Template_Icon_AppList" xml:space="preserve"><value>App list</value></data>
+  <data name="Template_Icon_Download" xml:space="preserve"><value>Download</value></data>
+  <data name="Template_Icon_Upload" xml:space="preserve"><value>Upload</value></data>
+  <data name="Template_Icon_Sync" xml:space="preserve"><value>Sync</value></data>
+  <data name="Template_Icon_Information" xml:space="preserve"><value>Information</value></data>
+  <data name="Template_Icon_Play" xml:space="preserve"><value>Play</value></data>
+  <data name="Template_Icon_Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Template_Icon_Plus" xml:space="preserve"><value>Plus</value></data>
+  <data name="Template_Icon_Ethernet" xml:space="preserve"><value>Ethernet</value></data>
+  <data name="Template_Icon_InternetSharing" xml:space="preserve"><value>Internet sharing</value></data>
+  <data name="Template_Icon_Network" xml:space="preserve"><value>Network</value></data>
+  <data name="Template_Icon_Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="Template_Icon_PieChart" xml:space="preserve"><value>Pie chart</value></data>
+  <data name="Template_Icon_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Template_Icon_Calendar" xml:space="preserve"><value>Calendar</value></data>
+  <data name="Template_Icon_People" xml:space="preserve"><value>People</value></data>
+  <data name="Template_Icon_Contact" xml:space="preserve"><value>Contact</value></data>
+  <data name="Template_Icon_AlternateGear" xml:space="preserve"><value>Gear (alternate)</value></data>
+  <data name="Template_Icon_Flag" xml:space="preserve"><value>Flag</value></data>
+  <data name="Template_Icon_Custom" xml:space="preserve"><value>Custom icon</value></data>
+  <data name="Template_Error_NameRequired" xml:space="preserve"><value>Enter a template name.</value></data>
+  <data name="Template_Error_CategoryRequired" xml:space="preserve"><value>Enter or select a category.</value></data>
+  <data name="Template_Error_ImageRequired" xml:space="preserve"><value>Enter an image.</value></data>
+  <data name="Template_Error_ComposeRequired" xml:space="preserve"><value>Enter Compose YAML.</value></data>
+  <data name="Template_Status_Created" xml:space="preserve"><value>Created: "{0}".</value></data>
+  <data name="Template_Status_Copied" xml:space="preserve"><value>Created a copy: "{0}".</value></data>
+  <data name="Template_Status_Saved" xml:space="preserve"><value>Saved: "{0}".</value></data>
+  <data name="Template_Status_ContainerStarted" xml:space="preserve"><value>{0} started. See it in the Containers view.</value></data>
+  <data name="Template_Status_ContainerStartedAs" xml:space="preserve"><value>{0} started as "{1}". See it in the Containers view.</value></data>
+  <data name="Template_Status_ComposeLaunched" xml:space="preserve"><value>{0} launched. See it in the Containers view.</value></data>
+  <data name="Template_Status_ComposeReused" xml:space="preserve"><value>{0} launched using the existing "{1}" runtime.</value></data>
+  <data name="Template_Status_ComposeModelReady" xml:space="preserve"><value>{0} is ready with {1}.</value></data>
+  <data name="Template_Status_ComposeModelReadyGpu" xml:space="preserve"><value>{0} is ready with {1} using your GPU.</value></data>
+  <data name="Template_Status_ComposeWithoutModel" xml:space="preserve"><value>{0} launched without a model. Add one from the web UI before chatting.</value></data>
+  <data name="Template_Status_ComposeWithoutModelGpu" xml:space="preserve"><value>{0} launched without a model using your GPU. Add one from the web UI before chatting.</value></data>
+  <data name="KubernetesSectionList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Kubernetes sections</value></data>
+  <data name="KubernetesSection_Dashboard.Content" xml:space="preserve"><value>Dashboard</value></data>
+  <data name="KubernetesSection_Nodes.Content" xml:space="preserve"><value>Nodes</value></data>
+  <data name="KubernetesSection_Deployments.Content" xml:space="preserve"><value>Deployments</value></data>
+  <data name="KubernetesSection_Pods.Content" xml:space="preserve"><value>Pods</value></data>
+  <data name="KubernetesSection_Services.Content" xml:space="preserve"><value>Services</value></data>
+  <data name="KubernetesSection_Ingresses.Content" xml:space="preserve"><value>Ingresses</value></data>
+  <data name="KubernetesSection_PersistentVolumeClaims.Content" xml:space="preserve"><value>Persistent Volume Claims</value></data>
+  <data name="KubernetesSection_ConfigMaps.Content" xml:space="preserve"><value>ConfigMaps</value></data>
+  <data name="KubernetesSection_Secrets.Content" xml:space="preserve"><value>Secrets</value></data>
+  <data name="KubernetesSection_Jobs.Content" xml:space="preserve"><value>Jobs</value></data>
+  <data name="KubernetesSection_CronJobs.Content" xml:space="preserve"><value>CronJobs</value></data>
+  <data name="KubernetesSection_PortForwarding.Content" xml:space="preserve"><value>Port Forwarding</value></data>
   <data name="Compose_RestartSessionConfirmation" xml:space="preserve"><value>Restart {0} to release its bind-mount slots? This stops all containers in that session.</value></data>
   <data name="Compose_RestartOwnerUnavailable" xml:space="preserve"><value>The project's session could not be verified. No session was restarted; check the session in WSL engine.</value></data>
   <data name="Compose_SessionStatusIncomplete" xml:space="preserve"><value> - Some project sessions could not be read; their status is unavailable.</value></data>
@@ -11787,8 +11851,8 @@ Processes: {4}</value>
   <data name="Registry_StatusCheckFailed" xml:space="preserve"><value>Registry login status could not be checked: {0}</value></data>
   <data name="Dashboard_CombinedCpu.Text" xml:space="preserve"><value>Combined container CPU</value></data>
   <data name="Dashboard_CombinedCpuHelp.Text" xml:space="preserve"><value>Sum of container CPU percentages; it can exceed 100% and is not host CPU usage.</value></data>
-  <data name="Dashboard_AllSessionsFreshness" xml:space="preserve"><value>{0} active sessions · {1} networks · {2} endpoints · Oldest inventory read: {3}</value></data>
-  <data name="Dashboard_AllSessionsCount" xml:space="preserve"><value>{0} active sessions · {1} networks · {2} endpoints</value></data>
+  <data name="Dashboard_AllSessionsFreshness" xml:space="preserve"><value>Active sessions: {0} · Networks: {1} · Endpoints: {2} · Oldest inventory read: {3}</value></data>
+  <data name="Dashboard_AllSessionsCount" xml:space="preserve"><value>Active sessions: {0} · Networks: {1} · Endpoints: {2}</value></data>
   <data name="Dashboard_VersionUnavailable" xml:space="preserve"><value>The engine version could not be read: {0}</value></data>
   <data name="Dashboard_StatsReadFailed" xml:space="preserve"><value>Live statistics could not be read: {0}</value></data>
   <data name="Dashboard_PollStopped" xml:space="preserve"><value>Live dashboard updates stopped: {0}. Refresh to retry.</value></data>
@@ -11829,6 +11893,8 @@ Processes: {4}</value>
   <data name="WslEngine_RestartNoActiveSession" xml:space="preserve"><value>There is no active session to restart.</value></data>
   <data name="WslEngine_NamedSessionTerminated" xml:space="preserve"><value>The session {0} was terminated. Start it again from the session list if available, or from the app that created it.</value></data>
   <data name="WslEngine_SessionTerminatedTitle" xml:space="preserve"><value>Session stopped</value></data>
+  <data name="WslEngine_SessionRestartedWithAutomation" xml:space="preserve"><value>The session {0} was restarted. Its containers remain stopped; automatic actions can run again.</value></data>
+  <data name="WslEngine_SessionRestartedTitle" xml:space="preserve"><value>Session restarted</value></data>
   <data name="Assistant_SessionUiUnavailable" xml:space="preserve"><value>The session chooser is unavailable. Open the app and try again.</value></data>
   <data name="Assistant_DestructiveDisabled" xml:space="preserve"><value>Destructive assistant actions are turned off. Nothing was changed.</value></data>
   <data name="Assistant_ProjectUnavailable" xml:space="preserve"><value>The saved Compose project is missing or ambiguous. Nothing was changed.</value></data>
@@ -11850,8 +11916,11 @@ Processes: {4}</value>
   <data name="DevContainer_DifferentEngine" xml:space="preserve"><value>This Dev Container belongs to a different engine. Restore that engine before continuing.</value></data>
   <data name="DevContainer_RemoveConfirmation" xml:space="preserve"><value>Stop, remove, and forget "{0}" in session {1}?</value></data>
   <data name="LocalAi_RemoveInSession" xml:space="preserve"><value>This removes the app's '{0}' container in session {1}.&#xA;&#xA;</value></data>
-  <data name="LocalAi_OtherSessionsUnknown" xml:space="preserve"><value>The container was removed, but other sessions could not be checked. The selected provider was not changed.</value></data>
-  <data name="LocalAi_ProviderRetained" xml:space="preserve"><value>The selected provider was kept. If it used this runtime, start a runtime or choose another provider.</value></data>
+  <data name="LocalAi_RemoveProviderNotice" xml:space="preserve"><value>If the selected AI provider uses this local address, it will be disconnected before removal to protect your conversations.</value></data>
+  <data name="LocalAi_ProviderDisabled" xml:space="preserve"><value>The AI provider using this local address was disconnected for safety. Choose a provider before using the assistant.</value></data>
+  <data name="LocalAi_ProviderSaveFailed" xml:space="preserve"><value>Settings could not be saved, so Ollama was not removed. Fix the settings problem and try again.</value></data>
+  <data name="LocalAi_AddressUnverified" xml:space="preserve"><value>The selected AI address could not be checked, so Ollama was not removed. Check the address and try again.</value></data>
+  <data name="LocalAi_RequestsStillStopping" xml:space="preserve"><value>AI activity did not stop in time, so Ollama was not removed. Wait and try again.</value></data>
   <data name="LocalAi_PresenceIncomplete" xml:space="preserve"><value>Local AI could not be checked in every active session. Check sessions in WSL engine, then return to Settings.</value></data>
   <data name="LocalAi_PresenceTitle" xml:space="preserve"><value>Local AI status unavailable</value></data>
   <data name="SessionOperation_NotRunning" xml:space="preserve"><value>The chosen session is not running. Start it in WSL engine, then try again.</value></data>
@@ -11910,17 +11979,17 @@ Processes: {4}</value>
   <data name="Shell_ReviewSessions.Content" xml:space="preserve"><value>Review sessions on the WSL engine page</value></data>
   <data name="Shell_OneSessionActive" xml:space="preserve"><value>1 session active</value></data>
   <data name="Shell_SessionsActive" xml:space="preserve"><value>{0} sessions active</value></data>
-  <data name="Shell_SessionsAttention" xml:space="preserve"><value>{0} sessions · needs attention</value></data>
-  <data name="Shell_SessionsUnconfirmed" xml:space="preserve"><value>{0} sessions · status not confirmed</value></data>
-  <data name="Shell_SessionsPaused" xml:space="preserve"><value>{0} sessions · paused</value></data>
+  <data name="Shell_SessionsAttention" xml:space="preserve"><value>Sessions: {0} · needs attention</value></data>
+  <data name="Shell_SessionsUnconfirmed" xml:space="preserve"><value>Sessions: {0} · status not confirmed</value></data>
+  <data name="Shell_SessionsPaused" xml:space="preserve"><value>Sessions: {0} · paused</value></data>
   <data name="Shell_SessionActive" xml:space="preserve"><value>Active</value></data>
   <data name="Shell_SessionAttention" xml:space="preserve"><value>Needs attention</value></data>
   <data name="Shell_SessionFailed" xml:space="preserve"><value>Failed</value></data>
   <data name="Shell_SessionPaused" xml:space="preserve"><value>Paused</value></data>
   <data name="Shell_SessionRemoving" xml:space="preserve"><value>Removing</value></data>
-  <data name="Shell_SessionsRemoving" xml:space="preserve"><value>{0} sessions · removing</value></data>
+  <data name="Shell_SessionsRemoving" xml:space="preserve"><value>Sessions: {0} · removing</value></data>
   <data name="Shell_SessionUnknown" xml:space="preserve"><value>Not recently checked</value></data>
-  <data name="Shell_SessionCounts" xml:space="preserve"><value>{0}/{1} containers running</value></data>
+  <data name="Shell_SessionCounts" xml:space="preserve"><value>Running containers: {0}/{1}</value></data>
   <data name="Shell_SessionCountsUnknown" xml:space="preserve"><value>Container count unavailable</value></data>
   <data name="Shell_SessionChecked" xml:space="preserve"><value>Last checked: {0}</value></data>
   <data name="Shell_SessionNeverChecked" xml:space="preserve"><value>No recent observation</value></data>
@@ -11928,4 +11997,72 @@ Processes: {4}</value>
 {2} · {3}</value></data>
   <data name="Shell_SessionsEmpty" xml:space="preserve"><value>No sessions have been observed yet.</value></data>
   <data name="Shell_SessionsNote" xml:space="preserve"><value>Active means the session responded, not that every container is healthy. Details use existing observations; opening this panel does not wake sessions.</value></data>
+  <data name="Root_AssistantButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open Container AI Assistant</value></data>
+  <data name="InfoTip_AccessibleName" xml:space="preserve"><value>More information about {0}</value></data>
+  <data name="InfoTip_Option" xml:space="preserve"><value>this option</value></data>
+  <data name="Settings_RefreshIncrease" xml:space="preserve"><value>Increase auto-refresh interval</value></data>
+  <data name="Settings_RefreshDecrease" xml:space="preserve"><value>Decrease auto-refresh interval</value></data>
+  <data name="Settings_CloseFeedback" xml:space="preserve"><value>Close notification</value></data>
+  <data name="Settings_Ai_WhatSetup_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>What setup does</value></data>
+  <data name="Settings_Ai_Technical_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Technical details</value></data>
+  <data name="Settings_Ai_Privacy_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Data sharing and privacy</value></data>
+  <data name="Settings_Ai_ProviderSettings_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Provider settings</value></data>
+  <data name="Settings_Ai_Permissions_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Container AI Assistant permissions</value></data>
+  <data name="LocalAi_LifecycleUnverified" xml:space="preserve"><value>The container could not be verified, so the action was not started. Refresh and try again.</value></data>
+  <data name="LocalAi_LifecycleChanged" xml:space="preserve"><value>The local AI runtime changed while the action was being prepared. Refresh and try again.</value></data>
+  <data name="LocalAi_LifecycleAddressUnverified" xml:space="preserve"><value>The selected AI address could not be verified, so the action was not started.</value></data>
+  <data name="LocalAi_LifecycleSettingsChanged" xml:space="preserve"><value>AI settings changed while the action was being prepared. Try again.</value></data>
+  <data name="LocalAi_LifecycleSaveFailed" xml:space="preserve"><value>Settings could not be saved, so the action was not started. Fix the settings problem and try again.</value></data>
+  <data name="LocalAi_LifecycleRequestsStillStopping" xml:space="preserve"><value>AI activity did not stop in time, so the action was not started. Wait and try again.</value></data>
+  <data name="LocalAi_ProviderDisconnectedTitle" xml:space="preserve"><value>AI provider disconnected</value></data>
+  <data name="LocalAi_SetupInterrupted" xml:space="preserve"><value>Ollama changed while setup was running. Refresh its state and try again.</value></data>
+  <data name="LocalAi_LifecycleUiUnavailable" xml:space="preserve"><value>The app could not update AI settings, so the action was not started.</value></data>
+  <data name="LocalAi_ShutdownInventoryUnavailable" xml:space="preserve"><value>WSL was shut down. Because active sessions could not be checked, any AI provider using the local Ollama address was disconnected for safety.</value></data>
+  <data name="Container_NewerStop" xml:space="preserve"><value>A newer stop request took precedence. Refresh the container and try again.</value></data>
+  <data name="Compose_StatusContainerUnavailable" xml:space="preserve"><value>Container status unavailable: {0}</value></data>
+  <data name="Compose_StatusSessionsUnavailable" xml:space="preserve"><value>Some project sessions could not be read; their status is unavailable.</value></data>
+  <data name="Compose_StatusNetworkAttention" xml:space="preserve"><value>Network attention: {0}</value></data>
+  <data name="Compose_ServiceProgressUp" xml:space="preserve"><value>Applying selected services in "{0}"…</value></data>
+  <data name="Compose_ServiceProgressRestart" xml:space="preserve"><value>Restarting selected services in "{0}"…</value></data>
+  <data name="Compose_ServiceProgressStop" xml:space="preserve"><value>Stopping selected services in "{0}"…</value></data>
+  <data name="Compose_ServiceProgressDown" xml:space="preserve"><value>Removing selected service containers in "{0}"…</value></data>
+  <data name="Compose_ServiceResultUp" xml:space="preserve"><value>Applied selected services in "{0}" — {1} instance(s) started.</value></data>
+  <data name="Compose_ServiceResultUpPartial" xml:space="preserve"><value>Applying selected services in "{0}" was incomplete; {1} instance(s) started.</value></data>
+  <data name="Compose_ServiceResultRestart" xml:space="preserve"><value>Restarted selected services in "{0}" — {1} instance(s) started.</value></data>
+  <data name="Compose_ServiceResultRestartPartial" xml:space="preserve"><value>Restarting selected services in "{0}" was incomplete; {1} instance(s) started.</value></data>
+  <data name="Compose_ServiceResultStop" xml:space="preserve"><value>Stopped selected services in "{0}".</value></data>
+  <data name="Compose_ServiceResultStopPartial" xml:space="preserve"><value>Stopping selected services in "{0}" was incomplete; some services failed.</value></data>
+  <data name="Compose_ServiceResultDown" xml:space="preserve"><value>Removed selected service containers in "{0}".</value></data>
+  <data name="Compose_ServiceResultDownPartial" xml:space="preserve"><value>Removing selected service containers in "{0}" was incomplete; some services failed.</value></data>
+  <data name="Compose_ReviewApplied" xml:space="preserve"><value>Reviewed plan applied.</value></data>
+  <data name="Compose_ReviewFailedPartial" xml:space="preserve"><value>Apply failed. Preparation or execution may have completed partially; refresh actual state and review again. Technical values withheld.</value></data>
+  <data name="Compose_ReviewIncomplete" xml:space="preserve"><value>Apply incomplete; review actual state before retrying.</value></data>
+  <data name="Compose_ReviewCancelledPartial" xml:space="preserve"><value>Apply cancelled. Preparation or execution may have completed partially; refresh actual state before retrying.</value></data>
+  <data name="Compose_ReviewCancelledAfterExecution" xml:space="preserve"><value>Apply cancelled; refresh actual state before retrying.</value></data>
+  <data name="Compose_ReviewCancelled" xml:space="preserve"><value>Review cancelled. No new apply was authorized.</value></data>
+  <data name="Compose_ReviewStale" xml:space="preserve"><value>Inventory, capabilities or saved settings changed. Nothing applied; review again.</value></data>
+  <data name="Compose_ReviewBlocked" xml:space="preserve"><value>Compatibility checks blocked deployment. Resolve the blockers and review again.</value></data>
+  <data name="Compose_ReviewAlreadyUsed" xml:space="preserve"><value>This review was already consumed. Create a fresh review.</value></data>
+  <data name="Compose_ReviewForeign" xml:space="preserve"><value>This review belongs to another supervisor. Create a fresh review.</value></data>
+  <data name="Compose_ReviewExpired" xml:space="preserve"><value>This review expired after ten minutes. Nothing applied; create a fresh review.</value></data>
+  <data name="Deployment_AdjustmentSummary" xml:space="preserve"><value>Deployed alongside what was already running.</value></data>
+  <data name="Deployment_AdjustmentPlan" xml:space="preserve"><value>A new deployment would run alongside what is already running.</value></data>
+  <data name="Deployment_ProjectRenamed" xml:space="preserve"><value>The project name is "{0}" because "{1}" is already deployed.</value></data>
+  <data name="Deployment_ContainerRenamed" xml:space="preserve"><value>The container name is "{0}".</value></data>
+  <data name="Deployment_NetworkRenamed" xml:space="preserve"><value>The network name is "{0}".</value></data>
+  <data name="Deployment_ContainerNameInUse" xml:space="preserve"><value>The container name is "{0}" because "{1}" is in use.</value></data>
+  <data name="Deployment_PortRemapped" xml:space="preserve"><value>The host port is {0} instead of {1}.</value></data>
+  <data name="Deployment_OwnVolume" xml:space="preserve"><value>A separate volume {0} prevents overwriting existing data.</value></data>
+  <data name="Deployment_OwnVolumes" xml:space="preserve"><value>Separate volumes {0} prevent overwriting existing data.</value></data>
+  <data name="DevContainer_StatusStarting" xml:space="preserve"><value>Starting "{0}"…</value></data>
+  <data name="DevContainer_StatusRebuilding" xml:space="preserve"><value>Rebuilding "{0}"…</value></data>
+  <data name="DevContainer_StatusRebuildingNoCache" xml:space="preserve"><value>Rebuilding "{0}" without cache…</value></data>
+  <data name="DevContainer_StatusStartCancelled" xml:space="preserve"><value>Starting "{0}" was cancelled; refresh to check its actual state.</value></data>
+  <data name="DevContainer_StatusRebuildCancelled" xml:space="preserve"><value>Rebuilding "{0}" was cancelled; refresh to check its actual state.</value></data>
+  <data name="DevContainer_StatusRebuildNoCacheCancelled" xml:space="preserve"><value>Rebuilding "{0}" without cache was cancelled; refresh to check its actual state.</value></data>
+  <data name="DevContainer_StatusStopCancelled" xml:space="preserve"><value>Stopping "{0}" was cancelled; refresh to check its actual state.</value></data>
+  <data name="DevContainer_StatusRemoveCancelled" xml:space="preserve"><value>Removing "{0}" was cancelled; refresh to check its actual state.</value></data>
+  <data name="DevContainer_StatusNotStarted" xml:space="preserve"><value>No operation was started for "{0}".</value></data>
+  <data name="DevContainer_StatusStartedCompose" xml:space="preserve"><value>Started {0} using Compose service {1}.</value></data>
+  <data name="DevContainer_StatusStartedContainer" xml:space="preserve"><value>Started {0} as {1}.</value></data>
 </root>

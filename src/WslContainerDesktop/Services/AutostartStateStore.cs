@@ -119,6 +119,12 @@ public sealed class AutostartStateStore
         });
     }
 
+    internal void ClearOwnedEntries(AutomationSessionOwner owner)
+    {
+        ValidateOwner(owner);
+        Mutate(current => current.Where(entry => entry.TracksSession || !SameOwner(entry.SessionOwner, owner)).ToList());
+    }
+
     internal void ForgetContainer(AutomationSessionOwner owner, string name, string? id = null)
     {
         ValidateOwner(owner);

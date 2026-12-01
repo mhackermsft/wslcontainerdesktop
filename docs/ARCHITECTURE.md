@@ -719,8 +719,9 @@ list entry and leaves credentials unchanged. Explicit status checks and sign-in/
 session locally, but their credential backend can be shared across sessions. Compose status reads each project's active owner and does not start the
 Default CLI session merely to display another session's projects.
 Local AI presence is read across active sessions when Settings opens; this can wake idle sessions.
-Removing a runtime preserves the selected provider because its endpoint may belong to another
-session or an external runtime; capability observation is invalidated and refreshed.
+Removing the app-managed Ollama runtime disconnects the selected provider when its endpoint points
+at that runtime, before releasing the port. Providers targeting other endpoints are preserved;
+capability observation is invalidated and refreshed.
 Reclaim Space discovers and scans active session generations with bounded concurrency, labels
 partial results, and shows session-qualified rows. Cleanup scans the chosen active session before
 confirmation and pins subsequent pruning to that generation, refusing cleanup when its scan

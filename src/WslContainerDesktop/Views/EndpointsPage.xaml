@@ -44,10 +44,11 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button Grid.Column="0" HorizontalAlignment="Left" Command="{x:Bind ViewModel.RefreshCommand}">
+            <Button Grid.Column="0" HorizontalAlignment="Left" Command="{x:Bind ViewModel.RefreshCommand}"
+                AutomationProperties.Name="{x:Bind RefreshEndpointsLabel.Text, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                    <TextBlock x:Uid="Resource_Endpoints_002" i18n:Localization.Uid="Resource_Endpoints_002" />
+                    <TextBlock x:Name="RefreshEndpointsLabel" x:Uid="Resource_Endpoints_002" i18n:Localization.Uid="Resource_Endpoints_002" />
                 </StackPanel>
             </Button>
             <controls:ResourceGridToolbar Grid.Column="1" VerticalAlignment="Top"
@@ -162,7 +163,7 @@
                                             Grid.Column="4"
                                             Margin="-4,0,0,0"
                                             VerticalAlignment="Center"
-
+                                            AutomationProperties.Name="{x:Bind HostAddress}"
                                             Click="Open_Click"
                                             Content="{x:Bind HostAddress}"
                                             IsEnabled="{x:Bind IsHttp}" />
@@ -213,7 +214,7 @@
                                             <TextBlock x:Uid="Resource_Endpoints_012" i18n:Localization.Uid="Resource_Endpoints_012" Grid.Row="1" Grid.Column="0" Style="{ThemeResource CaptionTextBlockStyle}" />
                                             <TextBlock Grid.Row="1" Grid.Column="1" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind PortDisplay}" />
                                             <TextBlock x:Uid="Resource_Endpoints_013" i18n:Localization.Uid="Resource_Endpoints_013" Grid.Row="2" Grid.Column="0" Style="{ThemeResource CaptionTextBlockStyle}" />
-                                            <HyperlinkButton x:Uid="Resource_Endpoints_014" i18n:Localization.Uid="Resource_Endpoints_014" Grid.Row="2" Grid.Column="1" Margin="-4,0,0,0" Click="Open_Click" Content="{x:Bind HostAddress}" IsEnabled="{x:Bind IsHttp}" />
+                                            <HyperlinkButton x:Uid="Resource_Endpoints_014" i18n:Localization.Uid="Resource_Endpoints_014" Grid.Row="2" Grid.Column="1" Margin="-4,0,0,0" AutomationProperties.Name="{x:Bind HostAddress}" Click="Open_Click" Content="{x:Bind HostAddress}" IsEnabled="{x:Bind IsHttp}" />
                                         </Grid>
 
                                         <StackPanel Orientation="Horizontal" Spacing="4">

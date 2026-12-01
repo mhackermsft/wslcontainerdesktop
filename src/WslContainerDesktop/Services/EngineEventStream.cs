@@ -233,12 +233,23 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
     /// <summary>Runs one <c>wslc events</c> process and returns its exit code.</summary>
     private async Task<int?> RunOnceAsync(CancellationToken ct)
     {
-        var (process, generation) = CreateProcess();
+        var (process, generation, selection) = CreateProcess();
+        var started = false;
         try
         {
             lock (_gate)
             {
-                if (generation != _generation || !process.Start())
+                if (ct.IsCancellationRequested || generation != _generation ||
+                    _requirements.Current.State != WslRequirementState.Ok ||
+                    !string.Equals(process.StartInfo.FileName, _settings.WslcPath, StringComparison.OrdinalIgnoreCase))
+                    return null;
+
+                _sessionContext.TryApply(selection, () =>
+                {
+                    if (!_sessionContext.IsDefaultSessionStopped(process.StartInfo.FileName, selection.Target))
+                        started = process.Start();
+                });
+                if (!started)
                     return null;
                 _process = process;
             }
@@ -271,7 +282,7 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
 
             try
             {
-                if (!process.HasExited)
+                if (started && !process.HasExited)
                 {
                     process.Kill(entireProcessTree: true);
                 }
@@ -286,7 +297,7 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
     }
 
     /// <summary>Builds the event-stream process with argument-list escaping and UTF-8 output readers.</summary>
-    private (Process Process, long Generation) CreateProcess()
+    private (Process Process, long Generation, WslcSessionContext.SelectionSnapshot Selection) CreateProcess()
     {
         WslcSessionContext.SelectionSnapshot selection;
         DateTimeOffset? lastEvent;
@@ -296,9 +307,12 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
         lock (_gate)
         {
             selection = _sessionContext.CaptureSnapshot();
-            if (selection != _streamSelection)
+            path = _settings.WslcPath;
+            if (selection != _streamSelection ||
+                !string.Equals(path, _streamPath, StringComparison.OrdinalIgnoreCase))
             {
                 _streamSelection = selection;
+                _streamPath = path;
                 _generation++;
                 _identityGeneration++;
                 _lastEventTimestamp = null;
@@ -308,7 +322,6 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
             generation = _generation;
             identityGeneration = _identityGeneration;
             lastEvent = _lastEventTimestamp;
-            path = _settings.WslcPath;
         }
         var psi = new ProcessStartInfo
         {
@@ -339,7 +352,7 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
                 _logger.LogDebug("wslc events: {Line}", e.Data);
             }
         };
-        return (process, generation);
+        return (process, generation, selection);
     }
 
     /// <summary>Parses one event line, de-duplicates it, stores it, and notifies observers.</summary>

@@ -32,6 +32,32 @@ public sealed record DeploymentAdjustment(
     public string Summary => Notes.Count == 0
         ? string.Empty
         : "Deployed alongside what was already running: " + string.Join("; ", Notes) + ".";
+
+    internal IReadOnlyList<DeploymentAdjustmentNote>? DisplayNotes { get; init; }
+
+    /// <summary>Localized summary for the UI, retaining names and ports as supplied.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplaySummary => FormatDisplaySummary(alreadyDeployed: true);
+
+    /// <summary>Localized description of changes proposed before a deployment is confirmed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayPlan => FormatDisplaySummary(alreadyDeployed: false);
+
+    private string FormatDisplaySummary(bool alreadyDeployed)
+    {
+        if (DisplayNotes is null) return Summary;
+        if (DisplayNotes.Count == 0) return string.Empty;
+        var heading = alreadyDeployed
+            ? UiText.Get("Deployment_AdjustmentSummary", "Deployed alongside what was already running.")
+            : UiText.Get("Deployment_AdjustmentPlan", "A new deployment would run alongside what is already running.");
+        return heading + " " + string.Join(" ", DisplayNotes.Select(note => note.DisplayText));
+    }
+}
+
+internal sealed record DeploymentAdjustmentNote(string Key, string English, string DisplayEnglish, params object?[] Arguments)
+{
+    internal string EnglishText => string.Format(CultureInfo.InvariantCulture, English, Arguments);
+    internal string DisplayText => UiText.Get(Key, DisplayEnglish, Arguments);
 }
 
 /// <summary>
@@ -69,7 +95,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
         var networks = await wslc.ListNetworksAsync(ct).ConfigureAwait(false);
 
         var originalName = project.Name;
-        var notes = new List<string>();
+        var notes = new List<DeploymentAdjustmentNote>();
 
         // Ask "does anything already belong to this project name" rather than reverse-engineering a
         // project out of each container name. Splitting on the last underscore mis-reads a service
@@ -111,7 +137,8 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
                 throw new InvalidOperationException(UiText.Get("Deployment_NoAvailableName",
                     "No available deployment name could be found. Nothing was started."));
             var renamed = $"{project.Name}-{suffix}";
-            notes.Add($"named \"{renamed}\" because \"{project.Name}\" is already deployed");
+            notes.Add(new("Deployment_ProjectRenamed", "named \"{0}\" because \"{1}\" is already deployed",
+                "The project name is \"{0}\" because \"{1}\" is already deployed.", renamed, project.Name));
             project.Name = renamed;
         }
 
@@ -126,7 +153,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
                     continue;
                 var renamed = $"{pinnedName}-{suffix}";
                 service.Options.Name = renamed;
-                notes.Add($"container \"{renamed}\"");
+                notes.Add(new("Deployment_ContainerRenamed", "container \"{0}\"", "The container name is \"{0}\".", renamed));
             }
 
             foreach (var network in project.Networks.Where(n => !n.External && !string.IsNullOrWhiteSpace(n.ExplicitName)))
@@ -134,7 +161,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
                 if (!takenNetworks.Contains(network.ExplicitName!))
                     continue;
                 var renamed = $"{network.ExplicitName}-{suffix}";
-                notes.Add($"using network \"{renamed}\"");
+                notes.Add(new("Deployment_NetworkRenamed", "using network \"{0}\"", "The network name is \"{0}\".", renamed));
                 network.ExplicitName = renamed;
             }
         }
@@ -145,7 +172,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
             RemapPorts(service.Options, takenPorts, notes);
         }
 
-        return new(originalName, project.Name, notes);
+        return Adjustment(originalName, project.Name, notes);
     }
 
     /// <summary>
@@ -162,7 +189,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
             inventory.Select(c => Normalize(c.Name)).Where(n => n.Length > 0), StringComparer.OrdinalIgnoreCase);
         var takenPorts = new HashSet<int>(inventory.SelectMany(PublishedHostPorts));
 
-        var notes = new List<string>();
+        var notes = new List<DeploymentAdjustmentNote>();
         var originalName = options.Name;
         var suffix = 0;
 
@@ -170,7 +197,8 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
         {
             suffix = NextFreeSuffix(options.Name!, takenNames);
             var renamed = $"{options.Name}-{suffix}";
-            notes.Add($"named \"{renamed}\" because \"{options.Name}\" is in use");
+            notes.Add(new("Deployment_ContainerNameInUse", "named \"{0}\" because \"{1}\" is in use",
+                "The container name is \"{0}\" because \"{1}\" is in use.", renamed, options.Name));
             options.Name = renamed;
         }
 
@@ -183,10 +211,13 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
             RenameNamedVolumes(options, suffix, notes);
         }
 
-        return new(originalName, options.Name, notes);
+        return Adjustment(originalName, options.Name, notes);
     }
 
-    private static void RemapPorts(RunContainerOptions options, HashSet<int> takenPorts, List<string> notes)
+    private static DeploymentAdjustment Adjustment(string? originalName, string? name, List<DeploymentAdjustmentNote> notes) =>
+        new(originalName, name, notes.Select(note => note.EnglishText).ToArray()) { DisplayNotes = notes.ToArray() };
+
+    private static void RemapPorts(RunContainerOptions options, HashSet<int> takenPorts, List<DeploymentAdjustmentNote> notes)
     {
         for (var i = 0; i < options.PortMappings.Count; i++)
         {
@@ -205,11 +236,12 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
 
             takenPorts.Add(free.Value);
             options.PortMappings[i] = $"{prefix}{free.Value.ToString(CultureInfo.InvariantCulture)}{rest}";
-            notes.Add($"published on host port {free.Value} instead of {hostPort}");
+            notes.Add(new("Deployment_PortRemapped", "published on host port {0} instead of {1}",
+                "The host port is {0} instead of {1}.", free.Value, hostPort));
         }
     }
 
-    private static void RenameNamedVolumes(RunContainerOptions options, int suffix, List<string> notes)
+    private static void RenameNamedVolumes(RunContainerOptions options, int suffix, List<DeploymentAdjustmentNote> notes)
     {
         var renamed = new List<string>();
         for (var i = 0; i < options.Volumes.Count; i++)
@@ -230,7 +262,12 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
 
         if (renamed.Count > 0)
         {
-            notes.Add($"using its own {(renamed.Count == 1 ? "volume" : "volumes")} {string.Join(", ", renamed)} so it cannot write over existing data");
+            var names = string.Join(", ", renamed);
+            notes.Add(renamed.Count == 1
+                ? new("Deployment_OwnVolume", "using its own volume {0} so it cannot write over existing data",
+                    "A separate volume {0} prevents overwriting existing data.", names)
+                : new("Deployment_OwnVolumes", "using its own volumes {0} so it cannot write over existing data",
+                    "Separate volumes {0} prevent overwriting existing data.", names));
         }
     }
 

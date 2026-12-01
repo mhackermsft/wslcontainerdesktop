@@ -19,7 +19,8 @@ namespace WslContainerDesktop.Models;
 internal enum SessionIndicatorState { Unknown, Paused, Removing, Active, Attention, Failed }
 
 internal sealed record SessionStatusObservation(string Name, WslcSessionInfo? Generation,
-    SessionIndicatorState State, DateTimeOffset? ObservedAt, int? Running = null, int? Total = null);
+    SessionIndicatorState State, DateTimeOffset? ObservedAt, int? Running = null, int? Total = null,
+    DateTimeOffset? ContainersObservedAt = null);
 
 /// <summary>Retains small status summaries from existing reads; never performs I/O or retains containers.</summary>
 internal sealed class SessionStatusTracker
@@ -53,11 +54,17 @@ internal sealed class SessionStatusTracker
                 previous.Generation != session &&
                 (previous.ObservedAt is null || previous.ObservedAt <= at))
                 _sessions[session.Name] = new(session.Name, session, SessionIndicatorState.Active, at);
+            else if (previous.Generation == session && previous.State == SessionIndicatorState.Active &&
+                     (previous.ObservedAt is null || previous.ObservedAt <= at))
+                _sessions[session.Name] = previous with { ObservedAt = at };
         }
     }
 
     internal void Observe(SessionStatusObservation observation)
     {
+        if ((observation.Running is not null || observation.Total is not null) &&
+            observation.ContainersObservedAt is null)
+            observation = observation with { ContainersObservedAt = observation.ObservedAt };
         if (observation.ObservedAt is null &&
             observation.State is not (SessionIndicatorState.Paused or SessionIndicatorState.Removing))
             return;
@@ -70,7 +77,20 @@ internal sealed class SessionStatusTracker
         if (_sessions.TryGetValue(observation.Name, out var previous) &&
             previous.ObservedAt is { } previousAt && observation.ObservedAt is { } currentAt &&
             previousAt > currentAt)
+        {
+            if (previous.Generation is not null && previous.Generation == observation.Generation &&
+                previous.State == SessionIndicatorState.Active && observation.State == SessionIndicatorState.Active &&
+                observation.Running is not null && observation.Total is not null &&
+                observation.ContainersObservedAt is { } containersAt &&
+                (previous.ContainersObservedAt is null || containersAt > previous.ContainersObservedAt))
+                _sessions[observation.Name] = previous with
+                {
+                    Running = observation.Running,
+                    Total = observation.Total,
+                    ContainersObservedAt = containersAt,
+                };
             return;
+        }
         _sessions[observation.Name] = observation;
     }
 
@@ -93,10 +113,15 @@ internal sealed class SessionStatusTracker
     }
 
     internal IReadOnlyList<SessionStatusObservation> Snapshot(DateTimeOffset now) =>
-        _sessions.Values.Select(item => item.State is not (SessionIndicatorState.Paused or SessionIndicatorState.Removing) &&
-                (item.ObservedAt is null || now - item.ObservedAt > MaximumAge)
-                ? item with { State = SessionIndicatorState.Unknown, Running = null, Total = null } : item)
-            .OrderBy(item => item.Name, StringComparer.Ordinal).ToArray();
+        _sessions.Values.Select(item =>
+        {
+            if (item.State is not (SessionIndicatorState.Paused or SessionIndicatorState.Removing) &&
+                (item.ObservedAt is null || now - item.ObservedAt > MaximumAge))
+                return item with { State = SessionIndicatorState.Unknown, Running = null, Total = null };
+            return item.ContainersObservedAt is null || now - item.ContainersObservedAt > MaximumAge
+                ? item with { Running = null, Total = null }
+                : item;
+        }).OrderBy(item => item.Name, StringComparer.Ordinal).ToArray();
 
     internal static SessionIndicatorState Overall(IEnumerable<SessionStatusObservation> sessions, bool hasProblems)
     {

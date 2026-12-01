@@ -308,6 +308,27 @@ public sealed class SessionAutomationCoordinatorTests
         Assert.Contains("beta", fixture.Coordinator.Error);
     }
 
+    [Fact]
+    public async Task ReconciliationWarningKeepsComposeScopeAvailableForRecovery()
+    {
+        using var fixture = new Fixture();
+        fixture.Context.Select("alpha");
+        fixture.ComposeStore.Save(new ComposeProject
+        {
+            Name = "demo",
+            SessionOwner = AutomationSessionOwner.Capture("wslc", new("beta")),
+        });
+        fixture.Coordinator.Start();
+        fixture.Monitor.PublishAutomation(Batch("alpha", fixture.Beta));
+
+        await fixture.WaitUntilAsync(() => fixture.Observed("beta"));
+        using var scope = await fixture.Coordinator.GetComposeScopeAsync(
+            new(new("beta"), "engine", fixture.Beta, "beta"));
+
+        Assert.NotEmpty(scope.Supervisor.ReconciliationWarnings);
+        Assert.Null(fixture.Coordinator.Error);
+    }
+
     private static EngineStatusSnapshot Selected(WslcSessionInfo session) => new()
     {
         Health = EngineHealth.Healthy,
@@ -329,6 +350,7 @@ public sealed class SessionAutomationCoordinatorTests
         public SessionAutomationCoordinatorHarness Coordinator { get; }
         public SessionRemovalGuard RemovalGuard { get; }
         public ManagedSessionStore ManagedSessions { get; }
+        public ComposeProjectStore ComposeStore { get; }
         public int CreatedClients { get; private set; }
 
         public Fixture()
@@ -346,16 +368,18 @@ public sealed class SessionAutomationCoordinatorTests
                 method.Name == nameof(IWslcService.GetSystemInfoAsync)
                     ? Task.FromResult(new WslcSystemInfo { Server = new WslcServerInfo { Sessions = [Alpha, Beta] } })
                     : throw new InvalidOperationException(method.Name));
-            var clients = new WslcSessionClientFactory((_, _, _) =>
+            var clients = new WslcSessionClientFactoryHarness((_, _, _) =>
             {
                 CreatedClients++;
                 return NetworkTestProxy.Create<IWslcService>((method, _) => throw new InvalidOperationException(method.Name));
             });
             var owners = new LegacyPolicyOwnershipStore(NullLogger<LegacyPolicyOwnershipStore>.Instance,
                 Path.Combine(_root, "owners.json"));
+            ComposeStore = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance,
+                Path.Combine(_root, "compose"));
             ManagedSessions = new ManagedSessionStore(NullLogger.Instance, Path.Combine(_root, "managed"));
             RemovalGuard = new SessionRemovalGuard(ManagedSessions);
-            var compose = new ComposeNetworkSupervisorTests.Fixture();
+            var compose = new ComposeNetworkSupervisorTests.Fixture(storeOverride: ComposeStore, sessionContext: Context);
             Coordinator = new SessionAutomationCoordinatorHarness(Monitor, settings, Context, clients, discovery,
                 new RestartSuppressionState(), owners, NullLoggerFactory.Instance, compose.Supervisor, compose.Health, RemovalGuard);
         }

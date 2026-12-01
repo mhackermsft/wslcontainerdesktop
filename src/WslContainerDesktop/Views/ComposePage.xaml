@@ -31,23 +31,25 @@
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource UiTextConverter}}" />
+                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" />
         </StackPanel>
 
         <StackPanel
             Grid.Row="1"
             Orientation="Horizontal"
             Spacing="8">
-            <Button AutomationProperties.AutomationId="ComposeImport" Command="{x:Bind ViewModel.ImportCommand}" Style="{ThemeResource AccentButtonStyle}">
+            <Button AutomationProperties.AutomationId="ComposeImport" Command="{x:Bind ViewModel.ImportCommand}" Style="{ThemeResource AccentButtonStyle}"
+                AutomationProperties.Name="{x:Bind ComposeImportLabel.Text, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE898;" />
-                    <TextBlock x:Uid="Workload_ComposePage_002" i18n:Localization.Uid="Workload_ComposePage_002"  />
+                    <TextBlock x:Name="ComposeImportLabel" x:Uid="Workload_ComposePage_002" i18n:Localization.Uid="Workload_ComposePage_002"  />
                 </StackPanel>
             </Button>
-            <Button AutomationProperties.AutomationId="ComposeRefresh" Command="{x:Bind ViewModel.RefreshCommand}">
+            <Button AutomationProperties.AutomationId="ComposeRefresh" Command="{x:Bind ViewModel.RefreshCommand}"
+                AutomationProperties.Name="{x:Bind ComposeRefreshLabel.Text, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                    <TextBlock x:Uid="Workload_ComposePage_003" i18n:Localization.Uid="Workload_ComposePage_003"  />
+                    <TextBlock x:Name="ComposeRefreshLabel" x:Uid="Workload_ComposePage_003" i18n:Localization.Uid="Workload_ComposePage_003"  />
                 </StackPanel>
             </Button>
             <Button x:Uid="Workload_ComposePage_004" i18n:Localization.Uid="Workload_ComposePage_004"

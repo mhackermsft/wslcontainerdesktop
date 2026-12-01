@@ -40,7 +40,7 @@ public sealed class AutomationSessionObservationSchedulerTests
         Assert.True(result.TimedOut);
         Assert.Equal([1, 2], published);
         Assert.Equal([1, 2, 3, 4], attempted);
-        Assert.Equal(4, result.NextOffset);
+        Assert.Equal(3, result.NextOffset);
 
         var resumed = new List<int>();
         var next = await AutomationSessionObservationScheduler.RunBatchedAsync([1, 2, 3, 4, 5], result.NextOffset,
@@ -49,8 +49,31 @@ public sealed class AutomationSessionObservationSchedulerTests
                 resumed.AddRange(batch);
                 return Task.CompletedTask;
             }, CancellationToken.None);
-        Assert.Equal([5, 1, 2, 3, 4], resumed);
+        Assert.Equal([4, 5, 1, 2, 3], resumed);
         Assert.False(next.TimedOut);
+    }
+
+    [Fact]
+    public async Task TimedOutPairRotatesSoItsHealthyMemberIsObserved()
+    {
+        var observed = new List<int>();
+        async Task<(int NextOffset, bool TimedOut)> Sweep(int offset) =>
+            await AutomationSessionObservationScheduler.RunBatchedAsync([1, 2, 3, 4], offset,
+                async (batch, ct) =>
+                {
+                    if (batch.Contains(3))
+                        await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    observed.AddRange(batch);
+                }, CancellationToken.None, TimeSpan.FromMilliseconds(100));
+
+        var first = await Sweep(0);
+        var second = await Sweep(first.NextOffset);
+
+        Assert.True(first.TimedOut);
+        Assert.True(second.TimedOut);
+        Assert.Contains(4, observed);
+        Assert.Contains(1, observed);
+        Assert.Contains(2, observed);
     }
 
     [Fact]

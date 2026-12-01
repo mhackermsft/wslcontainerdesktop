@@ -83,7 +83,7 @@ public partial class PortsViewModel : ObservableObject
     [System.Text.Json.Serialization.JsonIgnore]
     public string InventorySummaryDisplay => _inventory.IsBusy || _inventory.HasRefreshFailure || !_inventory.HasLoadedSelection
         ? _inventory.StatusText
-        : UiText.Get("Endpoints_CombinedSummary", "{0} endpoints across {1} active sessions.",
+        : UiText.Get("Endpoints_CombinedSummary", "Endpoints: {0} · Active sessions: {1}",
             Endpoints.Count, _inventory.Sessions.Count(session => session.IsAvailable && session.IsSelected));
 
     /// <summary>Text projected for the active UI language.</summary>
@@ -189,7 +189,7 @@ public partial class PortsViewModel : ObservableObject
         try
         {
             _identityUnavailable = false;
-            _inventory.UpdateManagedContainers(snapshot.Session, snapshot.ExecutablePath, snapshot.Containers);
+            _inventory.UpdateManagedContainers(snapshot.Session, snapshot.ExecutablePath, snapshot.Containers, snapshot.ObservedAt);
         }
         catch (InvalidOperationException ex)
         {

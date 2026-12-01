@@ -138,6 +138,7 @@ protected override void OnLaunched(LaunchActivatedEventArgs args)
     UiText.Initialize(textLocalizer.Get);
     UiText.SetLanguage(effectiveLanguage);
     UiText.LanguageChanged += (_, _) => UpdateTray();
+    Services.GetRequiredService<AiRuntimeLifecycleGuard>();
 
         // Reclaim files staged from containers in previous sessions (including any a crash left
         // behind), since they are never deleted while the app is running.
@@ -580,7 +581,7 @@ protected override void OnLaunched(LaunchActivatedEventArgs args)
                 ?? throw new InvalidOperationException("ManagedSessionService must first be resolved on the UI thread."),
             sp.GetRequiredService<ILogger<ManagedSessionService>>(), sp.GetRequiredService<SessionRemovalGuard>(),
             sp.GetRequiredService<ContainerAutostartService>(), sp.GetRequiredService<SessionAutomationCoordinator>(),
-            sp.GetRequiredService<StatusMonitor>()));
+            sp.GetRequiredService<StatusMonitor>(), sp.GetRequiredService<AiRuntimeLifecycleGuard>()));
         services.AddSingleton<WslcSessionInventoryReader>();
         services.AddSingleton<ActivitySessionReader>();
         services.AddSingleton<WslcSessionContainerActions>();
@@ -612,7 +613,8 @@ protected override void OnLaunched(LaunchActivatedEventArgs args)
         services.AddSingleton<IAiCapabilityService>(sp =>
         {
             var service = new AiCapabilityService(sp.GetServices<IAiCapabilityObserver>(),
-                sp.GetRequiredService<IAiCredentialStore>());
+                sp.GetRequiredService<IAiCredentialStore>(),
+                endpointGuard: sp.GetRequiredService<AiLocalEndpointGuard>());
             sp.GetRequiredService<IFoundryLocalRuntimeService>().StateChanged += service.Invalidate;
             return service;
         });
@@ -633,6 +635,12 @@ protected override void OnLaunched(LaunchActivatedEventArgs args)
         services.AddSingleton<IAiChatProvider, OllamaProvider>();
         services.AddSingleton<IAiChatProvider, AzureOpenAiProvider>();
         services.AddSingleton<IAiChatProvider, OpenAiProvider>();
+        services.AddSingleton<AiLocalEndpointGuard>();
+        services.AddSingleton(sp => new AiRuntimeLifecycleGuard(
+            sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<AiLocalEndpointGuard>(),
+            sp.GetRequiredService<IAiCapabilityService>(),
+            DispatcherQueue.GetForCurrentThread()
+                ?? throw new InvalidOperationException("AiRuntimeLifecycleGuard must first be resolved on the UI thread.")));
         services.AddSingleton<IAiDiagnosticsService, AiDiagnosticsService>();
         services.AddSingleton<LocalAiSessionCoordinator>();
         services.AddSingleton<IRegistryCatalogService, RegistryCatalogService>();
@@ -720,6 +728,7 @@ protected override void OnLaunched(LaunchActivatedEventArgs args)
         services.AddSingleton<IAiAvailabilityService>(sp => new AiAvailabilityService(
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<IAiCapabilityService>(),
+            sp.GetRequiredService<AiLocalEndpointGuard>(),
             DispatcherQueue.GetForCurrentThread()
                 ?? throw new InvalidOperationException("AiAvailabilityService must first be resolved on the UI thread."),
             sp.GetRequiredService<ILogger<AiAvailabilityService>>()));

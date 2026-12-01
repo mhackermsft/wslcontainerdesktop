@@ -27,6 +27,44 @@ namespace WslContainerDesktop.Tests.ViewModels;
 public sealed class DevContainerSessionChoiceTests
 {
     [Fact]
+    public async Task StartProgressAndSuccessSwitchLanguageWhileTheOperationContinues()
+    {
+        using var resources = new WorkloadResourceScope();
+        using var fixture = new Fixture { HoldPull = true };
+        await fixture.ViewModel.RefreshAsync();
+        var row = Assert.Single(fixture.ViewModel.DevContainers);
+        var up = fixture.ViewModel.UpCommand.ExecuteAsync(row);
+        await fixture.PullStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("Starting \"dev\"…", fixture.ViewModel.StatusMessage);
+        UiText.SetLanguage("zh-Hans");
+        fixture.ViewModel.RefreshLanguage();
+        Assert.Equal("正在启动“dev”…", fixture.ViewModel.StatusMessage);
+        Assert.True(fixture.ViewModel.IsBusy);
+        fixture.ReleasePull.SetResult(new CommandResult());
+        await up;
+        Assert.Equal("已将 dev 启动为 devcontainer-test。", fixture.ViewModel.StatusMessage);
+        Assert.False(fixture.ViewModel.IsBusy);
+        Assert.Equal("second", fixture.Store.Get("test")!.SessionOwner!.SessionName);
+        UiText.SetLanguage("en-US");
+        fixture.ViewModel.RefreshLanguage();
+        Assert.Equal("Started dev as devcontainer-test.", fixture.ViewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task CancelledSessionChoiceDoesNotLeaveAProgressMessage()
+    {
+        using var resources = new WorkloadResourceScope();
+        using var fixture = new Fixture { CancelChoice = true };
+        await fixture.ViewModel.RefreshAsync();
+        await fixture.ViewModel.UpCommand.ExecuteAsync(Assert.Single(fixture.ViewModel.DevContainers));
+        Assert.Equal("Starting \"dev\" was cancelled; refresh to check its actual state.", fixture.ViewModel.StatusMessage);
+        UiText.SetLanguage("zh-Hans");
+        fixture.ViewModel.RefreshLanguage();
+        Assert.Equal("已取消启动“dev”；请刷新以检查实际状态。", fixture.ViewModel.StatusMessage);
+        Assert.Empty(fixture.Mutations);
+    }
+
+    [Fact]
     public async Task StartingUnassignedWorkspacePersistsAndUsesChosenOwner()
     {
         using var fixture = new Fixture();

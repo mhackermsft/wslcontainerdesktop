@@ -63,7 +63,7 @@ public sealed class EngineStatusSnapshot
     public string ExecutablePath { get; init; } = string.Empty;
 }
 
-public sealed class WslcSessionClientFactory(
+public sealed class WslcSessionClientFactoryHarness(
     Func<WslcSessionInfo, string, bool, IWslcService> create)
 {
     public IWslcService CreateGuarded(WslcSessionInfo session, string executable, bool managed) =>

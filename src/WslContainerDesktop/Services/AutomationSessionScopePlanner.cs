@@ -35,4 +35,24 @@ internal static class AutomationSessionScopePlanner
                 (trackAll || names.Contains(session.Name)))
             .ToArray();
     }
+
+    internal static IReadOnlyList<WslcSessionInfo> Order(
+        IReadOnlyList<WslcSessionInfo> sessions, int offset, IReadOnlySet<string> priorityNames)
+    {
+        if (sessions.Count == 0) return [];
+        offset = ((offset % sessions.Count) + sessions.Count) % sessions.Count;
+        return sessions.Skip(offset).Concat(sessions.Take(offset))
+            .OrderByDescending(session => priorityNames.Contains(session.Name)).ToArray();
+    }
+
+    internal static int RefreshInterval(int configuredSeconds, bool hasAutomaticWork, bool eventsConnected)
+    {
+        var interval = Math.Clamp(configuredSeconds,
+            AppConstants.RefreshIntervalMinSeconds, AppConstants.RefreshIntervalMaxSeconds);
+        if (hasAutomaticWork)
+            interval = Math.Min(interval, (int)ObservationMaxAge.TotalSeconds / 2);
+        if (eventsConnected)
+            interval = Math.Max(interval, Math.Min(30, interval * 3));
+        return interval;
+    }
 }

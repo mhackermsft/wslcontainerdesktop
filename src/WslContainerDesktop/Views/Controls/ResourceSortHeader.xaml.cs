@@ -32,12 +32,14 @@ public sealed partial class ResourceSortHeader : UserControl
         new PropertyMetadata(null, OnStateChanged));
     /// <summary>Dependency property backing the sort column identifier.</summary>
     public static readonly DependencyProperty SortKeyProperty = DependencyProperty.Register(
-        nameof(SortKey), typeof(string), typeof(ResourceSortHeader), new PropertyMetadata(string.Empty));
+        nameof(SortKey), typeof(string), typeof(ResourceSortHeader), new PropertyMetadata(string.Empty, OnSortKeyChanged));
     /// <summary>Dependency property backing the localized heading.</summary>
     public static readonly DependencyProperty HeaderProperty = DependencyProperty.Register(
         nameof(Header), typeof(object), typeof(ResourceSortHeader), new PropertyMetadata(null, OnHeaderChanged));
 
     private bool _subscribed;
+    private TextBlock? _observedHeader;
+    private long _headerTextToken;
 
     /// <summary>Creates a sortable heading.</summary>
     public ResourceSortHeader()
@@ -68,8 +70,28 @@ public sealed partial class ResourceSortHeader : UserControl
         set => SetValue(HeaderProperty, value);
     }
 
-    private static void OnHeaderChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
-        ((ResourceSortHeader)sender).Bindings.Update();
+    private static void OnHeaderChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var header = (ResourceSortHeader)sender;
+        if (header._subscribed)
+            header.ObserveHeaderText(args.NewValue as TextBlock);
+        header.Bindings.Update();
+        header.UpdateIndicator();
+    }
+
+    private static void OnSortKeyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
+        ((ResourceSortHeader)sender).UpdateIndicator();
+
+    private void OnHeaderTextChanged(DependencyObject sender, DependencyProperty property) => UpdateIndicator();
+
+    private void ObserveHeaderText(TextBlock? text)
+    {
+        if (_observedHeader is { } previous)
+            previous.UnregisterPropertyChangedCallback(TextBlock.TextProperty, _headerTextToken);
+        _observedHeader = text;
+        if (text is not null)
+            _headerTextToken = text.RegisterPropertyChangedCallback(TextBlock.TextProperty, OnHeaderTextChanged);
+    }
 
     private static void OnStateChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
@@ -85,6 +107,8 @@ public sealed partial class ResourceSortHeader : UserControl
     {
         if (!_subscribed && State is { } state)
             state.PropertyChanged += OnSortChanged;
+        if (!_subscribed)
+            ObserveHeaderText(Header as TextBlock);
         _subscribed = true;
         UpdateIndicator();
     }
@@ -93,6 +117,8 @@ public sealed partial class ResourceSortHeader : UserControl
     {
         if (_subscribed && State is { } state)
             state.PropertyChanged -= OnSortChanged;
+        if (_subscribed)
+            ObserveHeaderText(null);
         _subscribed = false;
     }
 
@@ -113,6 +139,13 @@ public sealed partial class ResourceSortHeader : UserControl
             : descending
                 ? UiText.Get("ResourceGrid_HeaderDescending", "Sorted descending. Activate to sort ascending.")
                 : UiText.Get("ResourceGrid_HeaderAscending", "Sorted ascending. Activate to sort descending.");
+        var name = Header switch
+        {
+            TextBlock text => text.Text,
+            string text => text,
+            _ => State?.SortOptions.FirstOrDefault(option => option.Key == SortKey)?.Label ?? string.Empty,
+        };
+        AutomationProperties.SetName(SortButton, name);
         AutomationProperties.SetHelpText(SortButton, help);
         ToolTipService.SetToolTip(SortButton, help);
     }

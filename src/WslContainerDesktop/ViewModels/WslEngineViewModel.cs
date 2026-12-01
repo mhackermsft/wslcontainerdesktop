@@ -780,25 +780,44 @@ public partial class WslEngineViewModel : ObservableObject
             }
 
             if (target is not null) await target.VerifyAsync();
-            var result = selectedSession
-                ? await (target?.Client ?? _wslc).RestartSessionAsync()
-                : await _wslc.RestartDefaultSessionAsync();
-            _monitor.RequestRefresh();
-            if (result.Success)
+            var resumed = false;
+            var success = false;
+            string? errorText = null;
+            if (selectedSession && target?.Selection.Generation is { } generation)
             {
-                var message = target?.Selection.Target.Name is null
+                resumed = await ManagedSessions.RestartAsync(generation);
+                success = true;
+            }
+            else
+            {
+                var result = selectedSession
+                    ? await (target?.Client ?? _wslc).RestartSessionAsync()
+                    : await _wslc.RestartDefaultSessionAsync();
+                success = result.Success;
+                errorText = result.ErrorText;
+            }
+            _monitor.RequestRefresh();
+            if (success)
+            {
+                var message = resumed
+                    ? UiText.Get("WslEngine_SessionRestartedWithAutomation",
+                        "The session {0} was restarted. Its containers remain stopped; automatic actions can run again.",
+                        target?.Selection.DisplayName ?? UiText.Get("WslEngine_Session_Default", "Default CLI session"))
+                    : target?.Selection.Target.Name is null
                     ? UiText.Get("Resource_Text_c77cb4166afa", "The wslc session was terminated. It restarts automatically on the next container action.")
                     : UiText.Get("WslEngine_NamedSessionTerminated",
                         "The session {0} was terminated. Start it again from the session list if available, or from the app that created it.",
                         target.Selection.DisplayName);
-                var title = target?.Selection.Target.Name is null
+                var title = resumed
+                    ? UiText.Get("WslEngine_SessionRestartedTitle", "Session restarted")
+                    : target?.Selection.Target.Name is null
                     ? UiText.Get("Resource_Text_67036bb84e14", "Session restarted")
                     : UiText.Get("WslEngine_SessionTerminatedTitle", "Session stopped");
                 await _dialogs.ShowLocalizedMessageAsync(title, message);
             }
             else
             {
-                await _dialogs.ShowMessageAsync(UiText.Get("Resource_Text_c52ad8ebd665", "Restart failed"), result.ErrorText);
+                await _dialogs.ShowMessageAsync(UiText.Get("Resource_Text_c52ad8ebd665", "Restart failed"), errorText ?? string.Empty);
             }
         }
         finally
@@ -826,12 +845,25 @@ public partial class WslEngineViewModel : ObservableObject
         StatusMessage = "Shutting WSL down…";
         try
         {
-            var result = await _system.ShutdownWslAsync();
+            var (result, inventoryUnavailable) = await ManagedSessions.ShutdownWslAsync(_system.ShutdownWslAsync);
             _monitor.RequestRefresh();
             if (!result.Success)
             {
                 await _dialogs.ShowMessageAsync(UiText.Get("Resource_Text_0b5e1b6073eb", "Shutdown failed"), result.ErrorText);
             }
+            else if (inventoryUnavailable)
+            {
+                await _dialogs.ShowLocalizedMessageAsync(
+                    UiText.Get("Resource_Text_158cc9f59175", "Shut down WSL"),
+                    UiText.Get("LocalAi_ShutdownInventoryUnavailable",
+                        "WSL was shut down. Because active sessions could not be checked, any AI provider using the local Ollama address was disconnected for safety."));
+            }
+        }
+        catch (AiRuntimeProtectionException ex)
+        {
+            _logger.LogWarning(ex, "WSL shutdown could not safely disconnect the local AI provider.");
+            await _dialogs.ShowLocalizedMessageAsync(
+                UiText.Get("Resource_Text_0b5e1b6073eb", "Shutdown failed"), ex.LocalizedMessage);
         }
         finally
         {

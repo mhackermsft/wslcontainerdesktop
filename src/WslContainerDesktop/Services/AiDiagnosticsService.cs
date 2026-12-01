@@ -34,6 +34,7 @@ public sealed class AiDiagnosticsService(
     IWslcCapabilitiesService capabilities,
     IEnumerable<IAiProvider> providers,
     ILogger<AiDiagnosticsService> logger,
+    AiLocalEndpointGuard endpointGuard,
     IAiCapabilityService? aiCapabilities = null) : IAiDiagnosticsService
 {
     private const int LogTail = 300;
@@ -98,6 +99,7 @@ public sealed class AiDiagnosticsService(
     /// <inheritdoc/>
     public async Task<AiDiagnosis> DiagnoseAsync(AiPromptRequest request, CancellationToken ct = default)
     {
+        var endpointGeneration = endpointGuard.CaptureGeneration();
         if (!settings.AiFeaturesEnabled)
         {
             throw new InvalidOperationException("AI features are off. Enable them in Settings before sending diagnostics.");
@@ -111,6 +113,11 @@ public sealed class AiDiagnosticsService(
         var provider = providers.FirstOrDefault(p => p.Kind == settings.AiProvider)
             ?? throw new InvalidOperationException($"AI provider '{settings.AiProvider}' is not registered.");
         var configuration = AiConversationContext.Capture(settings, provider.Kind);
+        using var endpointLease = await endpointGuard.EnterAsync(configuration, endpointGeneration, ct).ConfigureAwait(false);
+        ct = endpointLease.Token;
+        if (!settings.AiFeaturesEnabled || settings.AiProvider != configuration.Kind
+            || AiConversationContext.Capture(settings, configuration.Kind) != configuration)
+            throw new OperationCanceledException("AI configuration changed. Review the destination before sending diagnostics again.");
         if (aiCapabilities is not null)
         {
             var observation = await aiCapabilities.GetAsync(
@@ -125,12 +132,13 @@ public sealed class AiDiagnosticsService(
                 throw new InvalidOperationException("Diagnosis needs observed chat support. " + observation.NextStep);
         }
         var safeRequest = new AiPromptRequest(request.SystemPrompt, AiTextSanitizer.Sanitize(request.UserPrompt, AiTextSanitizer.DiagnosticLimit));
-        return await provider.CompleteAsync(safeRequest, ct).ConfigureAwait(false);
+        return await provider.CompleteAsync(safeRequest, configuration, ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public async Task<string> TestProviderAsync(CancellationToken ct = default)
     {
+        var endpointGeneration = endpointGuard.CaptureGeneration();
         if (!settings.AiFeaturesEnabled)
         {
             throw new InvalidOperationException("AI features are off.");
@@ -145,8 +153,13 @@ public sealed class AiDiagnosticsService(
             ?? throw new InvalidOperationException($"AI provider '{settings.AiProvider}' is not registered.");
         if (aiCapabilities is null)
             throw new InvalidOperationException("Capability observation service is unavailable.");
+        var configuration = AiConversationContext.Capture(settings, provider.Kind);
+        using var endpointLease = await endpointGuard.EnterAsync(configuration, endpointGeneration, ct).ConfigureAwait(false);
+        if (!settings.AiFeaturesEnabled || settings.AiProvider != configuration.Kind
+            || AiConversationContext.Capture(settings, configuration.Kind) != configuration)
+            throw new OperationCanceledException("AI configuration changed.");
         var observation = await aiCapabilities.GetAsync(
-            AiConversationContext.Capture(settings, provider.Kind), probe: true, ct: ct).ConfigureAwait(false);
+            configuration, probe: true, ct: endpointLease.Token).ConfigureAwait(false);
         return observation.StatusText;
     }
 

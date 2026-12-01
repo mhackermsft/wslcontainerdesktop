@@ -115,7 +115,8 @@ public sealed class DevContainerSupervisor(
         await RemoveExistingAsync(config, ct).ConfigureAwait(false);
         var options = config.RunOptions.Clone();
         options.Image = config.EffectiveImage;
-        options.Name = ContainerName(config);
+        var containerName = ContainerName(config);
+        options.Name = containerName;
         options.Command = "sleep infinity";
         foreach (var label in Labels(config)) options.Labels[label.Key] = label.Value;
 
@@ -142,7 +143,10 @@ public sealed class DevContainerSupervisor(
         }
 
         store.Save(config);
-        return new DevContainerOperationResult(true, $"Started {config.Name} as {options.Name}.");
+        return new DevContainerOperationResult(true, $"Started {config.Name} as {containerName}.")
+        {
+            Started = new(config.Name, containerName, false),
+        };
     }
 
     private async Task<DevContainerOperationResult> UpComposeAsync(
@@ -198,7 +202,10 @@ public sealed class DevContainerSupervisor(
         store.Save(config);
         if (failures.Count > 0)
             return new DevContainerOperationResult(false, new ComposePreviewProjection(project).Redact(string.Join("\n", failures)));
-        return new DevContainerOperationResult(true, $"Started {config.Name} using Compose service {compose.Service}.");
+        return new DevContainerOperationResult(true, $"Started {config.Name} using Compose service {compose.Service}.")
+        {
+            Started = new(config.Name, compose.Service, true),
+        };
     }
 
     private void ScheduleComposeLifecycle(string containerId, ComposeServiceAction action, DevContainerConfig config)

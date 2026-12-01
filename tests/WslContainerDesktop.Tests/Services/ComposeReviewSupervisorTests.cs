@@ -580,6 +580,7 @@ public sealed class ComposeReviewSupervisorTests
         Assert.True(review.Preview.CanApply);
         var outcome = await fixture.Supervisor.ApplyReviewedAsync(review, true, true);
         Assert.Equal(ComposeReviewOutcomeKind.PartialFailure, outcome.Kind);
+        Assert.True(outcome.PreparationOrExecutionMayBePartial);
         Assert.Contains("partially", outcome.Message);
         Assert.Contains(logger.Messages, line => line.Contains("Technical values withheld"));
         Assert.DoesNotContain("fixture volume creation failed", string.Join("\n", logger.Messages));

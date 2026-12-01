@@ -37,32 +37,38 @@ public sealed class OpenAiProvider(AiHttpClient http, ISettingsService settings,
     public string DisplayName => Kind.DisplayName();
 
     /// <inheritdoc/>
-    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct)
+    public Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct) =>
+        CompleteAsync(request, AiConversationContext.Capture(settings, Kind), ct);
+
+    /// <inheritdoc/>
+    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, AiChatConfiguration configuration, CancellationToken ct)
     {
-        var content = await SendAsync(request, "Diagnosis", ct).ConfigureAwait(false);
+        var content = await SendAsync(request, "Diagnosis", configuration, ct).ConfigureAwait(false);
         return AiProviderJson.ParseDiagnosis(content);
     }
 
     /// <inheritdoc/>
     public async Task<string> TestAsync(CancellationToken ct)
     {
-        _ = await SendAsync(new AiPromptRequest("Return JSON only.", "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"), "Provider test", ct).ConfigureAwait(false);
+        _ = await SendAsync(new AiPromptRequest("Return JSON only.", "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"), "Provider test", AiConversationContext.Capture(settings, Kind), ct).ConfigureAwait(false);
         return $"OpenAI-compatible provider responded from {ChatCompletionsUri()} using model '{settings.AiOpenAiModel}'.";
     }
 
-    private async Task<string> SendAsync(AiPromptRequest request, string operation, CancellationToken ct)
+    private async Task<string> SendAsync(AiPromptRequest request, string operation, AiChatConfiguration configuration, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(settings.AiOpenAiModel))
+        if (configuration.Kind != Kind)
+            throw new ArgumentException("The request configuration belongs to a different AI provider.", nameof(configuration));
+        if (string.IsNullOrWhiteSpace(configuration.Model))
         {
             throw MissingModel(operation);
         }
 
-        var uri = ChatCompletionsUri();
+        var uri = BuildUri(configuration.Endpoint, "chat/completions");
         using var message = new HttpRequestMessage(HttpMethod.Post, uri);
         ApplyAuthorization(message);
         var payload = new Dictionary<string, object>
         {
-            ["model"] = settings.AiOpenAiModel.Trim(),
+            ["model"] = configuration.Model.Trim(),
             ["temperature"] = 0.2,
             ["messages"] = new[]
             {
@@ -70,7 +76,7 @@ public sealed class OpenAiProvider(AiHttpClient http, ISettingsService settings,
                 new { role = "user", content = AiTextSanitizer.Sanitize(request.UserPrompt, AiTextSanitizer.DiagnosticLimit) },
             },
         };
-        if (capabilities?.GetCached(AiConversationContext.Capture(settings, Kind)).StructuredJson.Support == AiSupport.Supported)
+        if (capabilities?.GetCached(configuration).StructuredJson.Support == AiSupport.Supported)
             payload["response_format"] = new { type = "json_object" };
         message.Content = JsonContent.Create(payload);
 
@@ -78,7 +84,7 @@ public sealed class OpenAiProvider(AiHttpClient http, ISettingsService settings,
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            throw AiProviderException.FromHttpFailure(Kind, operation, response.StatusCode, uri.ToString(), settings.AiOpenAiModel, body);
+            throw AiProviderException.FromHttpFailure(Kind, operation, response.StatusCode, uri.ToString(), configuration.Model, body);
         }
 
         using var doc = JsonDocument.Parse(body);

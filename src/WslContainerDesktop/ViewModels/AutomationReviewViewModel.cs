@@ -492,7 +492,7 @@ public sealed partial class AutomationReviewViewModel : ObservableObject, IDispo
     }
 
     private bool AutostartDisabled() => !_settings.RestartRunningContainersOnLaunch &&
-        _autostartStore.Snapshot().Any(entry => entry.SessionOwner?.IsValid == true);
+        _autostartStore.Snapshot().Any(entry => !entry.TracksSession && entry.SessionOwner?.IsValid == true);
 
     private bool CurrentPoliciesUnavailable()
     {

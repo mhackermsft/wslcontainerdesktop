@@ -29,7 +29,8 @@ public sealed class WslcSessionClientFactory(
     IWslcService discovery,
     ILogger<WslcService> logger,
     WslcSessionContext sessionContext,
-    ContainerPortResolver containerPorts)
+    ContainerPortResolver containerPorts,
+    AiRuntimeLifecycleGuard aiRuntimeGuard)
 {
     internal IWslcService Create(WslcSessionInfo session, string executable, bool managed) =>
         Create(new WslcSessionTarget(session.Name), executable, managed);
@@ -59,7 +60,7 @@ public sealed class WslcSessionClientFactory(
             logger, capabilities, settings, managed ? suppression : new RestartSuppressionState(), policy,
             legacyOwners: managed ? legacyOwners : null,
             managedOwner: managed ? AutomationSessionOwner.Capture(executable, OwnerTarget(target)) : null,
-            containerPorts: containerPorts);
+            containerPorts: containerPorts, aiRuntimeGuard: aiRuntimeGuard);
 
     private WslcSessionTarget OwnerTarget(WslcSessionTarget target)
     {

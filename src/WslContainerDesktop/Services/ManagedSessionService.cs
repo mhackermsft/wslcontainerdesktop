@@ -68,6 +68,8 @@ public sealed class ManagedSessionService : IDisposable
     private readonly Action<string> _deleteStorage;
     private readonly Func<AutomationSessionOwner, CancellationToken, Task>? _pauseAutostart;
     private readonly Func<AutomationSessionOwner, CancellationToken, Task>? _resumeAutostart;
+    private readonly Func<AutomationSessionOwner, CancellationToken, Task>? _clearAutostartHistory;
+    private readonly AiRuntimeLifecycleGuard? _aiRuntimeGuard;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _runningGate = new();
     private sealed class OwnedSession(IManagedSessionHandle session, string executable)
@@ -97,7 +99,7 @@ public sealed class ManagedSessionService : IDisposable
         IWslcService discovery, WslcSessionClientFactory clients, ISettingsService settings,
         WslcSessionContext context, DispatcherQueue dispatcher, ILogger<ManagedSessionService> logger,
         SessionRemovalGuard removalGuard, ContainerAutostartService autostart,
-        SessionAutomationCoordinator automation, StatusMonitor monitor)
+        SessionAutomationCoordinator automation, StatusMonitor monitor, AiRuntimeLifecycleGuard aiRuntimeGuard)
         : this(store, reader, discovery, (target, executable) => clients.CreateForSessionControl(target, executable),
             settings, context, dispatcher, logger, (name, path) => new ManagedSdkSessionHandle(name, path),
             removalGuard, autostart.QuiesceAndForgetOwnerAsync, automation.SuspendForRemoval,
@@ -107,7 +109,8 @@ public sealed class ManagedSessionService : IDisposable
                 await autostart.ResumeOwnerAsync(owner, ct);
                 monitor.RequestRefresh();
                 monitor.RequestAutomationRefresh();
-            }, createGenerationClient: clients.CreateForSessionControl)
+            }, clearAutostartHistory: autostart.ClearOwnerHistoryAsync,
+            createGenerationClient: clients.CreateForSessionControl, aiRuntimeGuard: aiRuntimeGuard)
     {
     }
 #endif
@@ -125,7 +128,9 @@ public sealed class ManagedSessionService : IDisposable
         TimeSpan? stopQuiescenceTimeout = null, TimeSpan? stopCommandTimeout = null,
         Func<AutomationSessionOwner, CancellationToken, Task>? pauseAutostart = null,
         Func<AutomationSessionOwner, CancellationToken, Task>? resumeAutostart = null,
-        Func<WslcSessionTarget, string, WslcSessionInfo?, IWslcService>? createGenerationClient = null)
+        Func<AutomationSessionOwner, CancellationToken, Task>? clearAutostartHistory = null,
+        Func<WslcSessionTarget, string, WslcSessionInfo?, IWslcService>? createGenerationClient = null,
+        AiRuntimeLifecycleGuard? aiRuntimeGuard = null)
     {
         _store = store;
         _reader = reader;
@@ -147,6 +152,8 @@ public sealed class ManagedSessionService : IDisposable
         _deleteStorage = deleteStorage ?? (path => Directory.Delete(path, recursive: true));
         _pauseAutostart = pauseAutostart;
         _resumeAutostart = resumeAutostart;
+        _clearAutostartHistory = clearAutostartHistory;
+        _aiRuntimeGuard = aiRuntimeGuard;
     }
 
     /// <summary>Saved app-created sessions.</summary>
@@ -347,7 +354,7 @@ public sealed class ManagedSessionService : IDisposable
                         _failures.Remove(definition.Id);
                 }
                 _removalGuard?.ReleaseStoppedSession(
-                    AutomationSessionOwner.Capture(executable, new(definition.Name)));
+                    AutomationSessionOwner.Capture(executable, new(definition.Name)), generation);
             }
             catch
             {
@@ -370,11 +377,15 @@ public sealed class ManagedSessionService : IDisposable
 
     /// <summary>Starts a saved session and keeps a visible failure if it cannot start.</summary>
     public async Task StartSavedAsync(ManagedSessionDefinition definition, CancellationToken ct = default)
+        => await StartSavedCoreAsync(definition, resumeAutomaticActions: true, ct);
+
+    private async Task StartSavedCoreAsync(ManagedSessionDefinition definition, bool resumeAutomaticActions,
+        CancellationToken ct)
     {
         try
         {
             await StartAsync(definition, ct);
-            if (_resumeAutostart is not null)
+            if (resumeAutomaticActions && _resumeAutostart is not null)
                 await _resumeAutostart(AutomationSessionOwner.Capture(_settings.WslcPath, new(definition.Name)), ct);
         }
         catch (Exception ex) when (IsSessionFailure(ex))
@@ -382,6 +393,29 @@ public sealed class ManagedSessionService : IDisposable
             RecordFailure(definition, ex);
             throw;
         }
+    }
+
+    /// <summary>Restarts an observed session through its managed stop/start lifecycle when possible.</summary>
+    public async Task<bool> RestartAsync(WslcSessionInfo session, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var definition = _store.Snapshot().SingleOrDefault(item =>
+            string.Equals(item.Name, session.Name, StringComparison.Ordinal));
+        if (definition is not null && Owns(definition, session))
+        {
+            await StopAsync(definition, ct);
+            var owner = AutomationSessionOwner.Capture(_settings.WslcPath, new(definition.Name));
+            if (_clearAutostartHistory is not null)
+                await _clearAutostartHistory(owner, ct);
+            await StartSavedCoreAsync(definition, resumeAutomaticActions: false, ct);
+            return true;
+        }
+
+        await StopExternalAsync(session, ct);
+        if (!string.Equals(session.Name, WslcSessionActionGuard.ResolveDefaultSessionName(), StringComparison.Ordinal))
+            return false;
+        await ResumeDefaultCoreAsync(resumeAutomaticActions: false, ct);
+        return true;
     }
 
     /// <summary>Stops an app-created session while retaining its definition and data.</summary>
@@ -525,41 +559,80 @@ public sealed class ManagedSessionService : IDisposable
             owner = current;
             generation = observed;
         }
-        await WslcSessionActionGuard.VerifyAsync(_discovery, () => _settings.WslcPath,
-            generation, owner.Executable, ct);
-        lock (_runningGate)
+        async Task<bool> TerminateAsync(CancellationToken token)
         {
-            if (owner.Terminated || !_running.TryGetValue(definition.Id, out var current) ||
-                !ReferenceEquals(current, owner))
-                throw ChangedSession();
-            owner.IntentionalStop = true;
+            await WslcSessionActionGuard.VerifyAsync(_discovery, () => _settings.WslcPath,
+                generation, owner.Executable, token);
+            lock (_runningGate)
+            {
+                if (owner.Terminated || !_running.TryGetValue(definition.Id, out var current) ||
+                    !ReferenceEquals(current, owner))
+                    throw ChangedSession();
+                owner.IntentionalStop = true;
+            }
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Run(owner.Session.Terminate);
+                lock (_runningGate)
+                    _running.Remove(definition.Id);
+                owner.Session.Dispose();
+                return true;
+            }
+            catch
+            {
+                bool terminated;
+                lock (_runningGate)
+                {
+                    terminated = owner.Terminated;
+                    if (terminated)
+                        _running.Remove(definition.Id);
+                    else
+                        owner.IntentionalStop = false;
+                }
+                if (terminated)
+                {
+                    owner.Session.Dispose();
+                    RecordFailure(definition, new InvalidOperationException(UiText.Get("ManagedSession_StoppedUnexpectedly",
+                        "The session stopped unexpectedly. Start it again from the session list.")));
+                }
+                throw;
+            }
         }
+
+        if (_aiRuntimeGuard is null)
+        {
+            await TerminateAsync(ct);
+            return;
+        }
+        var target = new WslcSessionTarget(definition.Name);
+        var client = _createGenerationClient?.Invoke(target, owner.Executable, generation)
+            ?? _createClient(target, owner.Executable);
+        await _aiRuntimeGuard.RunSessionAsync(
+            token => client.ListContainersAsync(all: true, ct: token, resolvePorts: false),
+            (id, token) => client.InspectContainerAsync(id, token),
+            TerminateAsync, stoppedOnly: false, ct);
+    }
+
+    internal async Task<(CommandResult Result, bool InventoryUnavailable)> ShutdownWslAsync(
+        Func<CancellationToken, Task<CommandResult>> shutdown, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            await Task.Run(owner.Session.Terminate);
-            lock (_runningGate)
-                _running.Remove(definition.Id);
-            owner.Session.Dispose();
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_aiRuntimeGuard is null)
+                return (await shutdown(ct), false);
+            return await _aiRuntimeGuard.RunAllSessionsAsync(_reader,
+                (session, executable) => _createGenerationClient?.Invoke(
+                    new WslcSessionTarget(session.Name), executable, session)
+                    ?? _createClient(new WslcSessionTarget(session.Name), executable),
+                shutdown, ex => _logger.LogWarning(ex,
+                    "Could not verify session inventory before WSL shutdown; local AI requests will be disconnected."), ct);
         }
-        catch
+        finally
         {
-            bool terminated;
-            lock (_runningGate)
-            {
-                terminated = owner.Terminated;
-                if (terminated)
-                    _running.Remove(definition.Id);
-                else
-                    owner.IntentionalStop = false;
-            }
-            if (terminated)
-            {
-                owner.Session.Dispose();
-                RecordFailure(definition, new InvalidOperationException(UiText.Get("ManagedSession_StoppedUnexpectedly",
-                    "The session stopped unexpectedly. Start it again from the session list.")));
-            }
-            throw;
+            _gate.Release();
         }
     }
 
@@ -669,6 +742,9 @@ public sealed class ManagedSessionService : IDisposable
 
     /// <summary>Starts or resumes the default session after an explicit stop in this app.</summary>
     public async Task ResumeDefaultAsync(CancellationToken ct = default)
+        => await ResumeDefaultCoreAsync(resumeAutomaticActions: true, ct);
+
+    private async Task ResumeDefaultCoreAsync(bool resumeAutomaticActions, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try
@@ -691,10 +767,15 @@ public sealed class ManagedSessionService : IDisposable
                 throw new InvalidOperationException(UiText.Get("SessionPicker_DefaultUnavailable",
                     "The default CLI session could not be started or identified. No container was created."));
             await WslcSessionActionGuard.VerifyAsync(_discovery, () => _settings.WslcPath, generation, executable, ct);
-            _removalGuard?.ReleaseStoppedSession(AutomationSessionOwner.Capture(executable, WslcSessionTarget.Default));
-            _removalGuard?.ReleaseStoppedSession(AutomationSessionOwner.Capture(executable, new WslcSessionTarget(defaultName)));
+            if (!resumeAutomaticActions && _clearAutostartHistory is not null)
+            {
+                await _clearAutostartHistory(AutomationSessionOwner.Capture(executable, WslcSessionTarget.Default), ct);
+                await _clearAutostartHistory(AutomationSessionOwner.Capture(executable, new WslcSessionTarget(defaultName)), ct);
+            }
+            _removalGuard?.ReleaseStoppedSession(AutomationSessionOwner.Capture(executable, WslcSessionTarget.Default), generation);
+            _removalGuard?.ReleaseStoppedSession(AutomationSessionOwner.Capture(executable, new WslcSessionTarget(defaultName)), generation);
             _context.ResumeDefaultSession(executable);
-            if (_resumeAutostart is not null)
+            if (resumeAutomaticActions && _resumeAutostart is not null)
             {
                 await _resumeAutostart(AutomationSessionOwner.Capture(executable, WslcSessionTarget.Default), ct);
                 await _resumeAutostart(AutomationSessionOwner.Capture(executable, new(defaultName)), ct);

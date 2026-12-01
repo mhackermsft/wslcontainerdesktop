@@ -12,6 +12,12 @@ where the signed MSIX and installation steps live.
 
 ## [Unreleased]
 
+### Security
+
+- Stopping, restarting, or removing the app-managed Ollama runtime disconnects a selected provider
+  using its local address and drains active AI requests before releasing the port. This also applies
+  when its session stops or WSL shuts down.
+
 ### Added
 
 - **Resource pages show active sessions together.** Containers, Images, Volumes, Networks, and
@@ -90,8 +96,24 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- **Settings fit and remain accessible when switching languages.** Screen readers now identify
+  Settings controls, sortable column headings, and actions across the app in the selected language.
+  Endpoint links announce their addresses, and template launch buttons identify the template.
+  The template editor's icon choices also have localized screen-reader names, and it explains
+  which required field is missing instead of silently ignoring Save. Built-in category suggestions
+  follow the selected language without changing saved category names.
+  Kubernetes section names switch languages without changing the selected section. Chinese registry
+  and endpoint labels use consistent terminology.
+- Restarting a session now leaves its containers stopped as confirmed; failed stop, kill, or remove
+  actions no longer erase automatic-start history, and slow session observations no longer starve
+  the remaining sessions.
+- Automatic-start warnings clear when their pending work is resolved, and a queued restart no longer
+  uses a policy that has since changed.
+- Combined session summaries use clear count labels for both singular and plural totals.
 - Live container updates no longer attach a recreated session's containers to its previous
-  session identity. Refresh the resource page to load the replacement session safely.
+  session identity. Refresh the resource page to load the replacement session safely. Delayed
+  discovery and inventory reads no longer overwrite newer session status or container lists, and
+  live updates received during a refresh are retained.
 - Dashboard inventory scans stop when leaving the dashboard or hiding the window, unless
   another page still needs the same scan.
 - Dashboard statistics and GPU checks cancel active and queued reads when the window is hidden,
@@ -131,9 +153,6 @@ where the signed MSIX and installation steps live.
 - **Session changes no longer publish stale container status or reuse another session's event
   cursor.** A chosen session is rechecked before an action, rather than silently switching to
   Default CLI if it disappears.
-- **Local AI provider selection is now retained after removing an app-managed runtime**, rather
-  than being cleared based on only one session. Start another runtime or select another provider
-  if the retained provider no longer connects.
 - **Reclaim Space and template operations keep their original session throughout multi-step work.**
   Reclaim Space scans the chosen session before confirmation and refuses stale session data.
 - **Volumes and Networks reject rows from an earlier session or engine** and keep multi-step

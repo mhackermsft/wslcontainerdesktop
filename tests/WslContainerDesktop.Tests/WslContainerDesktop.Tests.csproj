@@ -79,6 +79,8 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\AutomationSessionObservationScheduler.cs" Link="Services\AutomationSessionObservationScheduler.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\AssistantResolvedToolCall.cs" Link="Services\AssistantResolvedToolCall.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\ContainerAssistantService.cs" Link="Services\ContainerAssistantService.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\Services\AiLocalEndpointGuard.cs" Link="Services\AiLocalEndpointGuard.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\Services\AiRuntimeLifecycleGuard.cs" Link="Services\AiRuntimeLifecycleGuard.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IContainerAssistant.cs" Link="Services\IContainerAssistant.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\AssistantActionGate.cs" Link="Services\AssistantActionGate.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IAssistantActionGate.cs" Link="Services\IAssistantActionGate.cs" />
@@ -100,6 +102,7 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\AiHttpStreaming.cs" Link="Services\AiHttpStreaming.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Helpers\AssistantTurnDispatch.cs" Link="Helpers\AssistantTurnDispatch.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Helpers\FlagHelp.cs" Link="Helpers\FlagHelp.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\Helpers\TemplateIconPalette.cs" Link="Helpers\TemplateIconPalette.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Helpers\PushDestination.cs" Link="Helpers\PushDestination.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Helpers\RegistryUsername.cs" Link="Helpers\RegistryUsername.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Helpers\LogLineOrder.cs" Link="Helpers\LogLineOrder.cs" />
@@ -194,6 +197,8 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionInventoryErrors.cs" Link="Services\WslcSessionInventoryErrors.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionContainerActions.cs" Link="Services\WslcSessionContainerActions.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionActionGuard.cs" Link="Services\WslcSessionActionGuard.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionClientFactory.cs" Link="Services\WslcSessionClientFactory.cs"
+             Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionResourceActions.cs" Link="Services\WslcSessionResourceActions.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\SettingsService.cs" Link="Services\SettingsService.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\AppConstants.cs" Link="Services\AppConstants.cs" />
@@ -293,6 +298,7 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcService.cs" Link="Services\WslcService.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslRootShell.cs" Link="Services\WslRootShell.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\ViewModels\ComposeViewModel.cs" Link="ViewModels\ComposeViewModel.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\ViewModels\ComposeStatusText.cs" Link="ViewModels\ComposeStatusText.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\ViewModels\ReclaimSpaceViewModel.cs" Link="ViewModels\ReclaimSpaceViewModel.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\ViewModels\VolumesViewModel.cs" Link="ViewModels\VolumesViewModel.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\ViewModels\NetworksViewModel.cs" Link="ViewModels\NetworksViewModel.cs" />
@@ -326,6 +332,7 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\RegistryCatalogService.cs" Link="Services\RegistryCatalogService.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IAzureCliService.cs" Link="Services\IAzureCliService.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Models\StackTemplate.cs" Link="Models\StackTemplate.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\ViewModels\TemplateStatusMessage.cs" Link="ViewModels\TemplateStatusMessage.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Models\K8sResources.cs" Link="Models\K8sResources.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Models\K3sInstallResult.cs" Link="Models\K3sInstallResult.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Models\PortForward.cs" Link="Models\PortForward.cs" />

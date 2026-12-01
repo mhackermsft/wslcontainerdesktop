@@ -35,7 +35,7 @@ public partial class ImagesViewModel : ObservableObject
     public string StatusMessageDisplay => _combined is null || IsBusy && !_loadingCombined
         ? UiText.Translate(StatusMessage)
         : _combined.IsBusy || _combined.HasRefreshFailure || !_combined.HasLoadedSelection ? _combined.StatusText
-        : UiText.Get("Images_CombinedSummary", "{0} images across {1} active sessions.",
+        : UiText.Get("Images_CombinedSummary", "Images: {0} · Active sessions: {1}",
             Images.Count, _combined.Sessions.Count(session => session.IsAvailable && session.IsSelected));
 
     /// <summary>Text projected for the active UI language.</summary>

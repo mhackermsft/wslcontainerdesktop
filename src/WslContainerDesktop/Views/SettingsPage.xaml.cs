@@ -15,8 +15,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using WslContainerDesktop.Helpers;
 using WslContainerDesktop.ViewModels;
@@ -28,6 +31,10 @@ namespace WslContainerDesktop.Views;
 /// <summary>Page for app preferences, updates, startup behavior, and local or remote AI provider setup.</summary>
 public sealed partial class SettingsPage : Page
 {
+    private bool _languageSubscribed;
+    private long _localFeedbackOpenToken;
+    private long _providerFeedbackOpenToken;
+
     /// <summary>Initializes the page/control and resolves its view model from the app service provider.</summary>
     public SettingsPage()
     {
@@ -35,6 +42,11 @@ public sealed partial class SettingsPage : Page
         Updates = App.Current.Services.GetRequiredService<AppUpdateViewModel>();
         InitializeComponent();
         ViewModel.ThemeChangeRequested += (_, theme) => App.Current.MainWindow?.ApplyTheme(theme);
+        Loaded += OnPageLoaded;
+        Unloaded += OnPageUnloaded;
+        RefreshIntervalBox.Loaded += OnTemplateHostLoaded;
+        LocalAiFeedbackBar.Loaded += OnTemplateHostLoaded;
+        ProviderFeedbackBar.Loaded += OnTemplateHostLoaded;
     }
 
     /// <summary>Settings view model bound by the page.</summary>
@@ -66,6 +78,77 @@ public sealed partial class SettingsPage : Page
 
     private void OnLanguageChangeRequested(object? sender, string language) =>
         App.Current.MainWindow?.ApplyLanguage(language, refreshUi: true);
+
+    private void OnPageLoaded(object sender, RoutedEventArgs args)
+    {
+        if (_languageSubscribed) return;
+        UiText.LanguageChanged += OnLanguageChanged;
+        _localFeedbackOpenToken = LocalAiFeedbackBar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, OnFeedbackOpenChanged);
+        _providerFeedbackOpenToken = ProviderFeedbackBar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, OnFeedbackOpenChanged);
+        _languageSubscribed = true;
+        RefreshTemplateAutomationNames();
+    }
+
+    private void OnPageUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (!_languageSubscribed) return;
+        UiText.LanguageChanged -= OnLanguageChanged;
+        LocalAiFeedbackBar.UnregisterPropertyChangedCallback(InfoBar.IsOpenProperty, _localFeedbackOpenToken);
+        ProviderFeedbackBar.UnregisterPropertyChangedCallback(InfoBar.IsOpenProperty, _providerFeedbackOpenToken);
+        _languageSubscribed = false;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs args) => RefreshTemplateAutomationNames();
+
+    private void OnTemplateHostLoaded(object sender, RoutedEventArgs args)
+    {
+        if (sender is NumberBox numberBox)
+            RefreshNumberBoxAutomationNames(numberBox);
+        else if (sender is InfoBar infoBar)
+            RefreshInfoBarAutomationName(infoBar);
+    }
+
+    private void OnFeedbackOpenChanged(DependencyObject sender, DependencyProperty property)
+    {
+        if (sender is not InfoBar { IsOpen: true } infoBar) return;
+        if (!DispatcherQueue.TryEnqueue(() => RefreshInfoBarAutomationName(infoBar)))
+            App.Current.Services.GetRequiredService<ILogger<SettingsPage>>()
+                .LogWarning("Could not refresh the accessibility name for the settings notification.");
+    }
+
+    private void RefreshTemplateAutomationNames()
+    {
+        RefreshNumberBoxAutomationNames(RefreshIntervalBox);
+        RefreshInfoBarAutomationName(LocalAiFeedbackBar);
+        RefreshInfoBarAutomationName(ProviderFeedbackBar);
+    }
+
+    private static void RefreshNumberBoxAutomationNames(NumberBox numberBox)
+    {
+        numberBox.ApplyTemplate();
+        SetTemplateAutomationName(numberBox, "UpSpinButton",
+            UiText.Get("Settings_RefreshIncrease", "Increase auto-refresh interval"));
+        SetTemplateAutomationName(numberBox, "DownSpinButton",
+            UiText.Get("Settings_RefreshDecrease", "Decrease auto-refresh interval"));
+    }
+
+    private static void RefreshInfoBarAutomationName(InfoBar infoBar)
+    {
+        infoBar.ApplyTemplate();
+        SetTemplateAutomationName(infoBar, "CloseButton", UiText.Get("Settings_CloseFeedback", "Close notification"));
+    }
+
+    private static void SetTemplateAutomationName(DependencyObject root, string partName, string name)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is FrameworkElement element && element.Name == partName)
+                AutomationProperties.SetName(element, name);
+            else
+                SetTemplateAutomationName(child, partName, name);
+        }
+    }
 
     private void SaveAiApiKey_Click(object sender, RoutedEventArgs e)
     {

@@ -62,7 +62,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock
+                    <TextBlock x:Name="ActivityFilterLabel"
                         Grid.Column="0"
                         VerticalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -71,6 +71,7 @@
                     <ComboBox
                         Grid.Column="1"
                         Width="140"
+                        AutomationProperties.Name="{x:Bind ActivityFilterLabel.Text, Mode=OneWay}"
                         ItemsSource="{x:Bind ViewModel.Filters}"
                         SelectedItem="{x:Bind ViewModel.SelectedFilter, Mode=TwoWay}" />
                     <TextBox
@@ -85,20 +86,21 @@
                     Grid.Column="1"
                     Orientation="Horizontal"
                     Spacing="8">
-                    <ToggleButton IsChecked="{x:Bind ViewModel.IsPaused, Mode=TwoWay}" ToolTipService.ToolTip="Freeze the list so it stops updating while you read. New events are still collected and appear when you resume." x:Uid="Common_ActivityPage_005" i18n:Localization.Uid="Common_ActivityPage_005" >
+                    <ToggleButton IsChecked="{x:Bind ViewModel.IsPaused, Mode=TwoWay}" AutomationProperties.Name="{x:Bind ActivityPauseLabel.Text, Mode=OneWay}" ToolTipService.ToolTip="Freeze the list so it stops updating while you read. New events are still collected and appear when you resume." x:Uid="Common_ActivityPage_005" i18n:Localization.Uid="Common_ActivityPage_005" >
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE769;" />
-                            <TextBlock Text="Pause" x:Uid="Common_ActivityPage_006" i18n:Localization.Uid="Common_ActivityPage_006" />
+                            <TextBlock x:Name="ActivityPauseLabel" Text="Pause" x:Uid="Common_ActivityPage_006" i18n:Localization.Uid="Common_ActivityPage_006" />
                         </StackPanel>
                     </ToggleButton>
                     <Button x:Name="ActivityRefreshButton" x:Uid="Activity_Refresh" i18n:Localization.Uid="Activity_Refresh"
                         Command="{x:Bind ViewModel.RefreshCommand}">
                         <FontIcon FontSize="14" Glyph="&#xE72C;" />
                     </Button>
-                    <Button x:Name="ActivityClearButton" Command="{x:Bind ViewModel.ClearCommand}">
+                    <Button x:Name="ActivityClearButton" Command="{x:Bind ViewModel.ClearCommand}"
+                        AutomationProperties.Name="{x:Bind ActivityClearLabel.Text, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                            <TextBlock Text="Clear" x:Uid="Common_ActivityPage_007" i18n:Localization.Uid="Common_ActivityPage_007" />
+                            <TextBlock x:Name="ActivityClearLabel" Text="Clear" x:Uid="Common_ActivityPage_007" i18n:Localization.Uid="Common_ActivityPage_007" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

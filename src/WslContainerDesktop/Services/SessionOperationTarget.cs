@@ -93,7 +93,5 @@ internal sealed record SessionOperationTarget(
         }
     }
 
-    internal static bool IsSessionFailure(Exception ex) =>
-        ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or
-            System.Text.Json.JsonException or System.ComponentModel.Win32Exception or TimeoutException or OperationCanceledException;
+    internal static bool IsSessionFailure(Exception ex) => WslcSessionInventoryErrors.IsSessionFailure(ex);
 }

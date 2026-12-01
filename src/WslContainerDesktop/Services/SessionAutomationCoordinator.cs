@@ -19,8 +19,10 @@ using WslContainerDesktop.Models;
 using WslContainerDesktop.Tray;
 #if WSLCD_TEST_NO_DISPATCHER
 using ScopedHealthWatchdog = WslContainerDesktop.Services.HealthWatchdogSessionHarness;
+using ScopedSessionClientFactory = WslContainerDesktop.Services.WslcSessionClientFactoryHarness;
 #else
 using ScopedHealthWatchdog = WslContainerDesktop.Services.HealthWatchdog;
+using ScopedSessionClientFactory = WslContainerDesktop.Services.WslcSessionClientFactory;
 #endif
 
 namespace WslContainerDesktop.Services;
@@ -35,7 +37,7 @@ public sealed class SessionAutomationCoordinator : IDisposable
     private readonly StatusMonitor _monitor;
     private readonly ISettingsService _settings;
     private readonly WslcSessionContext _selection;
-    private readonly WslcSessionClientFactory _clients;
+    private readonly ScopedSessionClientFactory _clients;
     private readonly IWslcService _discovery;
     private readonly RestartSuppressionState _suppression;
     private readonly LegacyPolicyOwnershipStore _owners;
@@ -88,7 +90,7 @@ public sealed class SessionAutomationCoordinator : IDisposable
 #else
     public SessionAutomationCoordinator(StatusMonitor monitor, ISettingsService settings,
 #endif
-        WslcSessionContext selection, WslcSessionClientFactory clients, IWslcService discovery,
+        WslcSessionContext selection, ScopedSessionClientFactory clients, IWslcService discovery,
         RestartSuppressionState suppression, LegacyPolicyOwnershipStore owners, ILoggerFactory logs,
         ComposeProjectSupervisor compose, HealthWatchdog selectedHealth, SessionRemovalGuard? removalGuard = null)
     {
@@ -208,7 +210,7 @@ public sealed class SessionAutomationCoordinator : IDisposable
                         if (_failedSessions.Contains(generation.Name))
                             throw new InvalidOperationException(UiText.Get("Automation_ScopeUnavailable",
                                 "This session is not ready for Compose. Check the session and try again."));
-                        if (worker.Failure is not null && !worker.Initializing)
+                        if (worker.Failure is not null && !worker.Initializing && !worker.Available)
                             throw new InvalidOperationException(worker.Failure);
                         if (worker.Initialized && worker.IsFresh)
                         {
@@ -285,10 +287,6 @@ public sealed class SessionAutomationCoordinator : IDisposable
             !string.Equals(snapshot.ExecutablePath, _settings.WslcPath, StringComparison.OrdinalIgnoreCase))
         {
             var selected = _selection.Capture();
-            if (string.Equals(snapshot.ExecutablePath, _settings.WslcPath, StringComparison.OrdinalIgnoreCase) &&
-                snapshot.Health == EngineHealth.Down)
-                _removalGuard?.CompleteResumeObservation(
-                    AutomationSessionOwner.Capture(snapshot.ExecutablePath, selected), snapshot.ObservedAt);
             foreach (var worker in _workers.Values.Where(item => item.Owner.Matches(_settings.WslcPath, selected)))
                 worker.Pause();
             UpdateSelectedHealth();
@@ -378,7 +376,7 @@ public sealed class SessionAutomationCoordinator : IDisposable
                     ? WslcSessionTarget.Default : new WslcSessionTarget(item.Session.Name);
                 var owner = AutomationSessionOwner.Capture(batch.ExecutablePath, target);
                 _trackingObservations[item.Session.Name] = (owner, at);
-                _removalGuard?.CompleteResumeObservation(owner, at);
+                _removalGuard?.CompleteResumeObservation(owner, item.Session, at);
                 _failedSessions.Remove(item.Session.Name);
             }
             batch = batch with { Sessions = batch.Sessions.Where(item => required.Contains(item.Session.Name)).ToArray() };
@@ -474,8 +472,6 @@ public sealed class SessionAutomationCoordinator : IDisposable
             ? WslcSessionTarget.Default : new WslcSessionTarget(item.Session.Name);
         var owner = AutomationSessionOwner.Capture(executable, target);
         var observedAt = item.ObservedAt ?? DateTimeOffset.UtcNow;
-        if (!item.IsComplete)
-            _removalGuard.CompleteResumeObservation(owner, observedAt);
         return _removalGuard.IsExpectedRemovalObservation(owner, item.Session, observedAt) ||
             _removalGuard.IsExpectedStopObservation(owner, observedAt);
     }
@@ -523,7 +519,7 @@ public sealed class SessionAutomationCoordinator : IDisposable
         {
             worker.Restart.UpdateScopedObservation(worker.PendingContainers, worker.LastObservedAt);
             worker.Health.UpdateScopedObservation(worker.PendingContainers, worker.LastObservedAt);
-            _removalGuard?.CompleteResumeObservation(owner, worker.LastObservedAt);
+            _removalGuard?.CompleteResumeObservation(owner, worker.Generation, worker.LastObservedAt);
         }
         else if (!worker.Initializing)
             _ = InitializeWorkerAsync(name, worker);
@@ -538,8 +534,6 @@ public sealed class SessionAutomationCoordinator : IDisposable
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(worker.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             await worker.Compose.ReconcileAsync(timeout.Token).ConfigureAwait(false);
-            if (worker.Compose.ReconciliationWarnings.Count > 0)
-                failure = string.Join("; ", worker.Compose.ReconciliationWarnings);
         }
         catch (OperationCanceledException) when (worker.Token.IsCancellationRequested)
         {
@@ -558,7 +552,7 @@ public sealed class SessionAutomationCoordinator : IDisposable
             if (_disposed || !_workers.TryGetValue(name, out var current) || !ReferenceEquals(current, worker))
                 return;
             worker.Initializing = false;
-            _removalGuard?.CompleteResumeObservation(worker.Owner, worker.LastObservedAt);
+            _removalGuard?.CompleteResumeObservation(worker.Owner, worker.Generation, worker.LastObservedAt);
             worker.Failure = failure is null ? null : UiText.Get("Automation_ComposeSessionFailure",
                 "Compose recovery for {0} needs attention: {1}", name, failure);
             if (failure is null && worker.PendingContainers is { } containers &&

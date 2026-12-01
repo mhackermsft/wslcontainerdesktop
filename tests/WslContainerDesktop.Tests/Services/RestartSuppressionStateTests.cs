@@ -54,6 +54,28 @@ public sealed class RestartSuppressionStateTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StartWaitsForPendingStopToComplete(bool stopSucceeded)
+    {
+        var state = new RestartSuppressionState();
+        var owner = AutomationSessionOwner.Capture(@"C:\WSL\wslc.exe", new("first"));
+        var other = AutomationSessionOwner.Capture(@"C:\WSL\wslc.exe", new("other"));
+        var pending = state.BeginPendingStop("app", owner, "id");
+
+        Assert.True(state.HasSuppressedContainersFor(owner));
+        Assert.False(state.HasSuppressedContainersFor(other));
+        Assert.Throws<RestartSuppressionState.StartBlockedException>(() => state.ThrowIfPendingStop("app", owner));
+        state.ThrowIfPendingStop("app", other);
+
+        state.CompletePendingStop(pending, stopSucceeded);
+        state.ThrowIfPendingStop("app", owner);
+        var token = state.CaptureExplicitStart("app", owner: owner);
+        Assert.Equal(stopSucceeded, state.CompleteExplicitStart(token, true));
+        Assert.False(state.IsSuppressed("app", owner));
+    }
+
+    [Theory]
     [InlineData("same-id", "same-id")]
     [InlineData("old-id", "new-id")]
     public async Task ExplicitStartResumesByNameWithoutEngineGeneration(string oldId, string newId)

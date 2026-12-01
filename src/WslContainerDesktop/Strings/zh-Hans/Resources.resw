@@ -116,7 +116,7 @@
     <value>网络</value>
   </data>
   <data name="Nav_Endpoints.Content" xml:space="preserve">
-    <value>端口映射</value>
+    <value>端点</value>
   </data>
   <data name="Nav_Activity.Content" xml:space="preserve">
     <value>活动</value>
@@ -3926,7 +3926,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
   <data name="Resource_Endpoints_007.Text" xml:space="preserve">
     <value>操作</value>
   </data>
-  <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>在浏览器中打开</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
@@ -3953,7 +3953,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
   <data name="Resource_Endpoints_013.Text" xml:space="preserve">
     <value>地址</value>
   </data>
-  <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>在浏览器中打开</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
@@ -5101,7 +5101,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>保存为运行配置</value>
   </data>
   <data name="Resource_Text_242b7214af2f" xml:space="preserve">
-    <value>此注册表仍保留已存储的登录信息。请刷新其登录状态后再次尝试退出登录。</value>
+    <value>此镜像仓库仍保留已存储的登录信息。请刷新其登录状态后再次尝试退出登录。</value>
   </data>
   <data name="Resource_Text_edf6b3a96ba2" xml:space="preserve">
     <value>无法检查已存储的登录状态。请刷新其登录状态后重试。</value>
@@ -10887,7 +10887,7 @@ License: {2} — {3}
     <value>未找到活动的 WSLC 会话。</value>
   </data>
   <data name="CombinedSession_Summary" xml:space="preserve">
-    <value>{1} 个容器中有 {0} 个运行中 · {2} 个映像 · {3} 个卷 · {4} 个网络 · {5} 个终结点</value>
+    <value>{0}/{1} 个容器正在运行 · {2} 个镜像 · {3} 个数据卷 · {4} 个网络 · {5} 个端口映射</value>
   </data>
   <data name="CombinedSession_OldestRead" xml:space="preserve">
     <value>{0}
@@ -11468,7 +11468,7 @@ License: {2} — {3}
     <value>{1} 个活动会话中共有 {0} 个网络。</value>
   </data>
   <data name="Endpoints_CombinedSummary" xml:space="preserve">
-    <value>{1} 个活动会话中共有 {0} 个终结点。</value>
+    <value>{1} 个活动会话中共有 {0} 个端口映射。</value>
   </data>
   <data name="ResourceSessionDestination" xml:space="preserve">
     <value>创建或清理时可选择会话。现有资源仍属于各自的会话。</value>
@@ -11705,6 +11705,7 @@ License: {2} — {3}
     <value>Compose 恢复需要您处理：{0}</value>
   </data>
   <data name="ManagedSession_OperationInProgress" xml:space="preserve"><value>已有会话操作正在进行。</value></data>
+  <data name="Container_StopInProgress" xml:space="preserve"><value>此容器仍在停止中。请等待操作完成后重试。</value></data>
   <data name="ManagedSession_Removing" xml:space="preserve"><value>正在移除会话 {0}…</value></data>
   <data name="ManagedSession_Removed" xml:space="preserve"><value>已移除会话 {0}。</value></data>
   <data name="ManagedSession_RemoveFailed" xml:space="preserve"><value>无法移除会话 {0}：{1}</value></data>
@@ -11779,16 +11780,79 @@ License: {2} — {3}
   <data name="Activity_ReadTimedOut" xml:space="preserve"><value>读取超时</value></data>
   <data name="Activity_ReadUnavailable" xml:space="preserve"><value>无法读取</value></data>
   <data name="Activity_ListPaused" xml:space="preserve"><value>{0} · 列表已暂停</value></data>
+  <data name="Template_LaunchAccessibleName" xml:space="preserve"><value>启动 {0}</value></data>
+  <data name="Template_LaunchingAccessibleName" xml:space="preserve"><value>正在启动 {0}</value></data>
+  <data name="Template_Icon_Package" xml:space="preserve"><value>包裹</value></data>
+  <data name="Template_Icon_Folder" xml:space="preserve"><value>文件夹</value></data>
+  <data name="Template_Icon_Library" xml:space="preserve"><value>资料库</value></data>
+  <data name="Template_Icon_Page" xml:space="preserve"><value>页面</value></data>
+  <data name="Template_Icon_Document" xml:space="preserve"><value>文档</value></data>
+  <data name="Template_Icon_Cloud" xml:space="preserve"><value>云朵</value></data>
+  <data name="Template_Icon_Globe" xml:space="preserve"><value>地球</value></data>
+  <data name="Template_Icon_Home" xml:space="preserve"><value>房屋</value></data>
+  <data name="Template_Icon_Lightning" xml:space="preserve"><value>闪电</value></data>
+  <data name="Template_Icon_Star" xml:space="preserve"><value>星形</value></data>
+  <data name="Template_Icon_Lock" xml:space="preserve"><value>锁</value></data>
+  <data name="Template_Icon_Wrench" xml:space="preserve"><value>扳手</value></data>
+  <data name="Template_Icon_Gear" xml:space="preserve"><value>齿轮</value></data>
+  <data name="Template_Icon_AppList" xml:space="preserve"><value>应用列表</value></data>
+  <data name="Template_Icon_Download" xml:space="preserve"><value>下载</value></data>
+  <data name="Template_Icon_Upload" xml:space="preserve"><value>上传</value></data>
+  <data name="Template_Icon_Sync" xml:space="preserve"><value>同步</value></data>
+  <data name="Template_Icon_Information" xml:space="preserve"><value>信息</value></data>
+  <data name="Template_Icon_Play" xml:space="preserve"><value>播放</value></data>
+  <data name="Template_Icon_Copy" xml:space="preserve"><value>复制</value></data>
+  <data name="Template_Icon_Plus" xml:space="preserve"><value>加号</value></data>
+  <data name="Template_Icon_Ethernet" xml:space="preserve"><value>以太网</value></data>
+  <data name="Template_Icon_InternetSharing" xml:space="preserve"><value>网络共享</value></data>
+  <data name="Template_Icon_Network" xml:space="preserve"><value>网络</value></data>
+  <data name="Template_Icon_Diagnostics" xml:space="preserve"><value>诊断</value></data>
+  <data name="Template_Icon_PieChart" xml:space="preserve"><value>饼图</value></data>
+  <data name="Template_Icon_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="Template_Icon_Calendar" xml:space="preserve"><value>日历</value></data>
+  <data name="Template_Icon_People" xml:space="preserve"><value>多人</value></data>
+  <data name="Template_Icon_Contact" xml:space="preserve"><value>联系人</value></data>
+  <data name="Template_Icon_AlternateGear" xml:space="preserve"><value>齿轮（另一种样式）</value></data>
+  <data name="Template_Icon_Flag" xml:space="preserve"><value>旗帜</value></data>
+  <data name="Template_Icon_Custom" xml:space="preserve"><value>自定义图标</value></data>
+  <data name="Template_Error_NameRequired" xml:space="preserve"><value>请输入模板名称。</value></data>
+  <data name="Template_Error_CategoryRequired" xml:space="preserve"><value>请输入或选择类别。</value></data>
+  <data name="Template_Error_ImageRequired" xml:space="preserve"><value>请输入镜像。</value></data>
+  <data name="Template_Error_ComposeRequired" xml:space="preserve"><value>请输入 Compose YAML。</value></data>
+  <data name="Template_Status_Created" xml:space="preserve"><value>已创建模板“{0}”。</value></data>
+  <data name="Template_Status_Copied" xml:space="preserve"><value>已创建模板副本“{0}”。</value></data>
+  <data name="Template_Status_Saved" xml:space="preserve"><value>已保存模板“{0}”。</value></data>
+  <data name="Template_Status_ContainerStarted" xml:space="preserve"><value>{0} 已启动。可在“容器”页面查看。</value></data>
+  <data name="Template_Status_ContainerStartedAs" xml:space="preserve"><value>{0} 已以“{1}”启动。可在“容器”页面查看。</value></data>
+  <data name="Template_Status_ComposeLaunched" xml:space="preserve"><value>{0} 已启动。可在“容器”页面查看。</value></data>
+  <data name="Template_Status_ComposeReused" xml:space="preserve"><value>{0} 已使用现有“{1}”运行时启动。</value></data>
+  <data name="Template_Status_ComposeModelReady" xml:space="preserve"><value>{0} 已就绪，模型为 {1}。</value></data>
+  <data name="Template_Status_ComposeModelReadyGpu" xml:space="preserve"><value>{0} 已就绪，模型为 {1}，并使用 GPU。</value></data>
+  <data name="Template_Status_ComposeWithoutModel" xml:space="preserve"><value>{0} 已启动，尚无模型。开始对话前请在网页界面中添加模型。</value></data>
+  <data name="Template_Status_ComposeWithoutModelGpu" xml:space="preserve"><value>{0} 已使用 GPU 启动，尚无模型。开始对话前请在网页界面中添加模型。</value></data>
+  <data name="KubernetesSectionList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Kubernetes 分区</value></data>
+  <data name="KubernetesSection_Dashboard.Content" xml:space="preserve"><value>仪表板</value></data>
+  <data name="KubernetesSection_Nodes.Content" xml:space="preserve"><value>节点</value></data>
+  <data name="KubernetesSection_Deployments.Content" xml:space="preserve"><value>部署</value></data>
+  <data name="KubernetesSection_Pods.Content" xml:space="preserve"><value>Pod</value></data>
+  <data name="KubernetesSection_Services.Content" xml:space="preserve"><value>服务</value></data>
+  <data name="KubernetesSection_Ingresses.Content" xml:space="preserve"><value>入口</value></data>
+  <data name="KubernetesSection_PersistentVolumeClaims.Content" xml:space="preserve"><value>持久卷声明</value></data>
+  <data name="KubernetesSection_ConfigMaps.Content" xml:space="preserve"><value>配置映射</value></data>
+  <data name="KubernetesSection_Secrets.Content" xml:space="preserve"><value>机密</value></data>
+  <data name="KubernetesSection_Jobs.Content" xml:space="preserve"><value>任务</value></data>
+  <data name="KubernetesSection_CronJobs.Content" xml:space="preserve"><value>定时任务</value></data>
+  <data name="KubernetesSection_PortForwarding.Content" xml:space="preserve"><value>端口转发</value></data>
   <data name="Compose_RestartSessionConfirmation" xml:space="preserve"><value>是否重启 {0} 以释放其绑定挂载槽位？这会停止该会话中的所有容器。</value></data>
   <data name="Compose_RestartOwnerUnavailable" xml:space="preserve"><value>无法验证项目所属会话。未重启任何会话；请在 WSL 引擎中检查该会话。</value></data>
   <data name="Compose_SessionStatusIncomplete" xml:space="preserve"><value> - 无法读取部分项目会话，其状态不可用。</value></data>
   <data name="SessionPicker_NoActive" xml:space="preserve"><value>没有活动会话。请在 WSL 引擎中启动一个会话，然后重试。</value></data>
-  <data name="Registry_StatusNotChecked" xml:space="preserve"><value>尚未检查注册表登录状态。请选择“刷新”重试。</value></data>
-  <data name="Registry_StatusCheckFailed" xml:space="preserve"><value>无法检查注册表登录状态：{0}</value></data>
+  <data name="Registry_StatusNotChecked" xml:space="preserve"><value>尚未检查镜像仓库登录状态。请选择“刷新”重试。</value></data>
+  <data name="Registry_StatusCheckFailed" xml:space="preserve"><value>无法检查镜像仓库登录状态：{0}</value></data>
   <data name="Dashboard_CombinedCpu.Text" xml:space="preserve"><value>容器 CPU 总和</value></data>
   <data name="Dashboard_CombinedCpuHelp.Text" xml:space="preserve"><value>各容器 CPU 百分比之和；可能超过 100%，且不代表主机 CPU 使用率。</value></data>
-  <data name="Dashboard_AllSessionsFreshness" xml:space="preserve"><value>{0} 个活动会话 · {1} 个网络 · {2} 个端点 · 最早的清单读取时间：{3}</value></data>
-  <data name="Dashboard_AllSessionsCount" xml:space="preserve"><value>{0} 个活动会话 · {1} 个网络 · {2} 个端点</value></data>
+  <data name="Dashboard_AllSessionsFreshness" xml:space="preserve"><value>{0} 个活动会话 · {1} 个网络 · {2} 个端口映射 · 最早的清单读取时间：{3}</value></data>
+  <data name="Dashboard_AllSessionsCount" xml:space="preserve"><value>{0} 个活动会话 · {1} 个网络 · {2} 个端口映射</value></data>
   <data name="Dashboard_VersionUnavailable" xml:space="preserve"><value>无法读取引擎版本：{0}</value></data>
   <data name="Dashboard_StatsReadFailed" xml:space="preserve"><value>无法读取实时统计信息：{0}</value></data>
   <data name="Dashboard_PollStopped" xml:space="preserve"><value>仪表板实时更新已停止：{0}。请刷新以重试。</value></data>
@@ -11829,15 +11893,17 @@ License: {2} — {3}
   <data name="WslEngine_RestartNoActiveSession" xml:space="preserve"><value>没有可重新启动的活动会话。</value></data>
   <data name="WslEngine_NamedSessionTerminated" xml:space="preserve"><value>会话 {0} 已终止。如果会话列表中有启动选项，请从列表中重新启动；否则请从创建该会话的应用中启动。</value></data>
   <data name="WslEngine_SessionTerminatedTitle" xml:space="preserve"><value>会话已停止</value></data>
+  <data name="WslEngine_SessionRestartedWithAutomation" xml:space="preserve"><value>会话 {0} 已重新启动。其容器仍处于停止状态；自动操作现可再次运行。</value></data>
+  <data name="WslEngine_SessionRestartedTitle" xml:space="preserve"><value>会话已重新启动</value></data>
   <data name="Assistant_SessionUiUnavailable" xml:space="preserve"><value>无法打开会话选择器。请打开应用并重试。</value></data>
   <data name="Assistant_DestructiveDisabled" xml:space="preserve"><value>助手的破坏性操作已关闭。没有进行任何更改。</value></data>
   <data name="Assistant_ProjectUnavailable" xml:space="preserve"><value>保存的 Compose 项目不存在或无法唯一确定。没有进行任何更改。</value></data>
   <data name="Assistant_SessionChoiceCancelled" xml:space="preserve"><value>已取消选择会话。未启动任何操作，请勿自动重试。</value></data>
   <data name="Assistant_NoActiveSession" xml:space="preserve"><value>所选会话未运行。请在 WSL 引擎中启动它，然后再次请求该操作。</value></data>
-  <data name="Registry_LogoutTitle" xml:space="preserve"><value>退出注册表</value></data>
+  <data name="Registry_LogoutTitle" xml:space="preserve"><value>退出镜像仓库登录</value></data>
   <data name="Registry_LogoutAction" xml:space="preserve"><value>退出登录</value></data>
-  <data name="Registry_LogoutSessionConfirmation" xml:space="preserve"><value>使用会话 {1} 退出“{0}”吗？注册表凭据可能与其他会话共享。</value></data>
-  <data name="Registry_RemoveSessionConfirmation" xml:space="preserve"><value>移除“{0}”（{1}）并使用会话 {2} 退出登录吗？注册表凭据可能与其他会话共享。</value></data>
+  <data name="Registry_LogoutSessionConfirmation" xml:space="preserve"><value>使用会话 {1} 退出登录“{0}”吗？镜像仓库凭据可能与其他会话共享。</value></data>
+  <data name="Registry_RemoveSessionConfirmation" xml:space="preserve"><value>移除“{0}”（{1}）并使用会话 {2} 退出登录吗？镜像仓库凭据可能与其他会话共享。</value></data>
   <data name="Registry_CredentialNote.Text" xml:space="preserve"><value>凭据可能在会话之间共享。登录状态反映最近一次检查或登录所用的会话。</value></data>
   <data name="Registry_SessionLoginFailed" xml:space="preserve"><value>无法为所选会话完成登录。请刷新会话列表并重试。</value></data>
   <data name="Registry_LoginInSession" xml:space="preserve"><value>使用会话 {1} 登录 {0}</value></data>
@@ -11850,8 +11916,11 @@ License: {2} — {3}
   <data name="DevContainer_DifferentEngine" xml:space="preserve"><value>此开发容器属于其他引擎。请先恢复该引擎，然后再继续。</value></data>
   <data name="DevContainer_RemoveConfirmation" xml:space="preserve"><value>停止并移除会话 {1} 中的“{0}”，然后从列表中移除它吗？</value></data>
   <data name="LocalAi_RemoveInSession" xml:space="preserve"><value>这将移除会话 {1} 中应用的“{0}”容器。&#xA;&#xA;</value></data>
-  <data name="LocalAi_OtherSessionsUnknown" xml:space="preserve"><value>容器已移除，但无法检查其他会话。所选提供程序未更改。</value></data>
-  <data name="LocalAi_ProviderRetained" xml:space="preserve"><value>已保留所选提供程序。如果它使用此运行时，请启动运行时或选择其他提供程序。</value></data>
+  <data name="LocalAi_RemoveProviderNotice" xml:space="preserve"><value>如果所选 AI 提供程序使用此本地地址，将在移除前断开连接，以保护您的对话。</value></data>
+  <data name="LocalAi_ProviderDisabled" xml:space="preserve"><value>为安全起见，已断开使用此本地地址的 AI 提供程序。使用助手前，请选择一个提供程序。</value></data>
+  <data name="LocalAi_ProviderSaveFailed" xml:space="preserve"><value>无法保存设置，因此未移除 Ollama。请修复设置问题后重试。</value></data>
+  <data name="LocalAi_AddressUnverified" xml:space="preserve"><value>无法检查所选 AI 地址，因此未移除 Ollama。请检查地址后重试。</value></data>
+  <data name="LocalAi_RequestsStillStopping" xml:space="preserve"><value>AI 活动未能及时停止，因此未移除 Ollama。请稍后重试。</value></data>
   <data name="LocalAi_PresenceIncomplete" xml:space="preserve"><value>无法检查所有活动会话中的本地 AI。请在 WSL 引擎中检查会话，然后返回设置。</value></data>
   <data name="LocalAi_PresenceTitle" xml:space="preserve"><value>本地 AI 状态不可用</value></data>
   <data name="SessionOperation_NotRunning" xml:space="preserve"><value>所选会话未运行。请在 WSL 引擎中启动它，然后重试。</value></data>
@@ -11863,18 +11932,18 @@ License: {2} — {3}
   <data name="Reclaim_StatusPruneFailed" xml:space="preserve"><value>清理失败</value></data>
   <data name="Reclaim_StatusIncomplete" xml:space="preserve"><value>{0} · 数据卷使用情况不完整；未知数据卷未计为未使用</value></data>
   <data name="Registry_StatusWithSession" xml:space="preserve"><value>{0} · 最近使用的会话：{1}</value></data>
-  <data name="Registry_StatusUnavailable" xml:space="preserve"><value>无法检查注册表登录状态。请选择一个活动会话并刷新。</value></data>
-  <data name="Registry_StatusUpdated" xml:space="preserve"><value>注册表登录状态已更新。</value></data>
+  <data name="Registry_StatusUnavailable" xml:space="preserve"><value>无法检查镜像仓库登录状态。请选择一个活动会话并刷新。</value></data>
+  <data name="Registry_StatusUpdated" xml:space="preserve"><value>镜像仓库登录状态已更新。</value></data>
   <data name="Images_StdinDockerfileError" xml:space="preserve"><value>“-”会从标准输入读取 Dockerfile，而应用无法提供标准输入。请输入 Dockerfile 路径。</value></data>
-  <data name="Catalog_BrowseUnsupported" xml:space="preserve"><value>此注册表不支持浏览。请手动输入镜像引用。</value></data>
-  <data name="Catalog_AzureCliMissing" xml:space="preserve"><value>浏览此注册表需要 Azure CLI (az)，但它尚未安装。</value></data>
-  <data name="Catalog_TagsUnsupported" xml:space="preserve"><value>此注册表不支持浏览。</value></data>
-  <data name="Catalog_CredentialsRejected" xml:space="preserve"><value>注册表拒绝了已保存的凭据。请在注册表页面重新登录。</value></data>
-  <data name="Catalog_LoginRequired" xml:space="preserve"><value>请先登录此注册表。打开注册表页面并登录。</value></data>
-  <data name="Catalog_RequestRejected" xml:space="preserve"><value>注册表拒绝了请求。请在注册表页面登录此注册表。</value></data>
-  <data name="Catalog_CatalogUnsupported" xml:space="preserve"><value>此注册表不支持浏览其目录。</value></data>
-  <data name="Catalog_HttpError" xml:space="preserve"><value>注册表返回错误（{0}）。</value></data>
-  <data name="Catalog_Unreachable" xml:space="preserve"><value>无法连接到注册表。请检查网络连接并确认主机名正确。</value></data>
+  <data name="Catalog_BrowseUnsupported" xml:space="preserve"><value>此镜像仓库不支持浏览。请手动输入镜像引用。</value></data>
+  <data name="Catalog_AzureCliMissing" xml:space="preserve"><value>浏览此镜像仓库需要 Azure CLI (az)，但它尚未安装。</value></data>
+  <data name="Catalog_TagsUnsupported" xml:space="preserve"><value>此镜像仓库不支持浏览。</value></data>
+  <data name="Catalog_CredentialsRejected" xml:space="preserve"><value>镜像仓库拒绝了已保存的凭据。请在镜像仓库页面重新登录。</value></data>
+  <data name="Catalog_LoginRequired" xml:space="preserve"><value>请先登录此镜像仓库。打开镜像仓库页面并登录。</value></data>
+  <data name="Catalog_RequestRejected" xml:space="preserve"><value>镜像仓库拒绝了请求。请在镜像仓库页面登录此仓库。</value></data>
+  <data name="Catalog_CatalogUnsupported" xml:space="preserve"><value>此镜像仓库不支持浏览其目录。</value></data>
+  <data name="Catalog_HttpError" xml:space="preserve"><value>镜像仓库返回错误（{0}）。</value></data>
+  <data name="Catalog_Unreachable" xml:space="preserve"><value>无法连接到镜像仓库。请检查网络连接并确认主机名正确。</value></data>
   <data name="NetworkAddressing_SubnetRequired" xml:space="preserve"><value>请先输入子网，再设置网关或 IP 范围。</value></data>
   <data name="NetworkAddressing_InvalidSubnet" xml:space="preserve"><value>“{0}”不是有效的子网。请使用 CIDR 表示法，例如 172.28.0.0/16。</value></data>
   <data name="NetworkAddressing_InvalidGateway" xml:space="preserve"><value>“{0}”不是有效的网关地址。</value></data>
@@ -11882,7 +11951,7 @@ License: {2} — {3}
   <data name="NetworkAddressing_InvalidRange" xml:space="preserve"><value>“{0}”不是有效的 IP 范围。请使用 CIDR 表示法，例如 172.28.5.0/24。</value></data>
   <data name="NetworkAddressing_RangeOutside" xml:space="preserve"><value>IP 范围 {0} 必须位于子网 {1} 内。</value></data>
   <data name="DevContainer_OwnerUnavailable" xml:space="preserve"><value>开发容器所属的会话未运行。请在 WSL 引擎或创建该会话的应用中启动它，然后重试。</value></data>
-  <data name="Registry_AddedWithoutSignIn" xml:space="preserve"><value>已添加注册表 {0}，但登录未开始。</value></data>
+  <data name="Registry_AddedWithoutSignIn" xml:space="preserve"><value>已添加镜像仓库 {0}，但登录未开始。</value></data>
   <data name="Reclaim_DanglingCountOne" xml:space="preserve"><value>{0} 个悬空镜像</value></data>
   <data name="Reclaim_DanglingCountMany" xml:space="preserve"><value>{0} 个悬空镜像</value></data>
   <data name="DevContainer_DefinitionChanged" xml:space="preserve"><value>移除可能已完成，但保存的开发容器定义发生了更改并已保留。请刷新后重试。</value></data>
@@ -11928,4 +11997,72 @@ License: {2} — {3}
 {2} · {3}</value></data>
   <data name="Shell_SessionsEmpty" xml:space="preserve"><value>尚未观测到任何会话。</value></data>
   <data name="Shell_SessionsNote" xml:space="preserve"><value>“活动”表示会话已响应，并不表示所有容器都健康。详情使用现有观测记录；打开此面板不会唤醒会话。</value></data>
+  <data name="Root_AssistantButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>打开容器 AI 助手</value></data>
+  <data name="InfoTip_AccessibleName" xml:space="preserve"><value>有关{0}的更多信息</value></data>
+  <data name="InfoTip_Option" xml:space="preserve"><value>此选项</value></data>
+  <data name="Settings_RefreshIncrease" xml:space="preserve"><value>增加自动刷新间隔</value></data>
+  <data name="Settings_RefreshDecrease" xml:space="preserve"><value>减少自动刷新间隔</value></data>
+  <data name="Settings_CloseFeedback" xml:space="preserve"><value>关闭通知</value></data>
+  <data name="Settings_Ai_WhatSetup_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>配置会做什么</value></data>
+  <data name="Settings_Ai_Technical_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>技术细节</value></data>
+  <data name="Settings_Ai_Privacy_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>数据共享与隐私</value></data>
+  <data name="Settings_Ai_ProviderSettings_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>提供方设置</value></data>
+  <data name="Settings_Ai_Permissions_Header.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>容器 AI 助手权限</value></data>
+  <data name="LocalAi_LifecycleUnverified" xml:space="preserve"><value>无法验证容器，因此未开始操作。请刷新后重试。</value></data>
+  <data name="LocalAi_LifecycleChanged" xml:space="preserve"><value>准备操作时本地 AI 运行环境发生了变化。请刷新后重试。</value></data>
+  <data name="LocalAi_LifecycleAddressUnverified" xml:space="preserve"><value>无法验证所选 AI 地址，因此未开始操作。</value></data>
+  <data name="LocalAi_LifecycleSettingsChanged" xml:space="preserve"><value>准备操作时 AI 设置发生了变化。请重试。</value></data>
+  <data name="LocalAi_LifecycleSaveFailed" xml:space="preserve"><value>无法保存设置，因此未开始操作。请解决设置问题后重试。</value></data>
+  <data name="LocalAi_LifecycleRequestsStillStopping" xml:space="preserve"><value>AI 活动未能及时停止，因此未开始操作。请稍后重试。</value></data>
+  <data name="LocalAi_ProviderDisconnectedTitle" xml:space="preserve"><value>AI 提供方已断开</value></data>
+  <data name="LocalAi_SetupInterrupted" xml:space="preserve"><value>设置过程中 Ollama 发生了变化。请刷新状态后重试。</value></data>
+  <data name="LocalAi_LifecycleUiUnavailable" xml:space="preserve"><value>应用无法更新 AI 设置，因此未开始此操作。</value></data>
+  <data name="LocalAi_ShutdownInventoryUnavailable" xml:space="preserve"><value>WSL 已关闭。由于无法检查活动会话，为安全起见，使用本地 Ollama 地址的 AI 提供方已断开。</value></data>
+  <data name="Container_NewerStop" xml:space="preserve"><value>较新的停止请求优先。请刷新容器后重试。</value></data>
+  <data name="Compose_StatusContainerUnavailable" xml:space="preserve"><value>容器状态不可用：{0}</value></data>
+  <data name="Compose_StatusSessionsUnavailable" xml:space="preserve"><value>无法读取部分项目会话，相关状态不可用。</value></data>
+  <data name="Compose_StatusNetworkAttention" xml:space="preserve"><value>网络需要注意：{0}</value></data>
+  <data name="Compose_ServiceProgressUp" xml:space="preserve"><value>正在应用“{0}”中选定的服务…</value></data>
+  <data name="Compose_ServiceProgressRestart" xml:space="preserve"><value>正在重新启动“{0}”中选定的服务…</value></data>
+  <data name="Compose_ServiceProgressStop" xml:space="preserve"><value>正在停止“{0}”中选定的服务…</value></data>
+  <data name="Compose_ServiceProgressDown" xml:space="preserve"><value>正在移除“{0}”中选定的服务容器…</value></data>
+  <data name="Compose_ServiceResultUp" xml:space="preserve"><value>已应用“{0}”中选定的服务，启动了 {1} 个实例。</value></data>
+  <data name="Compose_ServiceResultUpPartial" xml:space="preserve"><value>“{0}”中选定服务的应用未完成，已启动 {1} 个实例。</value></data>
+  <data name="Compose_ServiceResultRestart" xml:space="preserve"><value>已重新启动“{0}”中选定的服务，启动了 {1} 个实例。</value></data>
+  <data name="Compose_ServiceResultRestartPartial" xml:space="preserve"><value>“{0}”中选定服务的重新启动未完成，已启动 {1} 个实例。</value></data>
+  <data name="Compose_ServiceResultStop" xml:space="preserve"><value>已停止“{0}”中选定的服务。</value></data>
+  <data name="Compose_ServiceResultStopPartial" xml:space="preserve"><value>“{0}”中选定服务的停止操作未完成，部分服务失败。</value></data>
+  <data name="Compose_ServiceResultDown" xml:space="preserve"><value>已移除“{0}”中选定的服务容器。</value></data>
+  <data name="Compose_ServiceResultDownPartial" xml:space="preserve"><value>“{0}”中选定服务容器的移除未完成，部分服务失败。</value></data>
+  <data name="Compose_ReviewApplied" xml:space="preserve"><value>已应用审核后的计划。</value></data>
+  <data name="Compose_ReviewFailedPartial" xml:space="preserve"><value>应用失败。准备或执行可能已部分完成；请刷新实际状态并重新审核。技术细节已隐藏。</value></data>
+  <data name="Compose_ReviewIncomplete" xml:space="preserve"><value>应用未完成；请在重试前检查实际状态。</value></data>
+  <data name="Compose_ReviewCancelledPartial" xml:space="preserve"><value>应用已取消。准备或执行可能已部分完成；请在重试前刷新实际状态。</value></data>
+  <data name="Compose_ReviewCancelledAfterExecution" xml:space="preserve"><value>应用已取消；请在重试前刷新实际状态。</value></data>
+  <data name="Compose_ReviewCancelled" xml:space="preserve"><value>审核已取消，未授权新的应用操作。</value></data>
+  <data name="Compose_ReviewStale" xml:space="preserve"><value>清单、功能或已保存的设置发生了变化。未应用任何更改；请重新审核。</value></data>
+  <data name="Compose_ReviewBlocked" xml:space="preserve"><value>兼容性检查阻止了部署。请解决阻止问题并重新审核。</value></data>
+  <data name="Compose_ReviewAlreadyUsed" xml:space="preserve"><value>此审核已使用。请创建新的审核。</value></data>
+  <data name="Compose_ReviewForeign" xml:space="preserve"><value>此审核属于其他管理器。请创建新的审核。</value></data>
+  <data name="Compose_ReviewExpired" xml:space="preserve"><value>此审核已在十分钟后过期。未应用任何更改；请创建新的审核。</value></data>
+  <data name="Deployment_AdjustmentSummary" xml:space="preserve"><value>已与现有部署并行部署。</value></data>
+  <data name="Deployment_AdjustmentPlan" xml:space="preserve"><value>新部署将与现有部署并行运行。</value></data>
+  <data name="Deployment_ProjectRenamed" xml:space="preserve"><value>由于“{1}”已部署，项目名为“{0}”。</value></data>
+  <data name="Deployment_ContainerRenamed" xml:space="preserve"><value>容器名为“{0}”。</value></data>
+  <data name="Deployment_NetworkRenamed" xml:space="preserve"><value>网络名为“{0}”。</value></data>
+  <data name="Deployment_ContainerNameInUse" xml:space="preserve"><value>由于“{1}”已在使用，容器名为“{0}”。</value></data>
+  <data name="Deployment_PortRemapped" xml:space="preserve"><value>主机端口为 {0}，而不是 {1}。</value></data>
+  <data name="Deployment_OwnVolume" xml:space="preserve"><value>独立数据卷 {0} 可防止覆盖现有数据。</value></data>
+  <data name="Deployment_OwnVolumes" xml:space="preserve"><value>独立数据卷 {0} 可防止覆盖现有数据。</value></data>
+  <data name="DevContainer_StatusStarting" xml:space="preserve"><value>正在启动“{0}”…</value></data>
+  <data name="DevContainer_StatusRebuilding" xml:space="preserve"><value>正在重新生成“{0}”…</value></data>
+  <data name="DevContainer_StatusRebuildingNoCache" xml:space="preserve"><value>正在不使用缓存重新生成“{0}”…</value></data>
+  <data name="DevContainer_StatusStartCancelled" xml:space="preserve"><value>已取消启动“{0}”；请刷新以检查实际状态。</value></data>
+  <data name="DevContainer_StatusRebuildCancelled" xml:space="preserve"><value>已取消重新生成“{0}”；请刷新以检查实际状态。</value></data>
+  <data name="DevContainer_StatusRebuildNoCacheCancelled" xml:space="preserve"><value>已取消不使用缓存重新生成“{0}”；请刷新以检查实际状态。</value></data>
+  <data name="DevContainer_StatusStopCancelled" xml:space="preserve"><value>已取消停止“{0}”；请刷新以检查实际状态。</value></data>
+  <data name="DevContainer_StatusRemoveCancelled" xml:space="preserve"><value>已取消移除“{0}”；请刷新以检查实际状态。</value></data>
+  <data name="DevContainer_StatusNotStarted" xml:space="preserve"><value>未对“{0}”启动任何操作。</value></data>
+  <data name="DevContainer_StatusStartedCompose" xml:space="preserve"><value>已使用 Compose 服务 {1} 启动 {0}。</value></data>
+  <data name="DevContainer_StatusStartedContainer" xml:space="preserve"><value>已将 {0} 启动为 {1}。</value></data>
 </root>

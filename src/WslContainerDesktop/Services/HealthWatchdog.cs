@@ -538,10 +538,12 @@ public sealed class HealthWatchdog : IDisposable, IAppHealthObservationSource
                 var stop = await _wslc.StopContainerAsync(container.Id, ct).ConfigureAwait(false);
                 // A manual stop/teardown arriving during autoheal must not be undone by its start.
                 await VerifyScopeAsync(ct).ConfigureAwait(false);
+                var startVersion = _restartWatchdog.CaptureStopVersion();
                 var restart = !stop.Success ? stop :
                     _restartWatchdog.IsRestartSuppressed(cfg.ContainerName) || !IsStillActive(cfg, snapshot)
                         ? new CommandResult { ExitCode = -1, StandardError = "Autoheal cancelled by a stop or policy change." }
-                        : await _wslc.StartContainerAsync(container.Id, ct, explicitStart: false).ConfigureAwait(false);
+                        : await _wslc.StartContainerAsync(container.Id, ct, explicitStart: false,
+                            maximumStopVersion: startVersion).ConfigureAwait(false);
 
                 // Give the container time to come back before the next probe.
                 rt.LastCheck = DateTimeOffset.UtcNow;
@@ -569,6 +571,13 @@ public sealed class HealthWatchdog : IDisposable, IAppHealthObservationSource
         catch (OperationCanceledException)
         {
             // shutting down
+        }
+        catch (RestartSuppressionState.StartBlockedException ex)
+        {
+            rt.RestartCount = Math.Max(0, rt.RestartCount - 1);
+            rt.State = ContainerHealthState.Unknown;
+            rt.Detail = ex.Message;
+            Publish(snapshot);
         }
         catch (Exception ex)
         {

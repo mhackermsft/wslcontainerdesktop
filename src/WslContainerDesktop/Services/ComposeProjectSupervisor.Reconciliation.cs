@@ -266,7 +266,7 @@ public sealed partial class ComposeProjectSupervisor
                         SeedRestartPolicies(readyProject);
                         if (project.AppliedServices.TryGetValue(entry.InstanceKey, out var saved))
                         {
-                            saved.ManuallyStopped = _suppression?.IsSuppressed(entry.ContainerName, CurrentAutomationOwner()) == true;
+                            saved.ManuallyStopped = _suppression?.IsCommittedSuppressed(entry.ContainerName, CurrentAutomationOwner()) == true;
                             _store.Save(project);
                         }
                     }
@@ -423,7 +423,7 @@ public sealed partial class ComposeProjectSupervisor
             ContainerId = containerId, Fingerprint = entry.Fingerprint, ImageId = entry.ImageId,
             Service = ComposeReconciliationPlanner.CloneService(entry.Service),
             Networks = resources.Networks, Volumes = resources.Volumes,
-            ManuallyStopped = manuallyStopped || _suppression?.IsSuppressed(entry.ContainerName, CurrentAutomationOwner()) == true,
+            ManuallyStopped = manuallyStopped || _suppression?.IsCommittedSuppressed(entry.ContainerName, CurrentAutomationOwner()) == true,
         };
         _store.Save(project);
     }

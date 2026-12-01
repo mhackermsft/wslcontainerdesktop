@@ -27,21 +27,24 @@ internal static class AutomationSessionObservationScheduler
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(maximumDuration ?? TimeSpan.FromSeconds(5));
         var attempted = 0;
+        var batchStart = offset;
+        var batchSize = 0;
         try
         {
             while (attempted < sessions.Count)
             {
                 budget.Token.ThrowIfCancellationRequested();
-                var count = Math.Min(2, sessions.Count - attempted);
-                var batch = Enumerable.Range(0, count)
+                batchStart = (offset + attempted) % sessions.Count;
+                batchSize = Math.Min(2, sessions.Count - attempted);
+                var batch = Enumerable.Range(0, batchSize)
                     .Select(index => sessions[(offset + attempted + index) % sessions.Count]).ToArray();
-                attempted += count;
                 await observe(batch, budget.Token).ConfigureAwait(false);
+                attempted += batchSize;
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && budget.IsCancellationRequested)
         {
-            return ((offset + attempted) % sessions.Count, true);
+            return ((batchStart + 1) % sessions.Count, true);
         }
         ct.ThrowIfCancellationRequested();
         return ((offset + attempted) % sessions.Count, false);

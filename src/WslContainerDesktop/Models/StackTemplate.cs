@@ -87,11 +87,18 @@ public sealed partial class StackTemplate : ObservableObject
 
     /// <summary>Built-in labels are localized; user-authored text remains unchanged.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DisplayName => Source == TemplateSource.BuiltIn ? UiText.Translate(Name) : Name;
+    public string DisplayName => LocalizeName(Source, Name);
 
     /// <summary>Localized built-in category without changing its persisted identity.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DisplayCategory => Source == TemplateSource.BuiltIn ? UiText.Translate(Category) : Category;
+    public string DisplayCategory => Source != TemplateSource.BuiltIn ? Category : Category switch
+    {
+        "Databases" => UiText.Get("Common_Text0323", "Databases"),
+        "Web & tools" => UiText.Get("Common_Text0332", "Web & tools"),
+        "Developer" => UiText.Get("Common_Text0342", "Developer"),
+        "Stacks" => UiText.Get("Common_Text0385", "Stacks"),
+        _ => Category,
+    };
 
     /// <summary>Localized built-in description, preserving descriptions written by the user.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -99,7 +106,13 @@ public sealed partial class StackTemplate : ObservableObject
 
     /// <summary>Localized built-in notes; credentials, commands and user notes stay intact.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string? DisplayNote => Source == TemplateSource.BuiltIn && Note is not null ? UiText.Translate(Note) : Note;
+    public string? DisplayNote => LocalizeNote(Source, Note);
+
+    internal static string LocalizeName(TemplateSource source, string name) =>
+        source == TemplateSource.BuiltIn ? UiText.Translate(name) : name;
+
+    internal static string? LocalizeNote(TemplateSource source, string? note) =>
+        source == TemplateSource.BuiltIn && note is not null ? UiText.Translate(note) : note;
 
     /// <summary>
     /// Where this template came from. Built-ins are code-baked (hide-only); User/Imported templates
@@ -132,6 +145,7 @@ public sealed partial class StackTemplate : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBusyCard))]
     [NotifyPropertyChangedFor(nameof(CanLaunch))]
+    [NotifyPropertyChangedFor(nameof(LaunchAccessibleName))]
     [property: System.Text.Json.Serialization.JsonIgnore]
     private bool _isLaunching;
 
@@ -200,6 +214,12 @@ public sealed partial class StackTemplate : ObservableObject
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanLaunch => !IsBusyCard;
 
+    /// <summary>Names the template and launch state for assistive technology.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string LaunchAccessibleName => IsLaunching
+        ? UiText.Get("Template_LaunchingAccessibleName", "Launching {0}", DisplayName)
+        : UiText.Get("Template_LaunchAccessibleName", "Launch {0}", DisplayName);
+
     /// <summary>Updates display labels while preserving template data and deployment state.</summary>
     public void RefreshLanguage()
     {
@@ -210,5 +230,6 @@ public sealed partial class StackTemplate : ObservableObject
         OnPropertyChanged(nameof(KindLabel));
         OnPropertyChanged(nameof(SourceLabel));
         OnPropertyChanged(nameof(DeploymentSummary));
+        OnPropertyChanged(nameof(LaunchAccessibleName));
     }
 }

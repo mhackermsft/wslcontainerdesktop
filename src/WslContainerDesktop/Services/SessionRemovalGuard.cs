@@ -22,7 +22,8 @@ namespace WslContainerDesktop.Services;
 public sealed class SessionRemovalGuard(ManagedSessionStore sessions)
 {
     private sealed record Fence(AutomationSessionOwner Owner, WslcSessionInfo? Generation,
-        DateTimeOffset Cutoff, bool Active, bool IsRemoval, bool IsStop = false, bool IsResuming = false);
+        DateTimeOffset Cutoff, bool Active, bool IsRemoval, bool IsStop = false, bool IsResuming = false,
+        WslcSessionInfo? ResumedGeneration = null);
     private readonly object _gate = new();
     private readonly List<Fence> _fences = [];
 
@@ -56,7 +57,7 @@ public sealed class SessionRemovalGuard(ManagedSessionStore sessions)
                 AutostartStateStore.SameOwner(fence.Owner, owner));
     }
 
-    internal void ReleaseStoppedSession(AutomationSessionOwner owner)
+    internal void ReleaseStoppedSession(AutomationSessionOwner owner, WslcSessionInfo? generation = null)
     {
         lock (_gate)
         {
@@ -64,7 +65,8 @@ public sealed class SessionRemovalGuard(ManagedSessionStore sessions)
                 (fence.Active || fence.Generation is not null || fence.IsResuming) &&
                 AutostartStateStore.SameOwner(fence.Owner, owner));
             _fences.RemoveAll(fence => fence.IsStop && AutostartStateStore.SameOwner(fence.Owner, owner));
-            _fences.Add(new(owner, null, DateTimeOffset.UtcNow, false, false, true, wasStopped));
+            _fences.Add(new(owner, null, DateTimeOffset.UtcNow, false, false, true,
+                wasStopped && generation is null, generation));
         }
     }
 
@@ -76,14 +78,20 @@ public sealed class SessionRemovalGuard(ManagedSessionStore sessions)
                 AutostartStateStore.SameOwner(fence.Owner, owner));
     }
 
-    internal void CompleteResumeObservation(AutomationSessionOwner owner, DateTimeOffset observedAt)
+    internal void CompleteResumeObservation(AutomationSessionOwner owner, WslcSessionInfo? generation,
+        DateTimeOffset observedAt)
     {
         lock (_gate)
             for (var index = 0; index < _fences.Count; index++)
                 if (_fences[index] is { IsResuming: true } fence && observedAt > fence.Cutoff &&
+                    (generation is null || fence.ResumedGeneration is null ||
+                     SameGeneration(fence.ResumedGeneration, generation)) &&
                     AutostartStateStore.SameOwner(fence.Owner, owner))
                     _fences[index] = fence with { IsResuming = false };
     }
+
+    internal void CompleteResumeObservation(AutomationSessionOwner owner, DateTimeOffset observedAt) =>
+        CompleteResumeObservation(owner, generation: null, observedAt);
 
     internal bool IsIntentionallyStopped(AutomationSessionOwner owner)
     {
@@ -158,6 +166,25 @@ public sealed class SessionRemovalGuard(ManagedSessionStore sessions)
     }
 
     internal bool IsBlocked(AutomationSessionOwner owner, WslcSessionInfo? generation, DateTimeOffset observedAt)
+        => IsBlocked(owner, generation, observedAt, includeStopFences: true);
+
+    internal bool IsBlockedForTracking(AutomationSessionOwner owner, WslcSessionInfo? generation,
+        DateTimeOffset observedAt) => IsBlockedForTrackingCore(owner, generation, observedAt);
+
+    private bool IsBlockedForTrackingCore(AutomationSessionOwner owner, WslcSessionInfo? generation,
+        DateTimeOffset observedAt)
+    {
+        lock (_gate)
+            if (_fences.Any(fence => fence.IsStop && !fence.Active &&
+                AutostartStateStore.SameOwner(fence.Owner, owner) &&
+                (observedAt <= fence.Cutoff ||
+                 fence.ResumedGeneration is not null && !SameGeneration(fence.ResumedGeneration, generation))))
+                return true;
+        return IsBlocked(owner, generation, observedAt, includeStopFences: false);
+    }
+
+    private bool IsBlocked(AutomationSessionOwner owner, WslcSessionInfo? generation,
+        DateTimeOffset observedAt, bool includeStopFences)
     {
         if (sessions.Snapshot().Any(session => session.PendingDeletion &&
                 AutostartStateStore.SameOwner(session.PendingRemovalOwner, owner)))
@@ -169,8 +196,19 @@ public sealed class SessionRemovalGuard(ManagedSessionStore sessions)
                     if (_fences[index] is { IsStop: true, Active: false, Generation: not null } fence &&
                         !SameGeneration(fence.Generation, generation) && observedAt > fence.Cutoff &&
                         AutostartStateStore.SameOwner(fence.Owner, owner))
-                        _fences[index] = fence with { Generation = null, IsResuming = true };
+                        _fences[index] = fence with
+                        {
+                            Generation = null,
+                            IsResuming = true,
+                            ResumedGeneration = generation,
+                        };
+            if (_fences.Any(fence => fence.IsStop && !fence.Active &&
+                AutostartStateStore.SameOwner(fence.Owner, owner) &&
+                (observedAt <= fence.Cutoff || generation is not null &&
+                 fence.ResumedGeneration is not null && !SameGeneration(fence.ResumedGeneration, generation))))
+                return true;
             return _fences.Any(fence => AutostartStateStore.SameOwner(fence.Owner, owner) &&
+                (includeStopFences || !fence.IsStop) &&
                 (fence.Active || observedAt <= fence.Cutoff || SameGeneration(fence.Generation, generation) ||
                  fence.IsStop && fence.Generation is not null && generation is null));
         }

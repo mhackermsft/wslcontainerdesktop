@@ -36,7 +36,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     [System.Text.Json.Serialization.JsonIgnore]
     public string StatusMessageDisplay => IsBusy ? UiText.Translate(StatusMessage)
         : _combined.IsBusy || _combined.HasRefreshFailure || !_combined.HasLoadedSelection ? _combined.StatusText
-        : UiText.Get("Containers_CombinedSummary", "{0} containers across {1} active sessions.",
+        : UiText.Get("Containers_CombinedSummary", "Containers: {0} · Active sessions: {1}",
             Containers.Count, _combined.Sessions.Count(session => session.IsAvailable && session.IsSelected));
 
     /// <summary>Text projected for the active UI language.</summary>
@@ -1428,7 +1428,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
         {
             try
             {
-                _combined.UpdateManagedContainers(e.Session, e.ExecutablePath, e.Containers);
+                _combined.UpdateManagedContainers(e.Session, e.ExecutablePath, e.Containers, e.ObservedAt);
             }
             catch (InvalidOperationException ex)
             {

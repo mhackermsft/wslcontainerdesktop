@@ -18,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using WslContainerDesktop.Helpers;
 using WslContainerDesktop.Models;
@@ -160,6 +161,7 @@ public sealed partial class MainWindow : Window
     {
         // ContentDialogs need a XamlRoot; publish it once the tree is ready.
         _dialogs.XamlRoot = ((FrameworkElement)sender).XamlRoot;
+        RefreshShellText();
         RefreshAssistantButtonVisibility();
         RefreshRequirementGate();
         ApplyAnimationPreference();
@@ -662,7 +664,9 @@ public sealed partial class MainWindow : Window
 
         if (NavView.SettingsItem is NavigationViewItem settingsItem)
         {
-            settingsItem.Content = text.Get("Nav_Settings.Content");
+            var settingsLabel = text.Get("Nav_Settings.Content");
+            settingsItem.Content = settingsLabel;
+            AutomationProperties.SetName(settingsItem, settingsLabel);
         }
 
         AssistantLabel.Text = text.Get("Nav_Assistant.Text");

@@ -37,6 +37,9 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
     private readonly DispatcherQueue _dispatcher;
 #endif
     private readonly List<WslcSessionInventory> _loaded = [];
+    private readonly Dictionary<string, (WslcSessionInfo Session, string Executable,
+        IReadOnlyList<ContainerInfo> Containers, DateTimeOffset ObservedAt)> _pendingManagedContainers =
+        new(StringComparer.Ordinal);
     private CancellationTokenSource? _refresh;
     private sealed class AllRefresh
     {
@@ -202,7 +205,7 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
     private string SummaryText()
     {
         var summary = UiText.Get("CombinedSession_Summary",
-            "{0} of {1} containers running · {2} images · {3} volumes · {4} networks · {5} endpoints",
+            "Running containers: {0}/{1} · Images: {2} · Volumes: {3} · Networks: {4} · Endpoints: {5}",
             Inventory.Containers.Count(row => row.Value.State == ContainerState.Running),
             Inventory.Containers.Count, Inventory.Images.Count, Inventory.Volumes.Count,
             Inventory.Networks.Count, Inventory.Endpoints.Count);
@@ -279,6 +282,7 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
         try
         {
             var executable = _reader.CurrentExecutablePath;
+            var discoveredAt = DateTimeOffset.UtcNow;
             var discovered = await _reader.DiscoverAsync(refresh.Token);
             refresh.Token.ThrowIfCancellationRequested();
             if (!string.Equals(executable, _reader.CurrentExecutablePath, StringComparison.OrdinalIgnoreCase))
@@ -309,7 +313,7 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
             }
             _loaded.RemoveAll(item => !current.Contains(item.Session));
             _hasDiscovered = true;
-            LastDiscoveryAt = DateTimeOffset.UtcNow;
+            LastDiscoveryAt = discoveredAt;
             _discoveredExecutable = executable;
             _error = null;
             _cancelled = false;
@@ -435,16 +439,27 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
 
     /// <summary>Updates the already-loaded management session from the shared monitor without polling other sessions.</summary>
     public void UpdateManagedContainers(WslcSessionInfo? session, string executable,
-        IReadOnlyList<ContainerInfo> containers)
+        IReadOnlyList<ContainerInfo> containers, DateTimeOffset observedAt)
     {
-        if (IsBusy || _sessionContext is null || _loadedExecutable is null ||
-            !string.Equals(_loadedExecutable, _reader.CurrentExecutablePath, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(executable, _loadedExecutable, StringComparison.OrdinalIgnoreCase) ||
+        if (_sessionContext is null ||
+            !string.Equals(executable, _reader.CurrentExecutablePath, StringComparison.OrdinalIgnoreCase) ||
             session is not { ID: > 0, CreatorPid: > 0 })
+            return;
+        if (IsBusy)
+        {
+            if (!_pendingManagedContainers.TryGetValue(session.Name, out var pending) || pending.ObservedAt <= observedAt)
+                _pendingManagedContainers[session.Name] = (session, executable, containers, observedAt);
+            return;
+        }
+        if (_loadedExecutable is null ||
+            !string.Equals(executable, _loadedExecutable, StringComparison.OrdinalIgnoreCase))
             return;
         var index = _loaded.FindIndex(item => !item.SessionChanged &&
             string.Equals(item.Session.Name, session.Name, StringComparison.Ordinal));
         if (index < 0)
+            return;
+        var currentAt = _loaded[index].ContainersObservedAt ?? _loaded[index].ObservedAt;
+        if (currentAt is { } current && observedAt < current)
             return;
         if (_loaded[index].Session != session)
         {
@@ -456,8 +471,15 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
             return;
         }
         if (ReferenceEquals(_loaded[index].Containers.Items, containers) && _loaded[index].Containers.IsComplete)
+        {
+            _loaded[index] = _loaded[index] with { ContainersObservedAt = observedAt };
             return;
-        _loaded[index] = _loaded[index] with { Containers = new WslcInventoryPart<ContainerInfo>(containers) };
+        }
+        _loaded[index] = _loaded[index] with
+        {
+            Containers = new WslcInventoryPart<ContainerInfo>(containers),
+            ContainersObservedAt = observedAt,
+        };
         ApplyFilter();
     }
 
@@ -500,6 +522,7 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
                     {
                         Images = previous.Images, Volumes = previous.Volumes, Networks = previous.Networks,
                         ObservedAt = previous.ObservedAt,
+                        ContainersObservedAt = item.ContainersObservedAt ?? item.ObservedAt,
                     };
                 }).ToArray();
             _loaded.Clear();
@@ -597,6 +620,7 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
     public void Dispose()
     {
         CancelRefresh();
+        _pendingManagedContainers.Clear();
         if (_sessionContext is not null)
             _sessionContext.EngineSettingChanged -= OnEngineSettingChanged;
         UiText.LanguageChanged -= OnLanguageChanged;
@@ -618,9 +642,14 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
         if (!ReferenceEquals(_refresh, refresh))
             return;
         _refresh = null;
-        IsBusy = false;
-        _refreshFinished?.TrySetResult();
+        var finished = _refreshFinished;
         _refreshFinished = null;
+        var pending = _pendingManagedContainers.Values.ToArray();
+        _pendingManagedContainers.Clear();
+        IsBusy = false;
+        foreach (var update in pending)
+            UpdateManagedContainers(update.Session, update.Executable, update.Containers, update.ObservedAt);
+        finished?.TrySetResult();
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(WarningText));
         OnPropertyChanged(nameof(HasLoadedSelection));
@@ -648,6 +677,7 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
                 choice.PropertyChanged -= OnChoiceChanged;
             Sessions.Clear();
             _loaded.Clear();
+            _pendingManagedContainers.Clear();
             _hasDiscovered = false;
             _hasLoaded = false;
             _discoveredExecutable = null;
