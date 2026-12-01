@@ -59,6 +59,8 @@ internal sealed class AiContractHarness
     public ScriptedTools Tools { get; } = new();
     public ContainerAssistantService Assistant { get; }
     public ObservedCapabilities Capabilities { get; } = new();
+    public AiLocalEndpointGuard EndpointGuard { get; } = new(
+        (_, _) => Task.FromResult(new[] { IPAddress.Parse("203.0.113.1") }));
 
     public AiContractHarness(Func<ISettingsService, IAssistantToolset>? toolsetFactory = null,
         Func<ISettingsService, IEnumerable<IAiChatProvider>>? providerFactory = null,
@@ -100,7 +102,7 @@ internal sealed class AiContractHarness
             return null;
         });
         Assistant = new(Settings, providerFactory?.Invoke(Settings) ?? [Provider], toolsetFactory?.Invoke(Settings) ?? Tools,
-            new AssistantActionGate(Settings), activity, Capabilities, timeProvider, engineCapabilities);
+            new AssistantActionGate(Settings), activity, Capabilities, EndpointGuard, timeProvider, engineCapabilities);
     }
 
     public static AiToolCall Call(string name = "stop_container", string arguments = """{"id":"approved-id"}""") =>

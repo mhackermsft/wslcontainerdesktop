@@ -16,6 +16,7 @@
 
 using WslContainerDesktop.Services;
 using WslContainerDesktop.Models;
+using WslContainerDesktop.Helpers;
 using System.Text.Json;
 using Xunit;
 
@@ -76,6 +77,14 @@ public sealed class DisplayTranslationTests : IDisposable
         ["Test_Label"] = "刷新",
         ["Test_Repeated"] = "{0} 已结束；{0} 已停止。",
         ["Test_Outcome"] = "{0} 个{1}（{2}）",
+        ["Template_LaunchAccessibleName"] = "启动 {0}",
+        ["Template_LaunchingAccessibleName"] = "正在启动 {0}",
+        ["Template_Icon_Folder"] = "文件夹",
+        ["Template_Icon_Custom"] = "自定义图标",
+        ["Common_Text0323"] = "数据库",
+        ["Common_Text0332"] = "Web 与工具",
+        ["Common_Text0342"] = "开发人员",
+        ["Common_Text0385"] = "堆栈",
     };
 
     public DisplayTranslationTests() => UiText.Configure((key, args) => string.Format(_resources[key], args),
@@ -85,6 +94,8 @@ public sealed class DisplayTranslationTests : IDisposable
         ("Test_Repeated", "{0} finished; {0} stopped.", "{0} 已结束；{0} 已停止。"),
         ("Test_Outcome", "{0} {1} ({2})", "{0} 个{1}（{2}）"),
         ("Test_Button.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name", "Restart", "重启"),
+        ("Template_LaunchAccessibleName", "Launch {0}", "启动 {0}"),
+        ("Template_LaunchingAccessibleName", "Launching {0}", "正在启动 {0}"),
     ]);
 
     [Fact]
@@ -135,6 +146,85 @@ public sealed class DisplayTranslationTests : IDisposable
         Assert.False(json.RootElement.TryGetProperty("DisplaySummary", out _));
         Assert.False(json.RootElement.TryGetProperty("DisplayDetail", out _));
     }
+
+    [Fact]
+    public void TemplateIconNamesFollowLanguageWithoutChangingTheirGlyphs()
+    {
+        var folder = TemplateIconPalette.WithSelected("\uE8B7").Single(choice => choice.Glyph == "\uE8B7");
+        var custom = TemplateIconPalette.WithSelected("\uF123").First();
+        UiText.SetLanguage("zh-Hans");
+        Assert.Equal("文件夹", folder.AccessibleName);
+        Assert.Equal("自定义图标", custom.AccessibleName);
+
+        _resources["Template_Icon_Folder"] = "Folder";
+        _resources["Template_Icon_Custom"] = "Custom icon";
+        UiText.SetLanguage("en-US");
+        Assert.Equal("Folder", folder.AccessibleName);
+        Assert.Equal("Custom icon", custom.AccessibleName);
+        Assert.Equal("\uE8B7", folder.Glyph);
+        Assert.Equal("\uF123", custom.Glyph);
+    }
+
+#if WINDOWS
+    [Theory]
+    [InlineData("Databases", "数据库", "Common_Text0323")]
+    [InlineData("Web & tools", "Web 与工具", "Common_Text0332")]
+    [InlineData("Developer", "开发人员", "Common_Text0342")]
+    [InlineData("Stacks", "堆栈", "Common_Text0385")]
+    public void BuiltInTemplateCategoriesLocalizeWithoutChangingUserCategories(
+        string category, string translated, string key)
+    {
+        var template = new StackTemplate
+        {
+            Id = "example", Name = "Example", Category = category, Description = "",
+            Source = TemplateSource.BuiltIn,
+        };
+        UiText.SetLanguage("zh-Hans");
+        Assert.Equal(translated, template.DisplayCategory);
+        template.Source = TemplateSource.User;
+        Assert.Equal(category, template.DisplayCategory);
+        template.Source = TemplateSource.BuiltIn;
+        _resources[key] = category;
+        UiText.SetLanguage("en-US");
+        Assert.Equal(category, template.DisplayCategory);
+        Assert.Equal(category, template.Category);
+    }
+
+    [Fact]
+    public void TemplateLaunchNameFollowsLanguageAndBusyStateWithoutChangingUserData()
+    {
+        var template = new StackTemplate
+        {
+            Id = "custom",
+            Name = "Refresh",
+            Category = "Custom",
+            Description = "User description",
+            Source = TemplateSource.User,
+        };
+        var changed = new List<string?>();
+        template.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        UiText.SetLanguage("zh-Hans");
+        Assert.Equal("启动 Refresh", template.LaunchAccessibleName);
+
+        template.IsLaunching = true;
+        Assert.Equal("正在启动 Refresh", template.LaunchAccessibleName);
+        Assert.Contains(nameof(StackTemplate.LaunchAccessibleName), changed);
+        changed.Clear();
+        _resources["Template_LaunchAccessibleName"] = "Launch {0}";
+        _resources["Template_LaunchingAccessibleName"] = "Launching {0}";
+        UiText.SetLanguage("en-US");
+        template.RefreshLanguage();
+        Assert.Equal("Launching Refresh", template.LaunchAccessibleName);
+        Assert.True(template.IsLaunching);
+        Assert.Contains(nameof(StackTemplate.LaunchAccessibleName), changed);
+
+        template.IsLaunching = false;
+        Assert.Equal("Launch Refresh", template.LaunchAccessibleName);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(template));
+        Assert.Equal("Refresh", json.RootElement.GetProperty("Name").GetString());
+        Assert.False(json.RootElement.TryGetProperty("LaunchAccessibleName", out _));
+    }
+#endif
 
     public void Dispose()
     {

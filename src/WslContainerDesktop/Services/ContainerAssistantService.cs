@@ -33,6 +33,7 @@ public sealed class ContainerAssistantService(
     IAssistantActionGate gate,
     IActivityLog activity,
     IAiCapabilityService capabilities,
+    AiLocalEndpointGuard endpointGuard,
     TimeProvider? timeProvider = null,
     IWslcCapabilitiesService? engineCapabilities = null) : IContainerAssistant
 {
@@ -65,6 +66,7 @@ public sealed class ContainerAssistantService(
 
     private async Task<AssistantTurnResult> SendCoreAsync(string userMessage, Action<AiChatProgress>? progress, CancellationToken ct)
     {
+        var endpointGeneration = endpointGuard.CaptureGeneration();
         if (!settings.AiFeaturesEnabled || settings.AiProvider == AiProviderKind.None)
         {
             throw new InvalidOperationException(
@@ -100,9 +102,11 @@ public sealed class ContainerAssistantService(
         }
 
         using var cancellation = turn.Cancellation;
-        var token = turn.Token;
         try
         {
+            using var endpointLease = await endpointGuard.EnterAsync(turn.Configuration, endpointGeneration, turn.Token)
+                .ConfigureAwait(false);
+            var token = endpointLease.Token;
             Publish(turn, new(AiChatProgressKind.Loading, "Preparing assistant request and checking capabilities."));
             var provider = providers.FirstOrDefault(p => p.Kind == turn.Configuration.Kind)
                 ?? throw new InvalidOperationException($"AI provider '{turn.Configuration.Kind}' is not registered for assistant chat.");

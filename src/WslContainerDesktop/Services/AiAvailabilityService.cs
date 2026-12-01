@@ -26,6 +26,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     private static readonly TimeSpan DebounceDelay = TimeSpan.FromMilliseconds(750);
     private readonly ISettingsService _settings;
     private readonly IAiCapabilityService _capabilities;
+    private readonly AiLocalEndpointGuard _endpointGuard;
     private readonly DispatcherQueue _dispatcher;
     private readonly ILogger<AiAvailabilityService> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -39,11 +40,13 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     public AiAvailabilityService(
         ISettingsService settings,
         IAiCapabilityService capabilities,
+        AiLocalEndpointGuard endpointGuard,
         DispatcherQueue dispatcher,
         ILogger<AiAvailabilityService> logger)
     {
         _settings = settings;
         _capabilities = capabilities;
+        _endpointGuard = endpointGuard;
         _dispatcher = dispatcher;
         _logger = logger;
 
@@ -129,9 +132,20 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            var generation = _endpointGuard.CaptureGeneration();
             var configuration = IsConfigured() ? AiConversationContext.Capture(_settings, _settings.AiProvider) : null;
-            _ = configuration is null ? null
-                : await _capabilities.GetAsync(configuration, ct: ct).ConfigureAwait(false);
+            if (configuration is not null)
+            {
+                using var lease = await _endpointGuard.EnterAsync(configuration, generation, ct).ConfigureAwait(false);
+                if (!IsConfigured() || _settings.AiProvider != configuration.Kind ||
+                    AiConversationContext.Capture(_settings, configuration.Kind) != configuration)
+                    throw new OperationCanceledException("AI configuration changed.");
+                await _capabilities.GetAsync(configuration, ct: lease.Token).ConfigureAwait(false);
+                lease.Token.ThrowIfCancellationRequested();
+                if (!IsConfigured() || _settings.AiProvider != configuration.Kind ||
+                    AiConversationContext.Capture(_settings, configuration.Kind) != configuration)
+                    throw new OperationCanceledException("AI configuration changed.");
+            }
             ct.ThrowIfCancellationRequested();
             _configuration = configuration;
             _dispatcher.TryEnqueue(() => Changed?.Invoke(this, EventArgs.Empty));

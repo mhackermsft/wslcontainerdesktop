@@ -108,12 +108,17 @@ internal sealed class ContainerDownloadPath
     }
 
     /// <summary>Ensures no existing ancestor directory is a symbolic link or junction.</summary>
-    internal static void RequireUnlinkedAncestors(string path, CancellationToken ct)
+    internal static void RequireUnlinkedAncestors(
+        string path, CancellationToken ct, Func<string, FileAttributes>? readAttributes = null)
     {
+        var ancestors = new Stack<string>();
         for (var current = Path.GetFullPath(path); current is not null; current = Path.GetDirectoryName(current))
+            ancestors.Push(current);
+
+        foreach (var current in ancestors)
         {
             ct.ThrowIfCancellationRequested();
-            if (ReadAttributes(current) is { } attributes) RejectLink(current, attributes);
+            if (ReadAttributes(current, readAttributes) is { } attributes) RejectLink(current, attributes);
         }
     }
 

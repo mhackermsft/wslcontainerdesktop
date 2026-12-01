@@ -23,6 +23,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GitHub.Copilot;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using Windows.ApplicationModel.DataTransfer;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
@@ -40,17 +41,26 @@ public partial class SettingsViewModel : ObservableObject
     private readonly FileLoggerProvider _fileLogger;
     private readonly IAiDiagnosticsService _aiDiagnostics;
     private readonly IAiCredentialStore _aiCredentials;
-    private readonly ILocalAiSetupService _localAi;
+    private readonly LocalAiSessionCoordinator _localAiSessions;
+    private readonly AiRuntimeLifecycleGuard _aiRuntimeGuard;
+    private readonly AiLocalEndpointGuard _localEndpointGuard;
     private readonly IAiCapabilityService _aiCapabilities;
     private readonly IAiAvailabilityService _aiAvailability;
     private readonly ILogger<SettingsViewModel> _logger;
     private readonly HttpClient _http;
+    private readonly WslcSessionContext _sessionContext;
+    private readonly DispatcherQueue _dispatcher;
 
     private bool _suppressStartupWrite;
     private bool _suppressProviderModelRefresh;
     private bool _suppressAiModelWrite;
     private bool _suppressAiOllamaModelWrite;
+    private bool _restoringWslcPath;
+    private bool _synchronizingProvider;
+    private AiProviderKind _knownSettingsProvider;
     private int _localAiSetupGeneration;
+    private Func<AiFeedback>? _localAiFeedbackFactory;
+    private bool _settingLocalizedLocalAiFeedback;
 
     /// <summary>Default quick-start model: small, widely available, and tool-capable so the
     /// assistant works immediately after setup.</summary>
@@ -195,6 +205,14 @@ public partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanQuickStartOllama))]
     private bool _isOllamaBusy;
 
+    /// <summary>Whether provider settings are locked while a local runtime is being removed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditAiProvider))]
+    private bool _isRemovingLocalAi;
+
+    /// <summary>Whether the selected AI provider and its settings can be edited.</summary>
+    public bool CanEditAiProvider => !IsRemovingLocalAi && !_aiRuntimeGuard.IsBusy;
+
     /// <summary>Bindable state for ai azure open ai endpoint used by the view.</summary>
     [ObservableProperty]
     private string _aiAzureOpenAiEndpoint = string.Empty;
@@ -280,22 +298,47 @@ public partial class SettingsViewModel : ObservableObject
     public bool ShowLocalSetupButtons => !IsOllamaRuntimePresent;
 
     /// <summary>Whether the user can quick start ollama from the view.</summary>
-    public bool CanQuickStartOllama => ShowLocalSetupButtons && !IsOllamaBusy;
+    public bool CanQuickStartOllama => ShowLocalSetupButtons && !IsOllamaBusy && !_aiRuntimeGuard.IsBusy;
 
-    /// <summary>Removal is offered only for the local runtime that is actually installed.</summary>
+    /// <summary>Offers removal when a container has the managed runtime name; ownership is checked before removal.</summary>
     public bool ShowRemoveOllama => IsOllamaRuntimePresent;
 
     /// <summary>Bindable state for quick start hint used by the view.</summary>
     public string QuickStartHint => IsOllamaRuntimePresent
-        ? UiText.Get("Common_Text0004", "Ollama is set up and selected as your provider.")
+        ? UiText.Get("Common_Text0004", "A container named wslcd-ollama was found. The app checks ownership before managing it.")
         : UiText.Get("Common_Text0005", "Run a model on this machine, or use Provider below to configure a service yourself.");
 
     /// <summary>Refreshes which local runtimes exist, so setup and removal reflect reality.</summary>
     public async Task RefreshLocalRuntimePresenceAsync(CancellationToken ct = default)
     {
-        var present = await _localAi.IsRuntimePresentAsync(ct);
-        if (present != IsOllamaRuntimePresent)
-            IsOllamaRuntimePresent = present;
+        var revision = _localAiSessions.BeginPresenceRead();
+        try
+        {
+            var (present, complete) = await _localAiSessions.ReadPresenceAsync(ct);
+            if (!_localAiSessions.IsCurrentPresence(revision)) return;
+            if (present || complete) IsOllamaRuntimePresent = present;
+            if (!complete)
+            {
+                _logger.LogWarning("Local AI presence could not be read from every active session.");
+                if (!IsOllamaBusy)
+                    LocalAiFeedback = AiFeedback.Warning(UiText.Get("LocalAi_PresenceTitle", "Local AI status unavailable"),
+                        UiText.Get("LocalAi_PresenceIncomplete",
+                            "Local AI could not be checked in every active session. Check sessions in WSL engine, then return to Settings."));
+            }
+        }
+        catch (Exception ex) when (SessionOperationTarget.IsSessionFailure(ex) && ex is not OperationCanceledException)
+        {
+            if (!_localAiSessions.IsCurrentPresence(revision))
+            {
+                _logger.LogDebug(ex, "An outdated local AI presence read failed.");
+                return;
+            }
+            _logger.LogWarning(ex, "Local AI presence could not be read from active sessions.");
+            if (!IsOllamaBusy)
+                LocalAiFeedback = AiFeedback.Warning(UiText.Get("LocalAi_PresenceTitle", "Local AI status unavailable"),
+                    UiText.Get("LocalAi_PresenceIncomplete",
+                        "Local AI could not be checked in every active session. Check sessions in WSL engine, then return to Settings."));
+        }
     }
 
     /// <summary>Short name of the provider the app will actually use, for the always-visible header.</summary>
@@ -574,18 +617,26 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Creates the Settings view model and stores its injected services.</summary>
-    public SettingsViewModel(ISettingsService settings, ITextLocalizer localizer, IWslcService wslc, DialogService dialogs, StartupService startup, FileLoggerProvider fileLogger, IAiDiagnosticsService aiDiagnostics, IAiCredentialStore aiCredentials, ILocalAiSetupService localAi, IAiAvailabilityService aiAvailability, IAiCapabilityService aiCapabilities, HttpClient http, ILogger<SettingsViewModel> logger, FoundryLocalSettingsViewModel foundryLocal)
+    public SettingsViewModel(ISettingsService settings, ITextLocalizer localizer, IWslcService wslc, DialogService dialogs, StartupService startup, FileLoggerProvider fileLogger, IAiDiagnosticsService aiDiagnostics, IAiCredentialStore aiCredentials, IAiAvailabilityService aiAvailability, IAiCapabilityService aiCapabilities, HttpClient http, ILogger<SettingsViewModel> logger, FoundryLocalSettingsViewModel foundryLocal, WslcSessionContext sessionContext, LocalAiSessionCoordinator localAiSessions, AiRuntimeLifecycleGuard aiRuntimeGuard, AiLocalEndpointGuard localEndpointGuard)
     {
         FoundryLocal = foundryLocal;
         _settings = settings;
         _localizer = localizer;
         _wslc = wslc;
         _dialogs = dialogs;
+        _sessionContext = sessionContext;
+        _dispatcher = DispatcherQueue.GetForCurrentThread()
+            ?? throw new InvalidOperationException("SettingsViewModel must be created on the UI thread.");
+        _sessionContext.SelectionLockChanged += OnSessionSelectionLockChanged;
         _startup = startup;
         _fileLogger = fileLogger;
         _aiDiagnostics = aiDiagnostics;
         _aiCredentials = aiCredentials;
-        _localAi = localAi;
+        _localAiSessions = localAiSessions;
+        _aiRuntimeGuard = aiRuntimeGuard;
+        _localEndpointGuard = localEndpointGuard;
+        _knownSettingsProvider = settings.AiProvider;
+        _aiRuntimeGuard.Changed += OnAiRuntimeGuardChanged;
         _aiCapabilities = aiCapabilities;
         _aiAvailability = aiAvailability;
         _aiAvailability.Changed += (_, _) =>
@@ -642,9 +693,24 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Handles wslc path changed changes and updates related view-model state.</summary>
     partial void OnWslcPathChanged(string value)
     {
-        _settings.WslcPath = value;
+        if (_restoringWslcPath)
+            return;
+        if (!_sessionContext.TryApplyIfUnlocked(() => _settings.WslcPath = value))
+        {
+            _restoringWslcPath = true;
+            try { WslcPath = _settings.WslcPath; }
+            finally { _restoringWslcPath = false; }
+            OnPropertyChanged(nameof(CanEditWslcPath));
+            return;
+        }
         _settings.Save();
     }
+
+    /// <summary>Whether the engine path may be changed without retargeting an in-flight operation.</summary>
+    public bool CanEditWslcPath => !_sessionContext.IsSelectionLocked;
+
+    private void OnSessionSelectionLockChanged(object? sender, EventArgs args) =>
+        _dispatcher.TryEnqueue(() => OnPropertyChanged(nameof(CanEditWslcPath)));
 
     /// <summary>Handles refresh interval seconds changed changes and updates related view-model state.</summary>
     partial void OnRefreshIntervalSecondsChanged(int value)
@@ -733,9 +799,17 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Handles selected ai provider index changed changes and updates related view-model state.</summary>
     partial void OnSelectedAiProviderIndexChanged(int value)
     {
+        if (_synchronizingProvider)
+            return;
+        if (_aiRuntimeGuard.IsBusy)
+        {
+            SynchronizeSelectedAiProvider();
+            return;
+        }
         _settings.AiProvider = Enum.IsDefined(typeof(AiProviderKind), value)
             ? (AiProviderKind)value
             : AiProviderKind.None;
+        _knownSettingsProvider = _settings.AiProvider;
         FoundryLocal.OnProviderChanged();
         LoadStoredAiSecretIndicator();
         _settings.Save();
@@ -743,15 +817,54 @@ public partial class SettingsViewModel : ObservableObject
         {
             _ = LoadGitHubCopilotModelsAsync();
         }
+
         else if (_settings.AiProvider == AiProviderKind.Ollama && !_suppressProviderModelRefresh)
         {
             _ = LoadOllamaModelsAsync();
         }
     }
 
+    private void OnAiRuntimeGuardChanged(object? sender, EventArgs args)
+    {
+        OnPropertyChanged(nameof(CanEditAiProvider));
+        OnPropertyChanged(nameof(CanQuickStartOllama));
+        RefreshOllamaModelsCommand.NotifyCanExecuteChanged();
+        RefreshOpenAiModelsCommand.NotifyCanExecuteChanged();
+        PullOllamaModelCommand.NotifyCanExecuteChanged();
+        SetUpLocalAiCommand.NotifyCanExecuteChanged();
+        RemoveLocalAiCommand.NotifyCanExecuteChanged();
+        if (_knownSettingsProvider == _settings.AiProvider)
+            return;
+        var disconnected = _knownSettingsProvider != AiProviderKind.None &&
+            _settings.AiProvider == AiProviderKind.None;
+        _knownSettingsProvider = _settings.AiProvider;
+        SynchronizeSelectedAiProvider();
+        FoundryLocal.OnProviderChanged();
+        LoadStoredAiSecretIndicator();
+        if (disconnected)
+            SetLocalizedLocalAiFeedback(() => AiFeedback.Warning(
+                UiText.Get("LocalAi_ProviderDisconnectedTitle", "AI provider disconnected"),
+                UiText.Get("LocalAi_ProviderDisabled",
+                    "The AI provider using this local address was disconnected for safety. Choose a provider before using the assistant.")));
+    }
+
+    private void SynchronizeSelectedAiProvider()
+    {
+        var index = _settings.AiProvider == AiProviderKind.FoundryLocal
+            ? (int)AiProviderKind.None : (int)_settings.AiProvider;
+        _synchronizingProvider = true;
+        try { SelectedAiProviderIndex = index; }
+        finally { _synchronizingProvider = false; }
+    }
+
     /// <summary>Handles ai ollama endpoint changed changes and updates related view-model state.</summary>
     partial void OnAiOllamaEndpointChanged(string value)
     {
+        if (_aiRuntimeGuard.IsBusy)
+        {
+            AiOllamaEndpoint = _settings.AiOllamaEndpoint;
+            return;
+        }
         _settings.AiOllamaEndpoint = value;
         _settings.Save();
     }
@@ -771,6 +884,11 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Handles ai azure open ai endpoint changed changes and updates related view-model state.</summary>
     partial void OnAiAzureOpenAiEndpointChanged(string value)
     {
+        if (_aiRuntimeGuard.IsBusy)
+        {
+            AiAzureOpenAiEndpoint = _settings.AiAzureOpenAiEndpoint;
+            return;
+        }
         _settings.AiAzureOpenAiEndpoint = value;
         _settings.Save();
     }
@@ -785,6 +903,11 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Handles ai open ai endpoint changed changes and updates related view-model state.</summary>
     partial void OnAiOpenAiEndpointChanged(string value)
     {
+        if (_aiRuntimeGuard.IsBusy)
+        {
+            AiOpenAiEndpoint = _settings.AiOpenAiEndpoint;
+            return;
+        }
         _settings.AiOpenAiEndpoint = value;
         _settings.Save();
     }
@@ -974,6 +1097,9 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Localized UI language names, in the order <see cref="SelectedLanguageIndex"/> expects.</summary>
     public ObservableCollection<LocalizedOption> LanguageOptions { get; } = new();
 
+    /// <summary>Localized AI provider names, in the order <see cref="SelectedAiProviderIndex"/> expects.</summary>
+    public ObservableCollection<LocalizedOption> AiProviderOptions { get; } = new();
+
     private void RefreshLocalizedOptions()
     {
         var themes = new[]
@@ -985,8 +1111,17 @@ public partial class SettingsViewModel : ObservableObject
         var languages = AppLanguage.Supported
             .Select(option => _localizer.Get(option.ResourceKey))
             .ToArray();
+        var providers = new[]
+        {
+            _localizer.Get("Settings_Ai_Provider_None.Content"),
+            _localizer.Get("Settings_Ai_Provider_Copilot.Content"),
+            _localizer.Get("Settings_Ai_Provider_Ollama.Content"),
+            _localizer.Get("Settings_Ai_Provider_Azure.Content"),
+            _localizer.Get("Settings_Ai_Provider_OpenAI.Content"),
+        };
         UpdateOptions(ThemeOptions, themes);
         UpdateOptions(LanguageOptions, languages);
+        UpdateOptions(AiProviderOptions, providers);
     }
 
     private static void UpdateOptions(ObservableCollection<LocalizedOption> options, IReadOnlyList<string> translated)
@@ -1263,7 +1398,7 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Returns whether the can run ollama command command can run now.</summary>
-    private bool CanRunOllamaCommand() => !IsOllamaBusy;
+    private bool CanRunOllamaCommand() => !IsOllamaBusy && !_aiRuntimeGuard.IsBusy;
 
     /// <summary>Command handler for refresh ollama models actions triggered from the view.</summary>
     [RelayCommand(CanExecute = nameof(CanRunOllamaCommand))]
@@ -1272,19 +1407,22 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Refreshes load ollama models state for the view model.</summary>
     public async Task LoadOllamaModelsAsync()
     {
+        var endpointGeneration = _localEndpointGuard.CaptureGeneration();
         if (CurrentAiProvider != AiProviderKind.Ollama)
         {
             return;
         }
 
-        var persisted = _settings.AiOllamaModel?.Trim() ?? string.Empty;
+        var configuration = AiConversationContext.Capture(_settings, AiProviderKind.Ollama);
+        var persisted = configuration.Model;
         Uri? endpoint = null;
         try
         {
             IsOllamaBusy = true;
             ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0070", "Loading models"), UiText.Get("Common_Text0079", "Loading installed Ollama models…"));
-            endpoint = NormalizeOllamaEndpoint(_settings.AiOllamaEndpoint);
-            var names = await ReadInstalledOllamaModelsAsync(endpoint, CancellationToken.None);
+            endpoint = NormalizeOllamaEndpoint(configuration.Endpoint);
+            var names = await ReadInstalledOllamaModelsAsync(endpoint, endpointGeneration, CancellationToken.None);
+            if (!IsCurrentAiConfiguration(configuration)) return;
 
             ReplaceOllamaModels(names, persisted);
             ProviderFeedback = names.Count == 0
@@ -1294,8 +1432,11 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to load Ollama models.");
-            ReplaceOllamaModels([], persisted);
-            ProviderFeedback = AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0083", "Refresh Ollama models"), endpoint?.ToString(), persisted));
+            if (IsCurrentAiConfiguration(configuration))
+            {
+                ReplaceOllamaModels([], persisted);
+                ProviderFeedback = AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0083", "Refresh Ollama models"), endpoint?.ToString(), persisted));
+            }
         }
         finally
         {
@@ -1314,19 +1455,24 @@ public partial class SettingsViewModel : ObservableObject
     /// </summary>
     public async Task LoadOpenAiModelsAsync()
     {
+        var endpointGeneration = _localEndpointGuard.CaptureGeneration();
         if (CurrentAiProvider != AiProviderKind.OpenAi)
         {
             return;
         }
 
-        var persisted = _settings.AiOpenAiModel?.Trim() ?? string.Empty;
+        var configuration = AiConversationContext.Capture(_settings, AiProviderKind.OpenAi);
+        var persisted = configuration.Model;
         string? endpoint = null;
         try
         {
             IsOllamaBusy = true;
             ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0070", "Loading models"), UiText.Get("Common_Text0084", "Loading models from the OpenAI-compatible endpoint…"));
 
-            var uri = OpenAiProvider.BuildUri(_settings.AiOpenAiEndpoint, "models");
+            using var lease = await _localEndpointGuard.EnterAsync(configuration, endpointGeneration, CancellationToken.None);
+            if (!IsCurrentAiConfiguration(configuration))
+                throw new OperationCanceledException("AI configuration changed.");
+            var uri = OpenAiProvider.BuildUri(configuration.Endpoint, "models");
             endpoint = uri.ToString();
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             if (_aiCredentials.TryReadSecret(AiProviderKind.OpenAi, out var key) && !string.IsNullOrWhiteSpace(key))
@@ -1334,8 +1480,8 @@ public partial class SettingsViewModel : ObservableObject
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
             }
 
-            using var response = await _http.SendAsync(request);
-            var body = await response.Content.ReadAsStringAsync();
+            using var response = await _http.SendAsync(request, lease.Token);
+            var body = await response.Content.ReadAsStringAsync(lease.Token);
             if (!response.IsSuccessStatusCode)
             {
                 throw AiProviderException.FromHttpFailure(AiProviderKind.OpenAi, UiText.Get("Common_Text0085", "Refresh OpenAI-compatible models"), response.StatusCode, endpoint, persisted, body);
@@ -1360,6 +1506,7 @@ public partial class SettingsViewModel : ObservableObject
                 }
             }
 
+            if (!IsCurrentAiConfiguration(configuration)) return;
             ReplaceOpenAiModels(ids, persisted);
             ProviderFeedback = ids.Count == 0
                 ? AiFeedback.Warning(UiText.Get("Common_Text0086", "No models listed"), UiText.Get("Common_Text0087", "The endpoint responded but listed no models. Type the model id your server expects."))
@@ -1368,8 +1515,11 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to load OpenAI-compatible models.");
-            ReplaceOpenAiModels([], persisted);
-            ProviderFeedback = AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0085", "Refresh OpenAI-compatible models"), endpoint, persisted));
+            if (IsCurrentAiConfiguration(configuration))
+            {
+                ReplaceOpenAiModels([], persisted);
+                ProviderFeedback = AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0085", "Refresh OpenAI-compatible models"), endpoint, persisted));
+            }
         }
         finally
         {
@@ -1409,6 +1559,9 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRunOllamaCommand))]
     private async Task PullOllamaModelAsync()
     {
+        var endpointGeneration = _localEndpointGuard.CaptureGeneration();
+        var runtimeVersion = _aiRuntimeGuard.Version;
+        var configuration = AiConversationContext.Capture(_settings, AiProviderKind.Ollama);
         var name = OllamaPullModel?.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -1421,7 +1574,7 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             IsOllamaBusy = true;
-            endpoint = NormalizeOllamaEndpoint(_settings.AiOllamaEndpoint);
+            endpoint = NormalizeOllamaEndpoint(configuration.Endpoint);
             if (!await _dialogs.ShowConfirmAsync(
                     UiText.Get("Common_Text0091", "Download model"),
                     UiText.Get("Common_Text0092", "Download '{0}' to {1}?\n\n", name, endpoint) +
@@ -1435,10 +1588,14 @@ public partial class SettingsViewModel : ObservableObject
 
             isPullStarted = true;
             _aiCapabilities.Invalidate();
-            if (await StreamPullModelAsync(name, endpoint, fb => ProviderFeedback = fb))
+            if (await StreamPullModelAsync(name, endpoint, endpointGeneration, fb => ProviderFeedback = fb))
             {
+                if (!IsCurrentAiConfiguration(configuration) || _aiRuntimeGuard.IsBusy ||
+                    _aiRuntimeGuard.Version != runtimeVersion) return;
                 OllamaPullModel = string.Empty;
                 await LoadOllamaModelsAsync();
+                if (!IsCurrentAiConfiguration(configuration) || _aiRuntimeGuard.IsBusy ||
+                    _aiRuntimeGuard.Version != runtimeVersion) return;
                 AiOllamaModel = name;
                 ProviderFeedback = AiFeedback.Success(UiText.Get("Common_Text0097", "Model pulled"), UiText.Get("Common_Text0098", "Pulled '{0}' and selected it.", name));
             }
@@ -1458,6 +1615,10 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    private bool IsCurrentAiConfiguration(AiChatConfiguration configuration) =>
+        _settings.AiProvider == configuration.Kind &&
+        AiConversationContext.Capture(_settings, configuration.Kind) == configuration;
+
     /// <summary>
     /// Streams an Ollama <c>/api/pull</c> for <paramref name="name"/>, reporting progress through
     /// <paramref name="report"/> for the explicitly confirmed "Pull a model" action.
@@ -1465,8 +1626,12 @@ public partial class SettingsViewModel : ObservableObject
     /// finished downloading, false on a reported error. Callers own <see cref="IsOllamaBusy"/> and
     /// any follow-up (model list refresh, selection).
     /// </summary>
-    private async Task<bool> StreamPullModelAsync(string name, Uri endpoint, Action<AiFeedback> report, CancellationToken ct = default)
+    private async Task<bool> StreamPullModelAsync(string name, Uri endpoint, long endpointGeneration,
+        Action<AiFeedback> report, CancellationToken ct = default)
     {
+        using var lease = await _localEndpointGuard.EnterAsync(
+            new AiChatConfiguration(AiProviderKind.Ollama, endpoint.ToString(), string.Empty), endpointGeneration, ct);
+        ct = lease.Token;
         report(AiFeedback.Informational(UiText.Get("Common_Text0100", "Pulling model"), UiText.Get("Common_Text0101", "Pulling '{0}'…", name)));
 
         // Pulls can take minutes for multi-GB models, so use a dedicated client with no timeout
@@ -1538,27 +1703,34 @@ public partial class SettingsViewModel : ObservableObject
     private async Task SetUpLocalAiAsync(CancellationToken ct)
     {
         var generation = Interlocked.Increment(ref _localAiSetupGeneration);
+        var runtimeVersion = _aiRuntimeGuard.Version;
+        var endpointGeneration = _localEndpointGuard.CaptureGeneration();
         var isAcceptingProgress = true;
+        var refreshPresence = false;
         try
         {
             IsOllamaBusy = true;
-
-            // Setup is always ownership-verified and local, independent of provider configuration.
-            var endpoint = new Uri($"http://127.0.0.1:{_localAi.HostPort}/", UriKind.Absolute);
-            var progress = new Progress<string>(msg =>
+            var scope = await _localAiSessions.OpenAsync(ct);
+            if (scope is null) return;
+            _localAiSessions.InvalidatePresence();
+            refreshPresence = true;
+            Uri endpoint;
+            LocalAiSetupResult result;
+            using (scope)
             {
-                // Progress<T> queues delivery to the UI context. Check ownership here,
-                // not at Report(), so a late callback cannot overwrite a terminal result
-                // or feedback belonging to a subsequent setup generation.
-                if (generation == Volatile.Read(ref _localAiSetupGeneration)
-                    && Volatile.Read(ref isAcceptingProgress) && !ct.IsCancellationRequested)
+                await scope.Target.VerifyAsync(ct);
+                endpoint = new Uri($"http://127.0.0.1:{scope.Service.HostPort}/", UriKind.Absolute);
+                var progress = new Progress<string>(msg =>
                 {
-                    LocalAiFeedback = AiFeedback.Informational(UiText.Get("Common_Text0109", "Setting up local AI"), msg);
-                }
-            });
+                    // Progress<T> may deliver after the operation has already completed.
+                    if (generation == Volatile.Read(ref _localAiSetupGeneration)
+                        && Volatile.Read(ref isAcceptingProgress) && !ct.IsCancellationRequested)
+                        LocalAiFeedback = AiFeedback.Informational(UiText.Get("Common_Text0109", "Setting up local AI"), msg);
+                });
 
-            LocalAiFeedback = AiFeedback.Informational(UiText.Get("Common_Text0109", "Setting up local AI"), UiText.Get("Common_Text0110", "Verifying the app-owned Ollama container…"));
-            var result = await _localAi.EnsureOllamaContainerAsync(progress, ct);
+                LocalAiFeedback = AiFeedback.Informational(UiText.Get("Common_Text0109", "Setting up local AI"), UiText.Get("Common_Text0110", "Verifying the app-owned Ollama container…"));
+                result = await scope.Service.EnsureOllamaContainerAsync(progress, ct);
+            }
             Volatile.Write(ref isAcceptingProgress, false);
             if (!result.Success || result.State is not (LocalAiContainerState.AlreadyRunning
                 or LocalAiContainerState.StartedExisting or LocalAiContainerState.CreatedWithGpu
@@ -1571,9 +1743,9 @@ public partial class SettingsViewModel : ObservableObject
                 return;
             }
 
-            ct.ThrowIfCancellationRequested();
+            await scope.Target.VerifyAsync(ct);
             LocalAiFeedback = AiFeedback.Informational(UiText.Get("Common_Text0109", "Setting up local AI"), UiText.Get("Common_Text0113", "Waiting for the owned Ollama runtime API…"));
-            if (!await WaitForOllamaReadyAsync(endpoint, TimeSpan.FromSeconds(90), ct))
+            if (!await WaitForOllamaReadyAsync(endpoint, endpointGeneration, TimeSpan.FromSeconds(90), ct))
             {
                 LocalAiFeedback = AiFeedback.Error(
                     UiText.Get("Common_Text0112", "Local AI setup failed"),
@@ -1582,7 +1754,7 @@ public partial class SettingsViewModel : ObservableObject
             }
 
             LocalAiFeedback = AiFeedback.Informational(UiText.Get("Common_Text0109", "Setting up local AI"), UiText.Get("Common_Text0115", "Reading installed model metadata…"));
-            var installedModels = await ReadInstalledOllamaModelsAsync(endpoint, ct);
+            var installedModels = await ReadInstalledOllamaModelsAsync(endpoint, endpointGeneration, ct);
             ct.ThrowIfCancellationRequested();
             var previousModel = _settings.AiOllamaModel?.Trim();
             var model = installedModels.FirstOrDefault(name => string.Equals(name, previousModel, StringComparison.OrdinalIgnoreCase))
@@ -1594,20 +1766,21 @@ public partial class SettingsViewModel : ObservableObject
             if (string.IsNullOrEmpty(model))
             {
                 Volatile.Write(ref isAcceptingProgress, false);
-                if (await _dialogs.ShowConfirmAsync(
+                if (await _dialogs.ShowLocalizedConfirmAsync(() => (
                         UiText.Get("Common_Text0116", "Download a model?"),
                         UiText.Get("Common_Text0117", "The runtime is ready but has no model yet, so it cannot answer anything.\n\n") +
                         UiText.Get("Common_Text0118", "Download {0}? It is a small chat model that supports tool calling, so the AI assistant can work.\n\n", DefaultOllamaModel) +
                         UiText.Get("Common_Text0119", "• About 5 GB, downloaded by the Ollama runtime\n") +
                         UiText.Get("Common_Text0120", "• You can pick a different model later under Provider"),
-                        primaryText: UiText.Get("Common_Text0121", "Download {0}", DefaultOllamaModel),
-                        closeText: UiText.Get("Common_Text0122", "Skip for now")))
+                        UiText.Get("Common_Text0121", "Download {0}", DefaultOllamaModel),
+                        UiText.Get("Common_Text0122", "Skip for now"))))
                 {
+                    await scope.Target.VerifyAsync(ct);
                     _aiCapabilities.Invalidate();
-                    if (await StreamPullModelAsync(DefaultOllamaModel, endpoint,
+                    if (await StreamPullModelAsync(DefaultOllamaModel, endpoint, endpointGeneration,
                             fb => LocalAiFeedback = fb, ct))
                     {
-                        installedModels = await ReadInstalledOllamaModelsAsync(endpoint, ct);
+                        installedModels = await ReadInstalledOllamaModelsAsync(endpoint, endpointGeneration, ct);
                         model = installedModels.FirstOrDefault(name =>
                             string.Equals(name, DefaultOllamaModel, StringComparison.OrdinalIgnoreCase))
                             ?? installedModels.FirstOrDefault() ?? string.Empty;
@@ -1615,7 +1788,15 @@ public partial class SettingsViewModel : ObservableObject
                     _aiCapabilities.Invalidate();
                 }
             }
-            ct.ThrowIfCancellationRequested();
+            await scope.Target.VerifyAsync(ct);
+            if (_aiRuntimeGuard.IsBusy || _aiRuntimeGuard.Version != runtimeVersion)
+            {
+                SetLocalizedLocalAiFeedback(() => AiFeedback.Warning(
+                    UiText.Get("Common_Text0112", "Local AI setup failed"),
+                    UiText.Get("LocalAi_SetupInterrupted",
+                        "Ollama changed while setup was running. Refresh its state and try again.")));
+                return;
+            }
             // Do not acquire or warm a model, or infer capabilities from a model name.
             // Model acquisition requires a separate, explicit digest/publication-age audit.
             AiOllamaEndpoint = endpoint.ToString().TrimEnd('/');
@@ -1632,6 +1813,7 @@ public partial class SettingsViewModel : ObservableObject
             }
             AiFeaturesEnabled = true;
             await RefreshLocalRuntimePresenceAsync(ct);
+            refreshPresence = false;
 
             var modelMessage = string.IsNullOrEmpty(model)
                 ? UiText.Get("Common_Text0123", "No model is installed yet, so the assistant stays hidden. Download one under Provider below to finish.")
@@ -1677,7 +1859,12 @@ public partial class SettingsViewModel : ObservableObject
         finally
         {
             Volatile.Write(ref isAcceptingProgress, false);
-            IsOllamaBusy = false;
+            try
+            {
+                if (refreshPresence && !ct.IsCancellationRequested)
+                    await RefreshLocalRuntimePresenceAsync(ct);
+            }
+            finally { IsOllamaBusy = false; }
         }
     }
 
@@ -1685,55 +1872,85 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRunOllamaCommand))]
     private async Task RemoveLocalAiAsync()
     {
-        if (!await _dialogs.ShowConfirmAsync(
+        using var scope = await _localAiSessions.OpenAsync(startDefault: false);
+        if (scope is null) return;
+        if (!await _dialogs.ShowLocalizedConfirmAsync(() => (
                 UiText.Get("Common_Text0134", "Remove Ollama"),
-                UiText.Get("Common_Text0135", "This removes the app's '{0}' container.\n\n", _localAi.ContainerName) +
-                UiText.Get("Common_Text0136", "Ollama installed outside this app, other containers, and remote endpoints are not touched."),
-                primaryText: "Remove",
-                closeText: UiText.Get("Common_Text0094", "Cancel")))
+                UiText.Get("LocalAi_RemoveInSession", "This removes the app's '{0}' container in session {1}.\n\n",
+                    scope.Service.ContainerName, scope.Target.DisplayName) +
+                UiText.Get("Common_Text0136", "Ollama installed outside this app, other containers, and remote endpoints are not touched.") +
+                "\n\n" + UiText.Get("LocalAi_RemoveProviderNotice",
+                    "If the selected AI provider uses this local address, it will be disconnected before removal to protect your conversations."),
+                UiText.Get("Workload_Text_Remove_c3812f", "Remove"),
+                UiText.Get("Common_Text0094", "Cancel"))))
         {
             return;
         }
 
-        var removeVolume = await _dialogs.ShowConfirmAsync(
+        var removeVolume = await _dialogs.ShowLocalizedConfirmAsync(() => (
             UiText.Get("Common_Text0137", "Delete downloaded models too?"),
             UiText.Get("Common_Text0138", "Downloaded models can be several GB.\n\n") +
             UiText.Get("Common_Text0139", "Delete them to free the space, or keep them so setting up again is fast."),
-            primaryText: UiText.Get("Common_Text0140", "Delete models"),
-            closeText: UiText.Get("Common_Text0141", "Keep models"));
+            UiText.Get("Common_Text0140", "Delete models"),
+            UiText.Get("Common_Text0141", "Keep models")));
 
+        var presenceReadSucceeded = false;
+        var providerDisabled = false;
+        var initiallySelectedProvider = _settings.AiProvider;
         try
         {
             IsOllamaBusy = true;
+            IsRemovingLocalAi = true;
+            _localAiSessions.InvalidatePresence();
             LocalAiFeedback = AiFeedback.Informational(UiText.Get("Common_Text0142", "Removing local AI"), UiText.Get("Common_Text0143", "Removing the local AI container…"));
-            if (removeVolume)
-            {
-                _aiCapabilities.Invalidate();
-            }
-            var result = await _localAi.RemoveOllamaContainerAsync(removeVolume, CancellationToken.None);
+
+            _aiCapabilities.Invalidate();
+            await scope.Target.VerifyAsync();
+            var result = await scope.Service.RemoveOllamaContainerAsync(removeVolume, CancellationToken.None);
+            providerDisabled = initiallySelectedProvider != AiProviderKind.None && _settings.AiProvider == AiProviderKind.None;
             var isRuntimeGone = result.Runtime is LocalRuntimeResourceState.Removed or LocalRuntimeResourceState.Absent;
             var isModelDeletionUnfulfilled = removeVolume
                 && result.ModelData is not (LocalRuntimeResourceState.Removed or LocalRuntimeResourceState.Absent);
-            if (isRuntimeGone && CurrentAiProvider == AiProviderKind.Ollama)
+            var otherRuntimePresent = true;
+            var presenceComplete = false;
+            var presenceRevision = _localAiSessions.BeginPresenceRead();
+            try
             {
-                // The runtime it pointed at is gone; leaving it selected would fail on every request.
-                ReplaceOllamaModels([], string.Empty);
-                AiOllamaModel = string.Empty;
-                SelectedAiProviderIndex = (int)AiProviderKind.None;
-                _settings.AiProvider = AiProviderKind.None;
-                _settings.AiOllamaModel = string.Empty;
-                _settings.Save();
+                (otherRuntimePresent, presenceComplete) = await _localAiSessions.ReadPresenceAsync();
+                presenceReadSucceeded = true;
+                if (_localAiSessions.IsCurrentPresence(presenceRevision))
+                {
+                    if (otherRuntimePresent || presenceComplete) IsOllamaRuntimePresent = otherRuntimePresent;
+                }
+                else
+                {
+                    presenceComplete = false;
+                }
             }
-            LocalAiFeedback = result.Success && isRuntimeGone && !isModelDeletionUnfulfilled
+            catch (Exception ex) when (SessionOperationTarget.IsSessionFailure(ex))
+            {
+                _logger.LogWarning(ex, "Could not determine whether another local AI runtime remains.");
+            }
+            SetLocalAiRemovalFeedback(() => result.Success && isRuntimeGone && !isModelDeletionUnfulfilled
                 ? AiFeedback.Success(UiText.Get("Common_Text0144", "Ollama removed"), result.Message)
                 : isRuntimeGone
                     ? AiFeedback.Warning(UiText.Get("Common_Text0145", "Ollama removed, models kept"), result.Message)
-                    : AiFeedback.Error(UiText.Get("Common_Text0146", "Could not remove Ollama"), result.Message);
+                    : AiFeedback.Error(UiText.Get("Common_Text0146", "Could not remove Ollama"), result.Message),
+                providerDisabled);
+        }
+        catch (AiRuntimeProtectionException ex)
+        {
+            _logger.LogWarning(ex, "Local AI removal could not safely disconnect the provider.");
+            providerDisabled = initiallySelectedProvider != AiProviderKind.None && _settings.AiProvider == AiProviderKind.None;
+            SetLocalAiRemovalFeedback(() => AiFeedback.Error(
+                UiText.Get("Common_Text0146", "Could not remove Ollama"),
+                ex.LocalizedMessage), providerDisabled);
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Local AI removal failed.");
-            LocalAiFeedback = AiErrorClassifier.Classify(ex, LocalAiContext(UiText.Get("Common_Text0147", "Remove local AI")));
+            SetLocalAiRemovalFeedback(() => AiErrorClassifier.Classify(ex,
+                LocalAiContext(UiText.Get("Common_Text0147", "Remove local AI"))), providerDisabled);
         }
         finally
         {
@@ -1741,18 +1958,53 @@ public partial class SettingsViewModel : ObservableObject
             {
                 _aiCapabilities.Invalidate();
             }
-            // Refresh metadata/affordances only; a failed observation must not rewrite the removal outcome.
             try
             {
-                await RefreshLocalRuntimePresenceAsync();
-                await _aiAvailability.RefreshAsync();
+                // Refresh metadata/affordances only; a failed observation must not rewrite the removal outcome.
+                try
+                {
+                    if (!presenceReadSucceeded) await RefreshLocalRuntimePresenceAsync();
+                    await _aiAvailability.RefreshAsync();
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+                {
+                    _logger.LogDebug("Capability refresh after runtime removal was unavailable ({FailureType}).", ex.GetType().Name);
+                }
             }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+            finally
             {
-                _logger.LogDebug("Capability refresh after runtime removal was unavailable ({FailureType}).", ex.GetType().Name);
+                IsRemovingLocalAi = false;
+                IsOllamaBusy = false;
             }
-            IsOllamaBusy = false;
         }
+    }
+
+    private void SetLocalAiRemovalFeedback(Func<AiFeedback> create, bool providerDisabled)
+    {
+        SetLocalizedLocalAiFeedback(() =>
+        {
+            var feedback = create();
+            if (!providerDisabled) return feedback;
+            return new AiFeedback
+            {
+                Severity = feedback.Severity,
+                Title = feedback.Title,
+                Message = feedback.Message + "\n\n" + UiText.Get("LocalAi_ProviderDisabled",
+                    "The AI provider using this local address was disconnected for safety. Choose a provider before using the assistant."),
+                TechnicalDetails = feedback.TechnicalDetails,
+            };
+        });
+    }
+
+    private void SetLocalizedLocalAiFeedback(Func<AiFeedback> create)
+    {
+        _settingLocalizedLocalAiFeedback = true;
+        try
+        {
+            _localAiFeedbackFactory = create;
+            LocalAiFeedback = create();
+        }
+        finally { _settingLocalizedLocalAiFeedback = false; }
     }
 
     /// <summary>Helper for the is ollama healthy workflow in this view model.</summary>
@@ -1780,8 +2032,12 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Helper for the wait for ollama ready workflow in this view model.</summary>
-    private async Task<bool> WaitForOllamaReadyAsync(Uri endpoint, TimeSpan timeout, CancellationToken ct)
+    private async Task<bool> WaitForOllamaReadyAsync(Uri endpoint, long endpointGeneration,
+        TimeSpan timeout, CancellationToken ct)
     {
+        using var lease = await _localEndpointGuard.EnterAsync(
+            new AiChatConfiguration(AiProviderKind.Ollama, endpoint.ToString(), string.Empty), endpointGeneration, ct);
+        ct = lease.Token;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(timeout);
         try
@@ -1800,8 +2056,12 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Helper for the read installed ollama models workflow in this view model.</summary>
-    private async Task<IReadOnlyCollection<string>> ReadInstalledOllamaModelsAsync(Uri endpoint, CancellationToken ct)
+    private async Task<IReadOnlyCollection<string>> ReadInstalledOllamaModelsAsync(
+        Uri endpoint, long endpointGeneration, CancellationToken ct)
     {
+        using var lease = await _localEndpointGuard.EnterAsync(
+            new AiChatConfiguration(AiProviderKind.Ollama, endpoint.ToString(), string.Empty), endpointGeneration, ct);
+        ct = lease.Token;
         using var response = await _http.GetAsync(new Uri(endpoint, "api/tags"), ct);
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
@@ -1944,7 +2204,10 @@ public partial class SettingsViewModel : ObservableObject
         foreach (var model in GitHubCopilotModels.Concat(OllamaModels))
             model.RefreshLanguage();
         ProviderFeedback = LocalizedFeedback(ProviderFeedback);
-        LocalAiFeedback = LocalizedFeedback(LocalAiFeedback);
+        if (_localAiFeedbackFactory is { } localAiFeedbackFactory)
+            SetLocalizedLocalAiFeedback(localAiFeedbackFactory);
+        else
+            LocalAiFeedback = LocalizedFeedback(LocalAiFeedback);
         foreach (var group in AssistantToolPermissions)
             group.RefreshLocalizedText();
         foreach (var property in new[] { nameof(AppVersion), nameof(QuickStartHint), nameof(ActiveProviderName),
@@ -1969,6 +2232,8 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnLocalAiFeedbackChanged(AiFeedback value)
     {
+        if (!_settingLocalizedLocalAiFeedback)
+            _localAiFeedbackFactory = null;
         var translated = LocalizedFeedback(value);
         if (translated.Title != value.Title || translated.Message != value.Message)
             LocalAiFeedback = translated;

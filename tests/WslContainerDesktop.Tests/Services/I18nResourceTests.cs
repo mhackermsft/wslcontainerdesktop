@@ -16,6 +16,7 @@
 
 using System.Xml.Linq;
 using System.Text.RegularExpressions;
+using WslContainerDesktop.Helpers;
 using WslContainerDesktop.Services;
 using Xunit;
 
@@ -56,6 +57,236 @@ public sealed class I18nResourceTests
         // PRI names are case insensitive even though XML permits differently cased data keys.
         Assert.Equal(english.Length, english.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(chinese.Length, chinese.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public void ChineseContainerRegistryMessagesUseRegistryTerminology()
+    {
+        var resources = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", "zh-Hans", "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        foreach (var key in new[]
+        {
+            "Resource_Text_242b7214af2f", "Registry_StatusNotChecked", "Registry_StatusCheckFailed",
+            "Registry_LogoutTitle", "Registry_LogoutSessionConfirmation", "Registry_RemoveSessionConfirmation",
+            "Registry_StatusUnavailable", "Registry_StatusUpdated", "Registry_AddedWithoutSignIn",
+            "Catalog_BrowseUnsupported", "Catalog_AzureCliMissing", "Catalog_TagsUnsupported",
+            "Catalog_CredentialsRejected", "Catalog_LoginRequired", "Catalog_RequestRejected",
+            "Catalog_CatalogUnsupported", "Catalog_HttpError", "Catalog_Unreachable",
+        })
+        {
+            Assert.Contains("镜像仓库", resources[key]);
+            Assert.DoesNotContain("注册表", resources[key]);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void EnglishSessionSummariesHandleSingularCounts(int count)
+    {
+        var resources = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", "en-US", "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        var arguments = Enumerable.Repeat<object>(count, 6).ToArray();
+        foreach (var key in new[]
+        {
+            "CombinedSession_Summary", "Containers_CombinedSummary", "Images_CombinedSummary",
+            "Volumes_CombinedSummary", "Networks_CombinedSummary", "Endpoints_CombinedSummary",
+            "Dashboard_AllSessionsFreshness", "Dashboard_AllSessionsCount", "Shell_SessionsAttention",
+            "Shell_SessionsUnconfirmed", "Shell_SessionsPaused", "Shell_SessionsRemoving", "Shell_SessionCounts",
+        })
+        {
+            var displayed = string.Format(resources[key], arguments);
+            Assert.DoesNotMatch(@"\b1\s+(?:active\s+)?(?:containers|images|volumes|networks|endpoints|sessions)\b", displayed);
+        }
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("zh-Hans")]
+    public void SettingsExpanderNamesMatchTheirVisibleHeaders(string locale)
+    {
+        var resources = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", locale, "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        foreach (var uid in new[]
+        {
+            "Settings_Ai_WhatSetup_Header", "Settings_Ai_Technical_Header", "Settings_Ai_Privacy_Header",
+            "Settings_Ai_ProviderSettings_Header", "Settings_Ai_Permissions_Header",
+        })
+            Assert.Equal(resources[uid + ".Header"],
+                resources[uid + ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+    }
+
+    [Fact]
+    public void CompositeButtonsHaveLocalizedAccessibleNames()
+    {
+        var source = SourceDirectory();
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var resources = new[] { "en-US", "zh-Hans" }.Select(locale =>
+            XDocument.Load(Path.Combine(source, "Strings", locale, "Resources.resw"))
+                .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                    element => element.Element("value")!.Value, StringComparer.Ordinal)).ToArray();
+        var actions = new[] { "Views", "Dialogs" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(source, folder), "*.xaml", SearchOption.AllDirectories))
+            .SelectMany(path => XDocument.Load(path).Descendants()
+                .Where(element => element.Name.LocalName is "Button" or "ToggleButton" &&
+                    element.Elements().Any(child => child.Name.LocalName == "StackPanel" &&
+                        child.Elements().Any(item => item.Name.LocalName == "FontIcon") &&
+                        child.Elements().Any(item => item.Name.LocalName == "TextBlock")))
+                .Select(element => (Path: path, Action: element)))
+            .ToArray();
+
+        Assert.NotEmpty(actions);
+        foreach (var (path, action) in actions)
+        {
+            var fileName = Path.GetRelativePath(source, path);
+            var uid = (string?)action.Attribute(xaml + "Uid");
+            var nameKey = uid + ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name";
+            string key;
+            if (uid is not null && resources.All(locale => locale.ContainsKey(nameKey)))
+            {
+                key = nameKey;
+            }
+            else
+            {
+                var binding = (string?)action.Attribute("AutomationProperties.Name") ?? "";
+                var match = Regex.Match(binding, @"^\{x:Bind (\w+)\.Text, Mode=OneWay\}$");
+                Assert.True(match.Success, $"{fileName}: accessible name must follow its localized label.");
+                var label = action.Descendants().Single(element =>
+                    (string?)element.Attribute(xaml + "Name") == match.Groups[1].Value);
+                key = label.Attribute(xaml + "Uid")!.Value + ".Text";
+            }
+            Assert.All(resources, locale => Assert.True(locale.TryGetValue(key, out var value) &&
+                !string.IsNullOrWhiteSpace(value), $"{fileName}: {key}"));
+        }
+    }
+
+    [Theory]
+    [InlineData("ActivityPage.xaml", "ActivityFilterLabel")]
+    [InlineData("KubernetesPage.xaml", "KubernetesNamespaceLabel")]
+    public void SelectorsFollowTheirLocalizedLabels(string fileName, string labelName)
+    {
+        var source = SourceDirectory();
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var page = XDocument.Load(Path.Combine(source, "Views", fileName));
+        var label = page.Descendants().Single(element => (string?)element.Attribute(xaml + "Name") == labelName);
+        var uid = label.Attribute(xaml + "Uid")!.Value;
+        Assert.Contains(page.Descendants(), element => element.Name.LocalName == "ComboBox" &&
+            (string?)element.Attribute("AutomationProperties.Name") == $"{{x:Bind {labelName}.Text, Mode=OneWay}}");
+        foreach (var locale in new[] { "en-US", "zh-Hans" })
+        {
+            var resources = XDocument.Load(Path.Combine(source, "Strings", locale, "Resources.resw"));
+            Assert.Contains(resources.Root!.Elements("data"), element =>
+                (string?)element.Attribute("name") == uid + ".Text" &&
+                !string.IsNullOrWhiteSpace((string?)element.Element("value")));
+        }
+    }
+
+    [Fact]
+    public void EndpointLinksExposeTheirAddressAndLocalizedAction()
+    {
+        var source = SourceDirectory();
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var page = XDocument.Load(Path.Combine(source, "Views", "EndpointsPage.xaml"));
+        foreach (var uid in new[] { "Resource_Endpoints_008", "Resource_Endpoints_014" })
+        {
+            var link = page.Descendants().Single(element => (string?)element.Attribute(xaml + "Uid") == uid);
+            Assert.Equal("{x:Bind HostAddress}", (string?)link.Attribute("Content"));
+            Assert.Equal("{x:Bind HostAddress}", (string?)link.Attribute("AutomationProperties.Name"));
+            foreach (var locale in new[] { "en-US", "zh-Hans" })
+            {
+                var resources = XDocument.Load(Path.Combine(source, "Strings", locale, "Resources.resw"));
+                var entries = resources.Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                    element => element.Element("value")!.Value, StringComparer.Ordinal);
+                Assert.False(string.IsNullOrWhiteSpace(entries[uid + ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText"]));
+                Assert.DoesNotContain(uid + ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name", entries.Keys);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("zh-Hans")]
+    public void EndpointNavigationMatchesThePageTitle(string locale)
+    {
+        var resources = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", locale, "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        Assert.Equal(resources["Resource_Endpoints_001.Text"], resources["Nav_Endpoints.Content"]);
+    }
+
+    [Fact]
+    public void KubernetesSectionsKeepStableValuesAndLocalizedLabels()
+    {
+        var source = SourceDirectory();
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var page = XDocument.Load(Path.Combine(source, "Views", "KubernetesPage.xaml"));
+        var sections = page.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "KubernetesSections");
+        Assert.Equal("Tag", (string?)sections.Attribute("SelectedValuePath"));
+        Assert.Equal("{x:Bind ViewModel.SelectedSection, Mode=TwoWay}", (string?)sections.Attribute("SelectedValue"));
+        var items = sections.Elements().Where(element => element.Name.LocalName == "ListViewItem").ToArray();
+        Assert.Equal(12, items.Length);
+        var english = XDocument.Load(Path.Combine(source, "Strings", "en-US", "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        var chinese = XDocument.Load(Path.Combine(source, "Strings", "zh-Hans", "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            var key = item.Attribute(xaml + "Uid")!.Value + ".Content";
+            Assert.Equal((string?)item.Attribute("Tag"), english[key]);
+            Assert.False(string.IsNullOrWhiteSpace(chinese[key]));
+            Assert.NotEqual(english[key], chinese[key]);
+        }
+    }
+
+    [Fact]
+    public void TemplateLaunchButtonUsesItsLiveAccessibleName()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "TemplatesPage.xaml"));
+        var button = page.Descendants().Single(element =>
+            (string?)element.Attribute("Click") == "LaunchButton_Click");
+        Assert.Equal("{x:Bind LaunchAccessibleName, Mode=OneWay}",
+            (string?)button.Attribute("AutomationProperties.Name"));
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("zh-Hans")]
+    public void TemplateIconChoicesHaveDistinctLocalizedNames(string locale)
+    {
+        var resources = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", locale, "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        var choices = TemplateIconPalette.WithSelected("\uF123").ToArray();
+        var names = choices.Select(choice => resources[choice.ResourceKey]).ToArray();
+
+        Assert.All(names, name => Assert.False(string.IsNullOrWhiteSpace(name)));
+        Assert.Equal(names.Length, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var choice in choices)
+        {
+            if (locale == "en-US")
+                Assert.Equal(choice.EnglishName, resources[choice.ResourceKey]);
+            else
+                Assert.NotEqual(choice.EnglishName, resources[choice.ResourceKey]);
+        }
+    }
+
+    [Fact]
+    public void TemplateIconChoicesKeepExistingCustomGlyphsWithoutDuplicatingBuiltIns()
+    {
+        var builtIns = TemplateIconPalette.WithSelected("\uE8B7").ToArray();
+        var withCustom = TemplateIconPalette.WithSelected("\uF123").ToArray();
+
+        Assert.Single(builtIns, choice => choice.Glyph == "\uE8B7");
+        Assert.Equal("\uF123", withCustom[0].Glyph);
+        Assert.Equal("Template_Icon_Custom", withCustom[0].ResourceKey);
+        Assert.Equal(builtIns, withCustom.Skip(1));
     }
 
     [Fact]
@@ -237,7 +468,7 @@ public sealed class I18nResourceTests
         .OrderBy(name => name, StringComparer.Ordinal)
         .ToArray();
 
-    private static string SourceDirectory()
+    internal static string SourceDirectory()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "WslContainerDesktop.slnx")))

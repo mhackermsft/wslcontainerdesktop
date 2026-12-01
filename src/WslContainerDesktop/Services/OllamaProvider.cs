@@ -34,31 +34,37 @@ public sealed class OllamaProvider(AiHttpClient http, ISettingsService settings,
     public string DisplayName => Kind.DisplayName();
 
     /// <inheritdoc/>
-    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct)
+    public Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct) =>
+        CompleteAsync(request, AiConversationContext.Capture(settings, Kind), ct);
+
+    /// <inheritdoc/>
+    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, AiChatConfiguration configuration, CancellationToken ct)
     {
-        var content = await SendAsync(request, "Diagnosis", ct).ConfigureAwait(false);
+        var content = await SendAsync(request, "Diagnosis", configuration, ct).ConfigureAwait(false);
         return AiProviderJson.ParseDiagnosis(content);
     }
 
     /// <inheritdoc/>
     public async Task<string> TestAsync(CancellationToken ct)
     {
-        _ = await SendAsync(new AiPromptRequest("Return JSON only.", "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"), "Provider test", ct).ConfigureAwait(false);
+        _ = await SendAsync(new AiPromptRequest("Return JSON only.", "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"), "Provider test", AiConversationContext.Capture(settings, Kind), ct).ConfigureAwait(false);
         return $"Ollama responded using model '{settings.AiOllamaModel}'.";
     }
 
-    private async Task<string> SendAsync(AiPromptRequest request, string operation, CancellationToken ct)
+    private async Task<string> SendAsync(AiPromptRequest request, string operation, AiChatConfiguration configuration, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(settings.AiOllamaModel))
+        if (configuration.Kind != Kind)
+            throw new ArgumentException("The request configuration belongs to a different AI provider.", nameof(configuration));
+        if (string.IsNullOrWhiteSpace(configuration.Model))
         {
             throw MissingModel(operation);
         }
 
-        var endpoint = NormalizeBase(settings.AiOllamaEndpoint, "http://localhost:11434");
+        var endpoint = NormalizeBase(configuration.Endpoint, "http://localhost:11434");
         var uri = new Uri(endpoint, "/api/chat");
         var payload = new Dictionary<string, object>
         {
-            ["model"] = settings.AiOllamaModel.Trim(),
+            ["model"] = configuration.Model.Trim(),
             ["stream"] = false,
             ["messages"] = new[]
             {
@@ -67,14 +73,14 @@ public sealed class OllamaProvider(AiHttpClient http, ISettingsService settings,
             },
             ["options"] = new { temperature = 0.2 },
         };
-        if (capabilities?.GetCached(AiConversationContext.Capture(settings, Kind)).StructuredJson.Support == AiSupport.Supported)
+        if (capabilities?.GetCached(configuration).StructuredJson.Support == AiSupport.Supported)
             payload["format"] = "json";
         using var response = await http.PostAsJsonAsync(uri, payload, ct).ConfigureAwait(false);
 
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            throw AiProviderException.FromHttpFailure(Kind, operation, response.StatusCode, uri.ToString(), settings.AiOllamaModel, body);
+            throw AiProviderException.FromHttpFailure(Kind, operation, response.StatusCode, uri.ToString(), configuration.Model, body);
         }
 
         using var doc = JsonDocument.Parse(body);

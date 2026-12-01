@@ -124,9 +124,29 @@ public sealed class WslcFileTransferTests : IDisposable
             "container-id", "/report.bin", Path.Combine(link, "missing"));
 
         Assert.False(result.Success);
-        Assert.Contains("symbolic link", result.ErrorText);
+        Assert.True(result.ErrorText.Contains("symbolic link", StringComparison.Ordinal), result.ErrorText);
         Assert.Empty(Directory.EnumerateFileSystemEntries(external));
         Assert.Equal(0, _nativeCalls);
+    }
+
+    [Fact]
+    public void LinkedAncestorIsRejectedBeforeInspectingItsChild()
+    {
+        var external = Path.Combine(_root, "external");
+        Directory.CreateDirectory(external);
+        var link = Path.Combine(_root, "linked-parent");
+        Directory.CreateSymbolicLink(link, external);
+        var child = Path.Combine(link, "missing");
+
+        var error = Assert.Throws<IOException>(() => ContainerDownloadPath.RequireUnlinkedAncestors(
+            child, CancellationToken.None, path =>
+            {
+                Assert.NotEqual(child, path);
+                return File.GetAttributes(path);
+            }));
+
+        Assert.Contains("symbolic link", error.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(external));
     }
 
     [Fact]

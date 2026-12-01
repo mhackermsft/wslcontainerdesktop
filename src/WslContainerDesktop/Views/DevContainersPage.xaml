@@ -23,20 +23,22 @@
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource UiTextConverter}}" />
+                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" />
         </StackPanel>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-            <Button Click="OpenFolderButton_Click" Style="{ThemeResource AccentButtonStyle}">
+            <Button Click="OpenFolderButton_Click" Style="{ThemeResource AccentButtonStyle}"
+                AutomationProperties.Name="{x:Bind OpenWorkspaceLabel.Text, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE8B7;" />
-                    <TextBlock x:Uid="Workload_DevContainersPage_002" i18n:Localization.Uid="Workload_DevContainersPage_002"  />
+                    <TextBlock x:Name="OpenWorkspaceLabel" x:Uid="Workload_DevContainersPage_002" i18n:Localization.Uid="Workload_DevContainersPage_002"  />
                 </StackPanel>
             </Button>
-            <Button Command="{x:Bind ViewModel.RefreshCommand}">
+            <Button Command="{x:Bind ViewModel.RefreshCommand}"
+                AutomationProperties.Name="{x:Bind RefreshDevContainersLabel.Text, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                    <TextBlock x:Uid="Workload_DevContainersPage_003" i18n:Localization.Uid="Workload_DevContainersPage_003"  />
+                    <TextBlock x:Name="RefreshDevContainersLabel" x:Uid="Workload_DevContainersPage_003" i18n:Localization.Uid="Workload_DevContainersPage_003"  />
                 </StackPanel>
             </Button>
         </StackPanel>
@@ -88,9 +90,12 @@
                                             </Border>
                                         </StackPanel>
                                         <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind WorkspacePath}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ImageSummary, Converter={StaticResource UiTextConverter}}" />
-                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind PortsSummary, Converter={StaticResource UiTextConverter}}" />
-                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind WarningsSummary, Converter={StaticResource UiTextConverter}}" />
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind SessionDisplay, Mode=OneWay}"
+                                            Visibility="{x:Bind local:DevContainersPage.BoolToVisibility(HasAssignedSession), Mode=OneWay}" />
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ImageSummary, Mode=OneWay, Converter={StaticResource UiTextConverter}}" />
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind PortsSummary, Mode=OneWay, Converter={StaticResource UiTextConverter}}" />
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind WarningsSummary, Mode=OneWay, Converter={StaticResource UiTextConverter}}" />
                                         <Expander x:Uid="Workload_DevContainersPage_004" i18n:Localization.Uid="Workload_DevContainersPage_004" >
                                             <ScrollViewer MaxHeight="160">
                                                 <TextBlock FontFamily="Consolas" FontSize="12" IsTextSelectionEnabled="True" Text="{x:Bind LifecycleLog, Mode=OneWay}" TextWrapping="Wrap" />
@@ -127,7 +132,7 @@
                 <TextBlock
                     HorizontalAlignment="Center"
                     Style="{ThemeResource BodyStrongTextBlockStyle}"
-                    Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource UiTextConverter}}"
+                    Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     TextAlignment="Center" />
             </StackPanel>
         </Grid>

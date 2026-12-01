@@ -30,6 +30,10 @@ public interface IAiProvider
     /// <summary>Sends one sanitized diagnostic prompt and returns the parsed diagnosis.</summary>
     Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct);
 
+    /// <summary>Sends a diagnostic prompt using the configuration captured before observation.</summary>
+    Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, AiChatConfiguration configuration, CancellationToken ct) =>
+        CompleteAsync(request, ct);
+
     /// <summary>Performs a lightweight provider-specific health check and returns a status message.</summary>
     Task<string> TestAsync(CancellationToken ct);
 }
@@ -38,7 +42,8 @@ public interface IAiProvider
 public interface IAiDiagnosticsService
 {
     /// <summary>Collects sanitized evidence for the selected container without sending it.</summary>
-    Task<AiDiagnosticPreview> BuildPreviewAsync(ContainerInfo container, CancellationToken ct = default);
+    Task<AiDiagnosticPreview> BuildPreviewAsync(ContainerInfo container, CancellationToken ct = default,
+        IWslcService? sessionClient = null, bool includeActivity = true, string? sessionName = null);
 
     /// <summary>Sends a previously previewed prompt to the currently selected provider.</summary>
     Task<AiDiagnosis> DiagnoseAsync(AiPromptRequest request, CancellationToken ct = default);

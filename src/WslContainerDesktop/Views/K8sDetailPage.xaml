@@ -202,17 +202,19 @@
                     Orientation="Horizontal"
                     Spacing="8">
                     <Button
+                        AutomationProperties.Name="{x:Bind ApplyClusterChangesLabel.Text, Mode=OneWay}"
                         Command="{x:Bind ViewModel.ApplyKubeCommand}"
                         Style="{ThemeResource AccentButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE898;" />
-                            <TextBlock x:Uid="Workload_K8sDetailPage_018" i18n:Localization.Uid="Workload_K8sDetailPage_018"  />
+                            <TextBlock x:Name="ApplyClusterChangesLabel" x:Uid="Workload_K8sDetailPage_018" i18n:Localization.Uid="Workload_K8sDetailPage_018"  />
                         </StackPanel>
                     </Button>
-                    <Button Command="{x:Bind ViewModel.RefreshAllCommand}">
+                    <Button Command="{x:Bind ViewModel.RefreshAllCommand}"
+                        AutomationProperties.Name="{x:Bind ReloadK8sDetailLabel.Text, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                            <TextBlock x:Uid="Workload_K8sDetailPage_019" i18n:Localization.Uid="Workload_K8sDetailPage_019"  />
+                            <TextBlock x:Name="ReloadK8sDetailLabel" x:Uid="Workload_K8sDetailPage_019" i18n:Localization.Uid="Workload_K8sDetailPage_019"  />
                         </StackPanel>
                     </Button>
                     <ProgressRing
@@ -262,10 +264,11 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Button Grid.Row="0" Command="{x:Bind ViewModel.RefreshLogsCommand}">
+                <Button Grid.Row="0" Command="{x:Bind ViewModel.RefreshLogsCommand}"
+                    AutomationProperties.Name="{x:Bind RefreshK8sLogsLabel.Text, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                        <TextBlock x:Uid="Workload_K8sDetailPage_020" i18n:Localization.Uid="Workload_K8sDetailPage_020"  />
+                        <TextBlock x:Name="RefreshK8sLogsLabel" x:Uid="Workload_K8sDetailPage_020" i18n:Localization.Uid="Workload_K8sDetailPage_020"  />
                     </StackPanel>
                 </Button>
                 <Border

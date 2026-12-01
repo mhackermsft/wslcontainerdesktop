@@ -24,6 +24,24 @@ namespace WslContainerDesktop.Tests.Services;
 public sealed class RestartSuppressionStateTests
 {
     [Fact]
+    public void StopIntentAndResumeTokensAreScopedByEngineAndSession()
+    {
+        var state = new RestartSuppressionState();
+        var first = AutomationSessionOwner.Capture(@"C:\WSL\wslc.exe", new("first"));
+        var otherCase = AutomationSessionOwner.Capture(@"c:\wsl\WSLC.exe", new("FIRST"));
+        var otherEngine = AutomationSessionOwner.Capture(@"C:\Other\wslc.exe", new("first"));
+        state.Suppress("web", first);
+
+        Assert.True(state.IsSuppressed("/web", first));
+        Assert.False(state.IsSuppressed("web", otherCase));
+        Assert.False(state.IsSuppressed("web", otherEngine));
+        Assert.False(state.IsSuppressed("web"));
+        Assert.False(state.CompleteExplicitStart(state.CaptureExplicitStart("web", owner: otherCase), true));
+        Assert.True(state.IsSuppressed("web", first));
+        Assert.True(state.CompleteExplicitStart(state.CaptureExplicitStart("web", owner: first), true));
+    }
+
+    [Fact]
     public void StopDuringIdentityResolutionWins()
     {
         var state = new RestartSuppressionState();
@@ -33,6 +51,28 @@ public sealed class RestartSuppressionStateTests
         var token = state.CaptureExplicitStart("app", version);
         Assert.False(state.CompleteExplicitStart(token, true));
         Assert.True(state.IsSuppressed("app"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StartWaitsForPendingStopToComplete(bool stopSucceeded)
+    {
+        var state = new RestartSuppressionState();
+        var owner = AutomationSessionOwner.Capture(@"C:\WSL\wslc.exe", new("first"));
+        var other = AutomationSessionOwner.Capture(@"C:\WSL\wslc.exe", new("other"));
+        var pending = state.BeginPendingStop("app", owner, "id");
+
+        Assert.True(state.HasSuppressedContainersFor(owner));
+        Assert.False(state.HasSuppressedContainersFor(other));
+        Assert.Throws<RestartSuppressionState.StartBlockedException>(() => state.ThrowIfPendingStop("app", owner));
+        state.ThrowIfPendingStop("app", other);
+
+        state.CompletePendingStop(pending, stopSucceeded);
+        state.ThrowIfPendingStop("app", owner);
+        var token = state.CaptureExplicitStart("app", owner: owner);
+        Assert.Equal(stopSucceeded, state.CompleteExplicitStart(token, true));
+        Assert.False(state.IsSuppressed("app", owner));
     }
 
     [Theory]

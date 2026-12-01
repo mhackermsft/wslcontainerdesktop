@@ -22,7 +22,15 @@ namespace WslContainerDesktop.Services;
 /// <summary>
 /// Reports the outcome of a dev container supervisor operation in a UI-friendly form.
 /// </summary>
-public sealed record DevContainerOperationResult(bool Success, string Detail);
+public sealed record DevContainerOperationResult(bool Success, string Detail)
+{
+    /// <summary>Inputs for a localized successful-start message.</summary>
+    public sealed record StartDetails(string WorkspaceName, string TargetName, bool UsesCompose);
+
+    /// <summary>Present when this result represents a started Dev Container.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StartDetails? Started { get; init; }
+}
 
 /// <summary>
 /// Defines operations that manage dev container sessions from the desktop app.
@@ -48,5 +56,5 @@ public interface IDevContainerSupervisor
     /// <summary>
     /// Opens terminal for the user.
     /// </summary>
-    void OpenTerminal(DevContainerConfig config, string containerId);
+    Task OpenTerminalAsync(DevContainerConfig config, string containerId, CancellationToken ct = default);
 }

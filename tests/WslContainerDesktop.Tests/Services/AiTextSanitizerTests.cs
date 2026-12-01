@@ -305,7 +305,7 @@ public sealed class AiTextSanitizerTests
                 ? Task.FromResult(new WslcCapabilities("synthetic-wslc", null, new Dictionary<WslcFeature, WslcCapability>()))
                 : throw new InvalidOperationException("Unexpected capability call"));
         var diagnostics = new AiDiagnosticsService(wslc, activity, h.Settings, capabilities, [],
-            NullLogger<AiDiagnosticsService>.Instance);
+            NullLogger<AiDiagnosticsService>.Instance, h.EndpointGuard);
         var preview = await diagnostics.BuildPreviewAsync(new ContainerInfo
         {
             Id = "synthetic-id", Name = "ordinary-app", StateValue = (int)ContainerState.Stopped,
