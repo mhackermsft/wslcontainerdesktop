@@ -27,6 +27,12 @@ where the signed MSIX and installation steps live.
   metadata is reported for review. Changing an existing container's native policy
   requires recreation, not a stop/start.
 
+### Fixed
+
+- Invalid CPU limits from Run options and Compose imports are rejected before container creation
+  with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
+  unchanged, including values at its nanoCPU boundary.
+
 ## [2.5.0] — 2026-12-01
 
 ### Security

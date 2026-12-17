@@ -53,8 +53,9 @@ resource guards do not catch every runtime property, layout or state-retention e
 
 ### Automated checks
 
-Run from the repository root on Windows, using the x64 .NET SDK accepted by
-`global.json`:
+Run from the repository root on Windows, using a compatible x64 .NET 10 or later SDK
+published at least 7 days ago. There is no repository SDK version pin; check
+`dotnet --version` against Microsoft's release metadata before building:
 
 ```powershell
 $tests = 'tests\WslContainerDesktop.Tests\WslContainerDesktop.Tests.csproj'

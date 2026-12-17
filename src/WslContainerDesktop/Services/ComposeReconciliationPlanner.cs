@@ -282,7 +282,17 @@ public static class ComposeReconciliationPlanner
             var fingerprint = string.Empty;
             if (request.Operation == ComposeLifecycleOperation.Up && !excess)
             {
-                try { fingerprint = FingerprintValidated(validatedProject.Value, service); }
+                try
+                {
+                    service.Options.ValidateCpuLimit();
+                    fingerprint = FingerprintValidated(validatedProject.Value, service);
+                }
+                catch (ArgumentException ex)
+                {
+                    result.Add(new(service, name, fingerprint, ComposeServiceChange.Incompatible,
+                        ComposeServiceAction.Blocked, ex.Message, container?.Id));
+                    continue;
+                }
                 catch (InvalidOperationException)
                 {
                     result.Add(new(service, name, fingerprint, ComposeServiceChange.Incompatible,
