@@ -43,11 +43,17 @@ jobs:
         shell: pwsh
         run: ./tests/Install.Tests.ps1
 
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
-        with:
-          # Pin the October 13 SDK/runtime release to honor the seven-day dependency-age policy.
-          global-json-file: global.json
+      - name: Check SDK installer
+        shell: pwsh
+        run: ./tests/DotnetSdk.Tests.ps1
+
+      - name: Install a .NET SDK at least seven days old
+        shell: pwsh
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'dotnet-age-checked'
+          ./build/Install-AgedDotnetSdk.ps1 -InstallDirectory $install
+          $install | Out-File $env:GITHUB_PATH -Append
+          "DOTNET_ROOT=$install" | Out-File $env:GITHUB_ENV -Append
 
       - name: Resolve version
         id: ver

@@ -31,6 +31,25 @@ public sealed class ComposePreviewLocalizationTests : IDisposable
     private readonly Dictionary<string, string> _english = ReadCatalog("en-US");
     private readonly Dictionary<string, string> _chinese = ReadCatalog("zh-Hans");
 
+    [Fact]
+    public void CpuValidationFollowsLanguageSwitchWithoutChangingTheRequestedLimit()
+    {
+        var options = new RunContainerOptions { Image = "fixture", CpuLimit = "NaN" };
+        foreach (var language in new[] { "en-US", "zh-Hans", "en-US" })
+        {
+            ConfigureLanguage(language);
+            var catalog = language == "zh-Hans" ? _chinese : _english;
+            var error = Assert.Throws<ArgumentException>(() => options.ToArguments());
+            Assert.Equal(string.Format(CultureInfo.InvariantCulture, catalog["CpuLimit_Invalid"], "NaN"),
+                error.Message);
+            var composeError = Assert.Throws<ComposeConfigurationException>(() =>
+                ComposeImporter.ParseProject("services: {web: {image: fixture, cpus: NaN}}"));
+            Assert.Equal(string.Format(CultureInfo.InvariantCulture, catalog["CpuLimit_ComposeInvalid"],
+                "web", error.Message), composeError.Message);
+            Assert.Equal("NaN", options.CpuLimit);
+        }
+    }
+
     [Theory]
     [InlineData("en-US", ComposeServiceAction.Create)]
     [InlineData("zh-Hans", ComposeServiceAction.Create)]

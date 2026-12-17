@@ -245,6 +245,36 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Assert.Contains(_stub.Invocations(_stub.Quiet), command => command.Contains("--restart " + policy, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvalidCpuLimitDoesNotInvokeEngine(bool create)
+    {
+        var service = Service(_stub.Quiet);
+        var options = new RunContainerOptions { Image = "fixture", CpuLimit = "NaN" };
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            create ? service.CreateContainerAsync(options) : service.RunContainerAsync(options));
+
+        Assert.Empty(_stub.Invocations(_stub.Quiet));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CpuLimitValidationDoesNotMaskEngineFailuresOrRetry(bool create)
+    {
+        var service = Service(_stub.Fail);
+        var options = new RunContainerOptions { Image = "fixture", CpuLimit = "0.5" };
+
+        var result = await (create ? service.CreateContainerAsync(options) : service.RunContainerAsync(options));
+
+        Assert.False(result.Success);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("Volume not found", result.StandardError.Trim());
+        Assert.Contains("--cpus 0.5", Assert.Single(_stub.Invocations(_stub.Fail)));
+    }
+
     [Fact]
     public async Task ManagedDefaultAliasUsesDefaultSessionStopIntentWhileKeepingExplicitEngineTarget()
     {

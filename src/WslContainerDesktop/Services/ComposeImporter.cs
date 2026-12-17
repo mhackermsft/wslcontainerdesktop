@@ -437,6 +437,12 @@ public static partial class ComposeImporter
         MergeEnvFiles(options, svc.Child("env_file"), baseDirectory);
         ApplyNetwork(options, svc);
         ApplyResourceLimits(options, svc);
+        try { options.ValidateCpuLimit(); }
+        catch (ArgumentException ex)
+        {
+            throw new ComposeConfigurationException(UiText.Get("CpuLimit_ComposeInvalid",
+                "Service '{0}': {1}", serviceName, ex.Message));
+        }
         ApplyRuntimeOptions(options, svc);
 
         var build = ParseBuild(svc.Child("build"), baseDirectory);

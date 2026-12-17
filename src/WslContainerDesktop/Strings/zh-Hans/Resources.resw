@@ -12081,6 +12081,8 @@ License: {2} — {3}
   <data name="RestartPolicy_AlwaysHelp" xml:space="preserve"><value>容器退出后由 WSLC 重启。手动停止后会暂停重启，直到再次启动容器或重启 WSLC 会话。</value></data>
   <data name="RestartPolicy_UnlessStoppedHelp" xml:space="preserve"><value>容器退出后由 WSLC 重启，除非您已手动停止容器。关闭此应用后仍然有效。</value></data>
   <data name="RestartPolicy_FlagHelp" xml:space="preserve"><value>退出后的重启由 WSLC 负责，因此只要 WSLC 会话仍在运行，就可以关闭桌面应用。默认为“无”。“失败时重启”可限制重试次数；留空或设为 0 表示不限次数。非“无”策略不能与“退出时删除（--rm）”同时使用。健康检查自动修复是单独的应用管理设置。</value></data>
+  <data name="CpuLimit_Invalid" xml:space="preserve"><value>CPU 限制“{0}”无效。请使用不带正负号或指数的十进制数，以英文句点作为小数点（例如 0.5），数值至少为 0.000000001 CPU 且小于 9223372036.854776 CPU；不支持舍入后达到上限的值。留空可使用引擎默认值。</value></data>
+  <data name="CpuLimit_ComposeInvalid" xml:space="preserve"><value>服务“{0}”：{1}</value></data>
   <data name="RestartPolicy_Invalid" xml:space="preserve"><value>重启策略必须为 no、always、unless-stopped 或 on-failure[:max-retries]，其中重试次数必须为非负整数。</value></data>
   <data name="RestartPolicy_RemoveConflict" xml:space="preserve"><value>退出时删除（--rm）不能与 no 以外的重启策略同时使用。</value></data>
   <data name="RestartPolicy_PreviewNone" xml:space="preserve"><value>未请求重启策略。</value></data>

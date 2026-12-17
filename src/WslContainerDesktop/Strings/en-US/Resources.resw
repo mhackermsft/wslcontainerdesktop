@@ -12081,6 +12081,8 @@ Processes: {4}</value>
   <data name="RestartPolicy_AlwaysHelp" xml:space="preserve"><value>WSLC restarts the container after it exits. A manual stop pauses restarts until it is started again or the WSLC session restarts.</value></data>
   <data name="RestartPolicy_UnlessStoppedHelp" xml:space="preserve"><value>WSLC restarts the container after it exits, unless you explicitly stop it. Works while this app is closed.</value></data>
   <data name="RestartPolicy_FlagHelp" xml:space="preserve"><value>WSLC owns exit restarts, so the desktop app can be closed while the WSLC session is running. None is the default. On failure can limit retries; blank or 0 is unlimited. A non-None policy cannot be combined with Remove when it exits (--rm). Health-check auto-heal is a separate app-owned setting.</value></data>
+  <data name="CpuLimit_Invalid" xml:space="preserve"><value>CPU limit '{0}' is invalid. Use a decimal point without a sign or exponent (for example, 0.5), at least 0.000000001 CPUs and below 9223372036.854776 CPUs; values rounding to the upper bound are not supported. Leave it blank for the engine default.</value></data>
+  <data name="CpuLimit_ComposeInvalid" xml:space="preserve"><value>Service '{0}': {1}</value></data>
   <data name="RestartPolicy_Invalid" xml:space="preserve"><value>Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count.</value></data>
   <data name="RestartPolicy_RemoveConflict" xml:space="preserve"><value>Remove on exit (--rm) cannot be combined with a restart policy other than no.</value></data>
   <data name="RestartPolicy_PreviewNone" xml:space="preserve"><value>No restart policy is requested.</value></data>

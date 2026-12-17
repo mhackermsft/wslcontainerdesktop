@@ -266,7 +266,7 @@ above with a newer release — it updates in place.
 |-------------|-------|
 | **Windows 10 or Windows 11** | WSL containers run on both. The package targets Windows 10 version 1809 (build 17763) or later; development and testing happen mainly on Windows 11, so Windows 10 is less tested. |
 | **WSL 3.1 or later** | Provides `wslc.exe` and native restart policies (default path: `C:\Program Files\WSL\wslc.exe`; the `container.exe` alias is also accepted). Install or update with `wsl --update`. WSL below 3.1 requires an older WSL Container Desktop release. |
-| **.NET 10 SDK** | Needed to build and run from source. |
+| **.NET 10 or later SDK** | Needed to build and run from source. Use a compatible SDK published at least 7 days ago; there is no repository SDK version pin. Verify its publication date in [Microsoft's release metadata](https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json). |
 | **Windows App SDK** tooling | Installed with recent Visual Studio workloads. |
 | **Azure CLI** *(optional)* | Only for the "Add from Azure" registry feature. |
 | **AI provider** *(optional)* | Only for the AI assistant & diagnostics (off by default). Use **GitHub Copilot CLI** (signed in), an **Azure OpenAI** endpoint + API key, any **OpenAI-compatible** endpoint (configurable base URL; API key optional for local servers), or run locally with **Ollama** (**Set up Ollama** downloads the `ollama/ollama:latest` image if you don't have it). |

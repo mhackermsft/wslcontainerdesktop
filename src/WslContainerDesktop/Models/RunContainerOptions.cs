@@ -78,6 +78,27 @@ public sealed class RunContainerOptions
     /// <summary>CPU limit (compose <c>cpus</c> / <c>deploy.resources.limits.cpus</c>, maps to <c>--cpus</c>).</summary>
     public string? CpuLimit { get; set; }
 
+    /// <summary>Checks the WSLC 3.1 fixed-point CPU syntax and double-to-nanoCPU conversion bounds.</summary>
+    internal void ValidateCpuLimit()
+    {
+        if (string.IsNullOrWhiteSpace(CpuLimit))
+            return;
+
+        var value = CpuLimit.Trim();
+        var parsed = double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var cpus);
+        var nanoCpus = cpus * 1_000_000_000d;
+        // Match std::from_chars(chars_format::fixed), not locale-specific or exponent syntax.
+        // Keep the original text: the engine, not the app, truncates fractional nanoCPUs.
+        if (value.Any(c => c is not (>= '0' and <= '9') and not '.') ||
+            !parsed || !double.IsFinite(nanoCpus) ||
+            nanoCpus < 1d || nanoCpus >= 9_223_372_036_854_775_808d)
+        {
+            throw new ArgumentException(UiText.Get("CpuLimit_Invalid",
+                "CPU limit '{0}' is invalid. Use a decimal point without a sign or exponent (for example, 0.5), at least 0.000000001 CPUs and below 9223372036.854776 CPUs; values rounding to the upper bound are not supported. Leave it blank for the engine default.",
+                CpuLimit));
+        }
+    }
+
     /// <summary>Memory limit e.g. "512M" (compose <c>mem_limit</c> / <c>deploy.resources.limits.memory</c>, maps to <c>--memory</c>).</summary>
     public string? MemoryLimit { get; set; }
 
@@ -259,6 +280,7 @@ public sealed class RunContainerOptions
 
     private List<string> BuildArguments(bool create, IReadOnlyList<string>? healthArguments)
     {
+        ValidateCpuLimit();
         if (RestartPolicy is not null && !IsValidRestartPolicy(RestartPolicy))
             throw new ArgumentException(UiText.Get("RestartPolicy_Invalid",
                 "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));

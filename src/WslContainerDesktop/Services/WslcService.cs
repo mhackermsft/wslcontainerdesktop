@@ -594,6 +594,7 @@ public sealed class WslcService(
     public async Task<CommandResult> RunContainerAsync(RunContainerOptions options, CancellationToken ct = default,
         long maximumStopVersion = long.MaxValue)
     {
+        options.ValidateCpuLimit();
         var startVersion = Math.Min(suppression.Version, maximumStopVersion);
         using var sessionSelection = sessionContext?.LockSelection();
         await using var runtimeMutation = aiRuntimeGuard is not null && IsLocalRuntimeCandidate(options)
@@ -679,6 +680,7 @@ public sealed class WslcService(
     /// </summary>
     public async Task<CommandResult> CreateContainerAsync(RunContainerOptions options, CancellationToken ct = default)
     {
+        options.ValidateCpuLimit();
         using var sessionSelection = sessionContext?.LockSelection();
         await using var runtimeMutation = aiRuntimeGuard is not null && IsLocalRuntimeCandidate(options)
             ? await aiRuntimeGuard.AcquireAsync(ct).ConfigureAwait(false) : null;

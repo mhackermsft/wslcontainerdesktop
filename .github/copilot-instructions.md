@@ -28,7 +28,9 @@ in its own right, independent of how reputable the publisher is or how badly a f
 ## Environment & build
 
 - **Requires Windows 11** with WSL/wslc 3.1 or later (`wslc.exe`, default
-  `C:\Program Files\WSL\wslc.exe`) and the **.NET 10 SDK**. The app cannot fully build on Linux —
+  `C:\Program Files\WSL\wslc.exe`) and a compatible **.NET 10 or later SDK published at least
+  7 days ago**. There is no repository SDK version pin; verify the selected SDK's publication date
+  from Microsoft's release metadata before building. The app cannot fully build on Linux —
   the WindowsAppSDK XAML compiler step requires Windows.
 - Work from `src\WslContainerDesktop`. Always target the **x64** platform.
 - **Build:** `dotnet build -c Debug -p:Platform=x64`
