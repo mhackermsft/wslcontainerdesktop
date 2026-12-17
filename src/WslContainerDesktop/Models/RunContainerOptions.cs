@@ -15,6 +15,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Text;
+using System.Globalization;
+using WslContainerDesktop.Services;
 
 namespace WslContainerDesktop.Models;
 
@@ -29,6 +31,8 @@ public sealed class RunContainerOptions
     public bool Detached { get; set; } = true;
     /// <summary>Gets or sets a value indicating whether the remove on exit flag is set.</summary>
     public bool RemoveOnExit { get; set; }
+    /// <summary>Native --restart value. Null preserves legacy app-owned Compose policies.</summary>
+    public string? RestartPolicy { get; set; }
     /// <summary>Gets or sets a value indicating whether this value is interactive.</summary>
     public bool Interactive { get; set; }
 
@@ -44,6 +48,11 @@ public sealed class RunContainerOptions
     /// a property, so it is not persisted with run profiles.
     /// </summary>
     public bool WaitsForTerminalInput() => Interactive && !Detached;
+
+    internal static bool IsValidRestartPolicy(string value) =>
+        value is "no" or "always" or "unless-stopped" or "on-failure" ||
+        value.StartsWith("on-failure:", StringComparison.Ordinal) &&
+        int.TryParse(value["on-failure:".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     /// <summary>Gets or sets a value indicating whether the all gpus flag is set.</summary>
     public bool AllGpus { get; set; }
@@ -190,6 +199,7 @@ public sealed class RunContainerOptions
         Name = Name,
         Detached = Detached,
         RemoveOnExit = RemoveOnExit,
+        RestartPolicy = RestartPolicy,
         Interactive = Interactive,
         AllGpus = AllGpus,
         NeverPull = NeverPull,
@@ -249,7 +259,18 @@ public sealed class RunContainerOptions
 
     private List<string> BuildArguments(bool create, IReadOnlyList<string>? healthArguments)
     {
+        if (RestartPolicy is not null && !IsValidRestartPolicy(RestartPolicy))
+            throw new ArgumentException(UiText.Get("RestartPolicy_Invalid",
+                "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));
+        if (RemoveOnExit && RestartPolicy is not (null or "no"))
+            throw new ArgumentException(UiText.Get("RestartPolicy_RemoveConflict",
+                "Remove on exit (--rm) cannot be combined with a restart policy other than no."));
         var args = new List<string> { create ? "create" : "run" };
+        if (RestartPolicy is not null)
+        {
+            args.Add("--restart");
+            args.Add(RestartPolicy);
+        }
         if (NeverPull)
         {
             args.Add("--pull");

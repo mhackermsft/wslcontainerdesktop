@@ -363,7 +363,11 @@ public static class DockerRunParser
                 warnings.Add($"'--env-file {value}' isn't read on import; add the variables manually. Skipped.");
                 break;
             case "--restart":
-                warnings.Add($"'--restart {value}' isn't part of a run profile (managed via Compose). Skipped.");
+                if (RunContainerOptions.IsValidRestartPolicy(value))
+                    options.RestartPolicy = value;
+                else
+                    warnings.Add(UiText.Get("RestartPolicy_Invalid",
+                        "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));
                 break;
             case "--memory-swap":
             case "--platform":

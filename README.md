@@ -6,7 +6,7 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
   <img alt="WinUI 3" src="https://img.shields.io/badge/WinUI-3-0078D6?logo=windows&logoColor=white">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white">
   <img alt="Windows 10 | 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white">
-  <img alt="WSL 3.0.1+" src="https://img.shields.io/badge/WSL-3.0.1%2B-0078D6?logo=linux&logoColor=white">
+  <img alt="WSL 3.1+" src="https://img.shields.io/badge/WSL-3.1%2B-0078D6?logo=linux&logoColor=white">
   <img alt="License GPLv3" src="https://img.shields.io/badge/license-GPLv3-blue">
 </p>
 
@@ -14,8 +14,8 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 > **WSL containers are generally available.** Microsoft announced general availability on
 > September 29, 2026 — read [**WSL containers is now generally available**](https://blogs.windows.com/windowsdeveloper/2026/09/29/wsl-containers-now-generally-available/)
 > on the Windows Developer Blog, and the [WSL containers architecture deep dive](https://devblogs.microsoft.com/commandline/wslc-architecture-deep-dive/).
-> Starting with this release, **WSL Container Desktop requires WSL 3.0.1 or later** (the GA release);
-> the 2.9.x preview builds are no longer supported. See [Getting started](#getting-started).
+> **WSL Container Desktop now requires WSL 3.1 or later.** Run `wsl --update` before using this release.
+> To keep using WSL below 3.1, install an older release of WSL Container Desktop. See [Getting started](#getting-started).
 
 > [!IMPORTANT]
 > **This is an independent, community project. It is not a Microsoft product**, and it is not affiliated with, endorsed by, or supported by Microsoft. See the [Disclaimer](#-disclaimer--no-warranty) below before you build or run it.
@@ -39,7 +39,7 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 
 ## Highlights
 
-- **Full container lifecycle** — run, start, stop, restart, kill, remove, prune, logs, exec terminal, attach, export, inspect, and live stats — built on the complete WSL 3.0.1 `wslc` command set, including native restart, `--mount`, `--stop-timeout`, and network connect/disconnect.
+- **Full container lifecycle** — run, start, stop, restart, kill, remove, prune, logs, exec terminal, attach, export, inspect, and live stats — built on the WSL 3.1 `wslc` command set, including native restart policies, `--mount`, `--stop-timeout`, and network connect/disconnect.
 - **Docker Compose** — import a `docker-compose.yml` and bring a whole multi-service stack **up / down / restart as a unit**, with dependency ordering, health/exit gating, and auto-heal. The desktop app acts as the orchestration layer above `wslc` — see [Docker Compose compatibility](#docker-compose-compatibility) for exactly what is and isn't supported.
 - **Images, volumes, networks** — pull or push all tags, build, tag, inspect, prune, save/load image archives, import filesystem tarballs, and manage network driver options, all from a clean Fluent UI.
 - **Templates gallery** — a catalog of curated stacks: databases, web tools, **Azure emulators** (Azurite, Cosmos DB, Service Bus, Event Hubs), developer sandboxes, and multi-service Compose projects. **Launch** uses sensible defaults; Compose stacks show a compatibility review before deployment. A template can be launched more than once — each repeat gets its own name, ports and volumes — and Remove asks which deployment to remove. A per-card **Settings** button lets you configure first, and your choices are remembered for next time.
@@ -177,15 +177,15 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 ## Getting started
 
 > [!IMPORTANT]
-> **WSL Container Desktop requires WSL 3.0.1 or later** — the release in which
-> [WSL containers became generally available](https://blogs.windows.com/windowsdeveloper/2026/09/29/wsl-containers-now-generally-available/).
-> The 2.9.x preview builds are no longer supported. Check the installed version:
+> **WSL Container Desktop requires WSL 3.1 or later**, including native container restart policies.
+> **If you cannot upgrade WSL, use an older release of WSL Container Desktop.**
+> Check the installed version:
 >
 > ```powershell
 > wsl --version
 > ```
 >
-> If it is older than 3.0.1, update from the regular (stable) channel — the `--pre-release` flag is
+> If it is older than 3.1, update from the regular (stable) channel — the `--pre-release` flag is
 > no longer needed:
 >
 > ```powershell
@@ -193,7 +193,7 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 > ```
 >
 > When the app finds an older WSL, no `wslc.exe`, or WSL containers turned off by your
-> organization's policy, it shows a **WSL 3.0.1 or later is required** screen with **Update WSL** and
+> organization's policy, it shows a **WSL 3.1 or later is required** screen with **Update WSL** and
 > **Re-check** buttons instead of the container pages. Settings, the WSL engine page, About, and
 > Kubernetes stay available.
 
@@ -256,7 +256,7 @@ check by hand, under **Settings → About**. You can also still update manually 
 above with a newer release — it updates in place.
 
 > [!NOTE]
-> The package is **self-signed**. The steps above trust the included certificate so Windows will accept it; you can inspect the `.cer` first (right-click → Open). You still need **WSL 3.0.1 or later** (below) installed for the app to do anything.
+> The package is **self-signed**. The steps above trust the included certificate so Windows will accept it; you can inspect the `.cer` first (right-click → Open). You still need **WSL 3.1 or later** (below) installed.
 
 ### Option B: Build from source
 
@@ -265,7 +265,7 @@ above with a newer release — it updates in place.
 | Requirement | Notes |
 |-------------|-------|
 | **Windows 10 or Windows 11** | WSL containers run on both. The package targets Windows 10 version 1809 (build 17763) or later; development and testing happen mainly on Windows 11, so Windows 10 is less tested. |
-| **WSL 3.0.1 or later** | The generally available release that provides `wslc.exe` (default path: `C:\Program Files\WSL\wslc.exe`; the `container.exe` alias next to it is also accepted). Install or update with `wsl --update`. The 2.9.x preview builds are not supported. |
+| **WSL 3.1 or later** | Provides `wslc.exe` and native restart policies (default path: `C:\Program Files\WSL\wslc.exe`; the `container.exe` alias is also accepted). Install or update with `wsl --update`. WSL below 3.1 requires an older WSL Container Desktop release. |
 | **.NET 10 SDK** | Needed to build and run from source. |
 | **Windows App SDK** tooling | Installed with recent Visual Studio workloads. |
 | **Azure CLI** *(optional)* | Only for the "Add from Azure" registry feature. |
@@ -278,7 +278,7 @@ Install or update WSL from an elevated PowerShell prompt:
 wsl --update
 ```
 
-Confirm WSL is version `3.0.1` or later and the engine is present:
+Confirm WSL is version `3.1` or later and the engine is present:
 
 ```powershell
 wsl --version
@@ -349,9 +349,10 @@ Or open `WslContainerDesktop.slnx` in Visual Studio 2022/2026, select the **x64*
 ### Containers
 - Live list with color-coded state (green = running) and inline row actions.
 - **Run a container** from a rich dialog: image, name, ports, environment variables, volumes, network, `--rm`, `-d`, `-i`, `--gpus all`, a **stop timeout** (`--stop-timeout`, `-1` = wait indefinitely), and a custom command. A **registry selector** qualifies bare image names. Long-form mounts imported from `docker run --mount …` are passed to the engine as native `--mount` options.
+- **Restart policy at creation** — choose **None** (default), **On failure**, **Always**, or **Unless stopped** in the Run dialog. On failure optionally limits retries; blank or `0` is unlimited. WSLC owns exit restarts while its session runs, even with the desktop closed. Restart policies other than None cannot use **Remove when it exits (--rm)**. Saved profiles and pasted `docker run --restart` commands retain the choice.
 - Start, Stop, Restart (native `wslc restart`, which also starts a stopped container), Kill, Remove, and Prune stopped. The terminal button opens a new shell in the container. Less common actions are in the **⋯** menu (on the container's page and on each row): **Export filesystem…** to a tar file, and — while the container is running — **Attach to main process…**, which connects a terminal to the container's main process instead of a new shell. Attach is confirmed first, because Ctrl+C there usually stops the container. Actions that can't work right now (for example **Kill** on a stopped container, or opening a port that isn't published) are hidden.
 - A **Size** column shows each container's writable layer; hover it to see the virtual size, which also counts the image layers.
-- **Health &amp; auto-heal** — observe native engine health, configure an app-owned command or host-side **TCP** probe, and choose an independent restart budget. Compose shell checks use native run/create health flags; exec-form `CMD` checks, TCP probes, and `start_interval` (not offered by WSL 3.0.1) use app probes. Native health does not imply auto-restart: watchdog restart decisions remain app-owned. Health appears in badges and the tray; desired settings persist, and editing an existing container never silently recreates it.
+- **Health &amp; auto-heal** — observe native engine health, configure an app-owned command or host-side **TCP** probe, and choose an independent restart budget. Compose shell checks use native run/create health flags; exec-form `CMD` checks, TCP probes, and unsupported or unknown `start_interval` use app probes. Health-check failure does not trigger a native exit restart: health auto-heal remains app-owned. Health appears in badges and the tray; desired settings persist, and editing an existing container never silently recreates it.
 - Click a container for a **full-page detail view** with tabs:
   - **Logs** — live streaming output with auto-scroll and wrap toggle, optional **timestamps** (the clock button), plus **search** (with match count and next/previous navigation), **filter to matching lines only**, **error/warning highlighting**, **export to a text file**, and clear.
   - **Summary** — id, state, image, ports, IP, network, start time, command, env vars, mounts, and writable/root-filesystem size.
@@ -366,15 +367,38 @@ File downloads and background drag-out staging reject Windows-unsafe filenames, 
 existing host symbolic links. Choose a destination below the drive or share root. Opened files
 remain untrusted; read-only marking does not make their contents safe.
 
+#### Changing an existing container's restart policy
+
+WSLC 3.1 applies `--restart` only when a container is created; it has no command to update that
+policy in place. Stopping and starting a container, or editing a saved profile, does not change
+the existing container's policy.
+
+For a **standalone container**, use **⋯ → Save as run profile** to capture its recoverable settings,
+including the native policy and retry limit. Review all capture warnings. Back up important data
+outside named volumes or bind mounts before removing the original: its writable layer is lost on
+removal, and a profile is not a filesystem backup. Then stop/remove the original without deleting
+its volumes, open **Run a container**, select the saved profile and choose the new **Restart policy**.
+Review the image, command, ports, storage and other settings before running the replacement.
+Names and published ports must be free; the app does not perform an atomic replace/rollback.
+Unknown restart metadata is reported, not silently captured as None.
+
+For a **Compose service**, edit `restart:` in the source file (for example `restart: on-failure:3`),
+reimport using the **same project name**, and choose **Review and apply**. Confirm the reviewed
+container recreation and writable-layer warning. **Import only** saves desired settings without
+changing the running container; **Restart** keeps the existing applied configuration.
+Existing projects using legacy app-owned policies are not silently migrated. See
+[Compose policy changes](docs/COMPOSE-RECONCILIATION.md#changing-a-native-restart-policy).
+
 ### Docker Compose
 - **Import a `docker-compose.yml`** (file picker) to create a **Compose project** — the app parses a large subset of the Compose spec into a service dependency graph.
 - **Apply / Down / Restart**, for the whole stack or selected services from **Manage services**. Repeated **up** keeps unchanged running containers and selectively recreates changed configuration/images; **restart** only stop/starts existing containers and does not apply edits. Targeted apply includes required dependencies, with health/exit gating, project-scoped resources and service DNS aliases. Explicit rebuild is available for build-context edits.
-- **Auto-heal while the app runs** — restart policies, app-owned probes and auto-heal need the built-in watchdog. Native health checks are engine-owned and separately observed; health failure thresholds are not restart budgets.
+- **Native restart policies** — new imports map `restart:` to WSLC's engine-owned policy and exact retry limit. To change an existing service, [reimport and review its recreation](#changing-an-existing-containers-restart-policy); restarting it alone does not apply the change.
+- **Auto-heal while the app runs** — app-owned probes, health auto-heal and legacy Compose restart policies need the built-in watchdog. Native health checks are engine-owned and separately observed; health failure thresholds are not restart budgets.
 - **Down** stops and removes the project's containers and networks but preserves volumes; **Remove** additionally deletes the volumes the project created (like `docker compose down --volumes`).
 - Projects are **re-adopted on relaunch**, and the importer **warns about any unsupported keys** before you commit, so you always know what will and won't be honored.
 - See [Docker Compose compatibility](#docker-compose-compatibility) for the full feature matrix.
 - See [reconciliation semantics](docs/COMPOSE-RECONCILIATION.md) for plans, profiles, dependency restart conditions, image policies, preserved storage, and partial-failure behavior.
-- **Compatibility review before apply** — inspect active services, replicas, dependencies, storage, ports, networks, limits, native or app-owned health checks, and app-owned supervision. Supported, approximated, ignored and blocked settings have explanations; blockers cannot be overridden. Cancel changes no workload or saved deployment settings. Confirmation rechecks fresh evidence and rejects stale or expired reviews. See the [review and reusable approval API](docs/COMPOSE-COMPATIBILITY.md).
+- **Compatibility review before apply** — inspect active services, replicas, dependencies, storage, ports, networks, limits, native or app-owned health checks, and native or legacy restart-policy ownership. Supported, approximated, ignored and blocked settings have explanations; blockers cannot be overridden. Cancel changes no workload or saved deployment settings. Confirmation rechecks fresh evidence and rejects stale or expired reviews. See the [review and reusable approval API](docs/COMPOSE-COMPATIBILITY.md).
 - **Local scaling** — set `scale` / `deploy.replicas` or a saved per-service UI count. Reconciliation preserves unchanged instances and applies ownership-safe scale changes. See the [supported scaling subset](docs/COMPOSE-SCALING.md), including port/name conflicts and replicated dependency behavior.
 
 ### Dev containers
@@ -398,7 +422,7 @@ directory. Workspaces without host initialization commands are unaffected.
   - **Create image from exported files…** (`wslc import`) makes a new image from a `.tar` of files, usually one made with a container's **Export filesystem…**. Only the files are kept: the new image has no start command, environment variables or ports, so give it a command when you run it. You can name the new image; without a name it is listed as `<none>`.
 - **Check for updates** — compares each local image's digest against its registry and flags images that are behind with an **↓ Update** badge; click the badge (or use **Pull update** in the row's **⋯** menu) to pull the newer version. Containers already running from the old version keep using it until you recreate them.
 - Run a new container directly from an image.
-- **Saved run profiles** — save an image's ports/env/volumes/network/name/flags as a reusable, named profile, prefill the Run dialog from one, and launch it in one click from the image's **⋯ → Run profile** menu. Profiles persist across restarts. (For full multi-service orchestration, use the [Docker Compose](#docker-compose) page instead.)
+- **Saved run profiles** — save an image's ports/env/volumes/network/name/flags and restart policy as a reusable, named profile, prefill the Run dialog from one, and launch it in one click from the image's **⋯ → Run profile** menu. **Save as run profile** on an existing container also captures its native policy; incomplete inspect metadata produces a warning. Profiles persist across restarts and do not modify an existing container. (For full multi-service orchestration, use the [Docker Compose](#docker-compose) page instead.)
 - **Push** — choose the registry to push to, then the image's name inside it; the registry you choose always decides where it goes. The dialog checks that you're signed in to that registry (Azure registries are refreshed automatically) and links to the Registries page if you aren't. It starts from the image's own name without the registry it came from, and for Docker Hub adds your username, which Docker Hub requires. Your image on this PC keeps its existing names.
 - The Pull dialog includes a **registry selector** with a live "resolved reference" preview. **Build** keeps the image on this PC by default; if you have added registries, it can optionally name the image for one of them so it is ready to push.
 
@@ -465,13 +489,14 @@ directory. Workspaces without host initialization commands are unaffected.
   can wake an idle session. Before removing that runtime, the app disconnects a selected AI provider
   using its local address and stops its active requests. Providers using other addresses stay selected.
   The saved endpoint and model remain available if you explicitly select the provider again.
-- **Automatic actions need a session.** Existing health and restart rules, Compose projects, and
+- **Automatic actions need a session.** App-owned health and legacy restart rules, Compose projects, and
   automatic-start work pause normally when you stop their session, without an attention warning.
   Starting the session again resumes them and retries remembered starts automatically.
   The attention section appears only for issues that need help, not ordinary session stops.
   Older rules, projects, and automatic-start history without an owner stay paused until you assign them on the WSL Engine
-  page. Choices are saved across restarts. Health checks, restart policies, and Compose recovery
-  run in each available owning session.
+  page. Choices are saved across restarts. App-owned health checks, legacy restart policies, and
+  Compose recovery run in each available owning session. Native exit policies run inside WSLC,
+  independently of desktop monitoring and policy-ownership assignment.
   When restart-on-launch is enabled, running containers are tracked across available sessions.
   Monitoring can wake idle session VMs and increase power and resource use. If a session cannot
   be observed or an observation becomes stale, its actions pause and the app reports the problem.
@@ -644,12 +669,12 @@ The [versioned configuration corpus](docs/COMPOSE-CONFORMANCE.md) records tested
 
 ### Purpose & model — "desktop-as-daemon"
 
-The WSL container engine (`wslc`) has no built-in Compose command or restart-policy flag in WSL 3.0.1. Microsoft has [announced `wslc compose`](https://blogs.windows.com/windowsdeveloper/2026/09/29/wsl-containers-now-generally-available/) as its next focus, but it has not shipped yet. Until it does, **WSL Container Desktop acts as the orchestration layer above `wslc`**: it parses the Compose file, resolves dependencies, creates and connects each service to its networks and starts it, then supervises the result.
+The WSL container engine (`wslc`) has no built-in Compose command. **WSL Container Desktop acts as the orchestration layer above `wslc`**: it parses the Compose file, resolves dependencies, creates and connects each service to its networks and starts it, then supervises the result. Newly imported projects use WSL 3.1 native `--restart` policies, preserving `on-failure[:max-retries]` exactly rather than substituting the desktop watchdog's budget.
 
 The single most important consequence:
 
 > [!IMPORTANT]
-> **App-owned probes, restart policies and auto-heal work only while WSL Container Desktop is running.** Native health monitoring is a separate engine feature, not a restart policy: the engine keeps evaluating native health checks without the app, but an actual desktop close/reopen persistence trial has not been performed. Do not rely on this desktop tool for unattended recovery.
+> **Native exit restarts do not require the desktop to remain open, but do require the WSLC session to run.** App-owned probes and health auto-heal still require the app. Existing saved projects retain their legacy app-owned policies without silent migration; reimport and explicitly recreate containers to adopt native policies. A native restart policy reacts to process exit, not an unhealthy health check. Explicit stops use WSLC's selected policy semantics.
 
 This makes it ideal for **local development and testing** of multi-container apps — spin a stack up, iterate, tear it down — rather than for unattended production hosting.
 
@@ -741,10 +766,10 @@ Unimplemented Compose options are **skipped** with import warnings; invalid conf
 unsupported YAML syntax are **rejected**, not treated as a runnable partial project. CLI limitations below describe
 advertised help, not proof that hidden functionality is impossible:
 
-- **Low-level container options** — `cap_add` / `cap_drop`, arbitrary `devices`, `sysctls`, `privileged`, root-filesystem `read_only`, `init`, `pid` / `ipc`, `mac_address`, and `logging` drivers are not offered by WSL 3.0.1. GPU support and read-only volume mounts are separate supported options.
-- **Long-form volume sub-options** — `bind.create_host_path`, `volume.nocopy`, and `tmpfs.size` are rejected by WSL 3.0.1's `--mount`, so they are ignored with an import warning; the rest of a long-form volume entry is passed through as a native `--mount`.
+- **Low-level container options** — `cap_add` / `cap_drop`, arbitrary `devices`, `sysctls`, `privileged`, root-filesystem `read_only`, `init`, `pid` / `ipc`, `mac_address`, and `logging` drivers are not exposed by the app. GPU support and read-only volume mounts are separate supported options.
+- **Long-form volume sub-options** — `bind.create_host_path`, `volume.nocopy`, and `tmpfs.size` are not forwarded to the engine: they are ignored with an import warning; the rest of a long-form volume entry is passed through as a native `--mount`.
 - **Swarm** — local `scale` / `deploy.replicas` is supported, not Swarm scheduling, placement, replicated jobs, rolling updates or ingress/VIP routing. Only `deploy.mode: replicated` is accepted. Fixed host ports, explicit container names and unsafe network configurations cannot be multiplied; see [scaling limits](docs/COMPOSE-SCALING.md).
-- **Always-on restart after the app closes** — see the model note above.
+- **In-place restart-policy edits** — a native policy change requires container recreation, not stop/start. See [changing an existing container's policy](#changing-an-existing-containers-restart-policy). Native exit restarts do work with the desktop closed while the WSLC session runs; health auto-heal still requires the app.
 
 For the authoritative, line-by-line feature matrix (including exactly how each key is mapped), see the **Compose feature support** table in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#compose-feature-support).
 
@@ -798,8 +823,8 @@ Signing details and how to rotate the certificate are documented in [`build/READ
 WSL containers became generally available in **WSL 3.0.1** — see Microsoft's
 [GA announcement](https://blogs.windows.com/windowsdeveloper/2026/09/29/wsl-containers-now-generally-available/)
 and the [architecture deep dive](https://devblogs.microsoft.com/commandline/wslc-architecture-deep-dive/).
-WSL Container Desktop requires 3.0.1 or later and builds directly on the commands and flags that
-release provides; it no longer carries compatibility code for the 2.9.x preview builds.
+WSL Container Desktop now requires **3.1 or later** and uses its native restart policies.
+WSL below 3.1 requires an older desktop release.
 
 `wslc` mirrors the Docker CLI, so commands map cleanly (`list`, `images`, `run`, `pull`, `push`, `logs`, `exec`, `stats`, `volume`, `network`, `build`, `login`, `restart`, `events`, `save`, `load`, …). A few details this app accounts for:
 
@@ -808,8 +833,8 @@ release provides; it no longer carries compatibility code for the 2.9.x preview 
 - `prune` subcommands ask for confirmation unless given `--force`. The app has already asked you, so it always passes `--force`. `volume prune` needs `--all` to include named volumes.
 - The app never waits on the engine for input: prunes and deletes run with standard input closed, so an unexpected confirmation prompt fails with an explanation instead of leaving the page busy forever. **Keep STDIN open (-i)** therefore requires **Run in background (-d)**, and a Dockerfile path of `-` (read from stdin) is refused.
 - `wslc events` has no JSON output; the app parses its Docker-style text lines and skips any it can't read. Events speed up refreshes and feed the Activity page, but are never treated as proof of health.
-- `--health-start-interval` (Compose `start_interval`) is not offered by WSL 3.0.1. The app still checks the engine's help for it, so a later WSL that adds it is used natively; until then such checks run as app probes.
-- `wslc` has no `--add-host`, restart-policy, or Compose command: `extra_hosts` is applied after start, and restart policies and Compose orchestration are app-owned (see [Docker Compose compatibility](#docker-compose-compatibility)).
+- `--health-start-interval` (Compose `start_interval`) is optional beyond the WSL 3.1 baseline. The app checks the engine's help before using it natively; unsupported or unknown support selects app probes, and unknown support is diagnosed.
+- `wslc` has no `--add-host` or Compose command: `extra_hosts` is applied after start and Compose orchestration is app-owned. Exit restarts use native `--restart` for newly imported projects; saved legacy projects retain app ownership until explicitly replaced (see [Docker Compose compatibility](#docker-compose-compatibility)).
 - There is no `pause` command; **Kill** serves as a force-stop.
 
 **Organization policies.** Administrators can manage WSL containers through Intune or Group Policy

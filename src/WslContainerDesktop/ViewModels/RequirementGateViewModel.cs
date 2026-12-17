@@ -96,7 +96,7 @@ public partial class RequirementGateViewModel : ObservableObject
     {
         ProgressText = UiText.Translate(ProgressText);
         UpdateError = UiText.Translate(UpdateError);
-        foreach (var name in new[] { nameof(Title), nameof(Explanation), nameof(FoundVersionText),
+        foreach (var name in new[] { nameof(Title), nameof(Explanation), nameof(CompatibilityNotice), nameof(FoundVersionText),
             nameof(ElevationTitle), nameof(ElevationGuidance), nameof(BeforeUpdateNote) })
             OnPropertyChanged(name);
     }
@@ -127,7 +127,12 @@ public partial class RequirementGateViewModel : ObservableObject
         string.IsNullOrWhiteSpace(Status.Diagnostic) ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>Value for title shown or edited by the view.</summary>
-    public string Title => UiText.Get("Common_Text0225", "WSL 3.0.1 or later is required");
+    public string Title => UiText.Get("Common_Text0225", "WSL {0} or later is required", WslcRequirements.MinimumVersionDisplay);
+
+    /// <summary>Explains the compatibility boundary even when the version cannot be detected.</summary>
+    public string CompatibilityNotice => UiText.Get("WslRequirement_Compatibility",
+        "This version of WSL Container Desktop requires WSL {0} or later. Update with 'wsl --update'. To keep using an older WSL version, install an older release of WSL Container Desktop.",
+        WslcRequirements.MinimumVersionDisplay);
 
     /// <summary>Value for explanation shown or edited by the view.</summary>
     public string Explanation => Status.State switch

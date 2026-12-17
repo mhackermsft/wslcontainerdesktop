@@ -17,8 +17,8 @@
 namespace WslContainerDesktop.Models;
 
 /// <summary>
-/// Compose <c>restart:</c> policy. The desktop app (not <c>wslc</c>) enforces these, so they only
-/// apply while the app is running — see <see cref="Services.ComposeProjectSupervisor"/>.
+/// Compose <c>restart:</c> policy. New imports use native WSLC policies; saved legacy projects
+/// without Options.RestartPolicy retain app-owned enforcement.
 /// </summary>
 public enum RestartPolicyKind
 {
@@ -202,7 +202,7 @@ public sealed class ComposeService
     /// <summary>Services this one depends on, with their gating conditions.</summary>
     public List<ComposeDependency> DependsOn { get; set; } = new();
 
-    /// <summary>The service's restart policy, enforced in-app by the supervisor.</summary>
+    /// <summary>The service's restart kind, also retained for legacy app-owned policies.</summary>
     public RestartPolicyKind Restart { get; set; } = RestartPolicyKind.No;
 
     /// <summary>

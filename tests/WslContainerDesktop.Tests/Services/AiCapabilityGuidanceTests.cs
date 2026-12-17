@@ -87,6 +87,7 @@ public sealed class AiCapabilityGuidanceTests
 
         Assert.Contains("\nHealthStartInterval: Supported", guidance);
         Assert.Contains("\nCreateHealthStartInterval: Unknown", guidance);
-        Assert.Contains("3.0.1 baseline", guidance);
+        Assert.Contains("3.1 baseline", guidance);
+        Assert.Contains("Native run/create --restart", guidance);
     }
 }

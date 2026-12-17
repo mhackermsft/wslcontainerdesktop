@@ -91,7 +91,7 @@ public sealed class ImportComposeDialog : ContentDialog
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
             Width = 460,
-            Text = UiText.Get("Workload_Text_Pick_a_docker_compose_yml_or_b779be", "Pick a docker-compose.yml (or .yaml) from disk. A sibling .env file and relative env_file paths are read from the same folder. Imported from the Compose page, the project keeps its depends_on order, restart and healthcheck policies (enforced by this app while it runs), environment interpolation, and resource limits. Imported from the Images/Containers page, each service is saved as a standalone run profile instead."),
+            Text = UiText.Get("Workload_Text_Pick_a_docker_compose_yml_or_b779be", "Pick a docker-compose.yml (or .yaml) from disk. A sibling .env file and relative env_file paths are read from the same folder. Imported projects keep dependency order, environment interpolation, resource limits, and native WSLC restart policies that work while the desktop is closed. App-owned health probes and auto-heal still require this app to run. Imported from the Images/Containers page, each service is saved as a standalone run profile instead."),
         };
 
         Content = new StackPanel

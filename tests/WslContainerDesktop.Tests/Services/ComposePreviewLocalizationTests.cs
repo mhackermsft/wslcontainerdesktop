@@ -115,6 +115,30 @@ public sealed class ComposePreviewLocalizationTests : IDisposable
     }
 
     [Fact]
+    public void RestartOwnershipSwitchesLanguageWithoutChangingPolicyOrEvidence()
+    {
+        ConfigureLanguage("en-US");
+        var service = Service("web", "fixture");
+        service.Options.RestartPolicy = "on-failure:57";
+        var project = new ComposeProject { Name = "demo", Services = [service] };
+        var preview = new ComposePreviewProjection(project).Create(project, new(),
+            new([Entry(service, ComposeImageAction.None, ComposeServiceAction.Create)]));
+        var row = Assert.Single(preview.Settings, s => s.Setting == "restart");
+        var evidence = JsonSerializer.Serialize(preview);
+        Assert.Contains("on-failure:57; owner: engine", row.DisplayDetail);
+
+        ConfigureLanguage("zh-Hans");
+
+        Assert.Contains("on-failure:57", row.DisplayDetail);
+        Assert.Contains("引擎", row.DisplayDetail);
+        Assert.Contains("关闭此应用后仍然有效", row.DisplayDetail);
+        Assert.Equal("on-failure:57", service.Options.RestartPolicy);
+        Assert.Equal(evidence, JsonSerializer.Serialize(preview));
+        ConfigureLanguage("en-US");
+        Assert.Contains("on-failure:57; owner: engine", row.DisplayDetail);
+    }
+
+    [Fact]
     public void InlineConfigLanguageSwitchPreservesContentFingerprintsAndExistingPreviewEvidence()
     {
         ConfigureLanguage("en-US");

@@ -1554,7 +1554,7 @@
   <data name="Workload_Text_Cancel_to_keep_profiles_unchanged_or_64ca1c" xml:space="preserve">
     <value>
 
-取消可保留现有配置；也可以保存，并在加载配置后检查存储。</value>
+取消可保留现有配置；也可以保存，并在加载配置后检查这些设置。</value>
   </data>
   <data name="Workload_Text_Cancelled_the_changed_installer_script_was_a25d67" xml:space="preserve">
     <value>已取消：未批准更改后的安装脚本。</value>
@@ -2385,7 +2385,7 @@
     <value>持久卷声明</value>
   </data>
   <data name="Workload_Text_Pick_a_docker_compose_yml_or_b779be" xml:space="preserve">
-    <value>从磁盘选择 docker-compose.yml（或 .yaml）。同目录的 .env 文件和相对 env_file 路径也将读取。从“Compose”页面导入时，项目会保留 depends_on 顺序、重启和健康检查策略（由本应用运行期间执行）、环境变量插值和资源限制。从“镜像”或“容器”页面导入时，各服务将保存为独立的运行配置。</value>
+    <value>从磁盘选择 docker-compose.yml（或 .yaml）。同目录的 .env 文件和相对 env_file 路径也将读取。导入的项目会保留依赖顺序、环境变量插值、资源限制以及关闭桌面应用后仍然有效的 WSLC 原生重启策略。应用管理的健康探测和自动修复仍需要运行本应用。从“镜像”或“容器”页面导入时，各服务将保存为独立的运行配置。</value>
   </data>
   <data name="Workload_Text_Pick_a_template_to_get_started_e1abfd" xml:space="preserve">
     <value>选择一个模板以开始。</value>
@@ -2569,7 +2569,7 @@
     <value>检查并应用</value>
   </data>
   <data name="Workload_Text_Review_storage_before_saving_4c4ee4" xml:space="preserve">
-    <value>保存前请检查存储：
+    <value>保存前请检查已获取的设置：
 
 </value>
   </data>
@@ -6749,7 +6749,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>助手 · 模型叙述</value>
   </data>
   <data name="Common_Text0225" xml:space="preserve">
-    <value>需要 WSL 3.0.1 或更高版本</value>
+    <value>需要 WSL {0} 或更高版本</value>
   </data>
   <data name="Common_Text0226" xml:space="preserve">
     <value>组织已通过计算机策略禁用 WSL 容器。应用仍可显示设置、WSL 引擎和 Kubernetes 页面，但策略更改前无法使用容器引擎页面。</value>
@@ -12065,4 +12065,28 @@ License: {2} — {3}
   <data name="DevContainer_StatusNotStarted" xml:space="preserve"><value>未对“{0}”启动任何操作。</value></data>
   <data name="DevContainer_StatusStartedCompose" xml:space="preserve"><value>已使用 Compose 服务 {1} 启动 {0}。</value></data>
   <data name="DevContainer_StatusStartedContainer" xml:space="preserve"><value>已将 {0} 启动为 {1}。</value></data>
+  <data name="WslRequirement_Compatibility" xml:space="preserve"><value>此版本的 WSL Container Desktop 需要 WSL {0} 或更高版本。请运行 'wsl --update' 更新。若要继续使用旧版 WSL，请安装旧版 WSL Container Desktop。</value></data>
+  <data name="RestartPolicy_Label" xml:space="preserve"><value>重启策略</value></data>
+  <data name="RestartPolicy_None" xml:space="preserve"><value>无</value></data>
+  <data name="RestartPolicy_OnFailure" xml:space="preserve"><value>失败时重启</value></data>
+  <data name="RestartPolicy_Always" xml:space="preserve"><value>始终重启</value></data>
+  <data name="RestartPolicy_UnlessStopped" xml:space="preserve"><value>除非手动停止</value></data>
+  <data name="RestartPolicy_Retries" xml:space="preserve"><value>最大重试次数（可选）</value></data>
+  <data name="RestartPolicy_RetriesInvalid" xml:space="preserve"><value>请输入非负整数作为重试次数，或留空表示不限次数。</value></data>
+  <data name="RestartPolicy_InspectUnknown" xml:space="preserve"><value>无法恢复容器的重启策略。运行此配置前，请检查“重启策略”。</value></data>
+  <data name="RunProfile_RestartPolicy" xml:space="preserve"><value>重启策略：{0}</value></data>
+  <data name="RestartPolicy_Unlimited" xml:space="preserve"><value>留空或设为 0 表示不限次数</value></data>
+  <data name="RestartPolicy_NoneHelp" xml:space="preserve"><value>容器退出后保持停止状态。</value></data>
+  <data name="RestartPolicy_OnFailureHelp" xml:space="preserve"><value>仅当容器以非零退出码退出时，WSLC 才会重启容器；关闭此应用后仍然有效。</value></data>
+  <data name="RestartPolicy_AlwaysHelp" xml:space="preserve"><value>容器退出后由 WSLC 重启。手动停止后会暂停重启，直到再次启动容器或重启 WSLC 会话。</value></data>
+  <data name="RestartPolicy_UnlessStoppedHelp" xml:space="preserve"><value>容器退出后由 WSLC 重启，除非您已手动停止容器。关闭此应用后仍然有效。</value></data>
+  <data name="RestartPolicy_FlagHelp" xml:space="preserve"><value>退出后的重启由 WSLC 负责，因此只要 WSLC 会话仍在运行，就可以关闭桌面应用。默认为“无”。“失败时重启”可限制重试次数；留空或设为 0 表示不限次数。非“无”策略不能与“退出时删除（--rm）”同时使用。健康检查自动修复是单独的应用管理设置。</value></data>
+  <data name="RestartPolicy_Invalid" xml:space="preserve"><value>重启策略必须为 no、always、unless-stopped 或 on-failure[:max-retries]，其中重试次数必须为非负整数。</value></data>
+  <data name="RestartPolicy_RemoveConflict" xml:space="preserve"><value>退出时删除（--rm）不能与 no 以外的重启策略同时使用。</value></data>
+  <data name="RestartPolicy_PreviewNone" xml:space="preserve"><value>未请求重启策略。</value></data>
+  <data name="RestartPolicy_PreviewNative" xml:space="preserve"><value>只要 WSLC 会话仍在运行，退出后的重启就由 WSLC 负责，关闭此应用后仍然有效。手动停止遵循所选原生策略。健康检查自动修复仍由应用负责。</value></data>
+  <data name="RestartPolicy_PreviewLegacy" xml:space="preserve"><value>此已保存项目保留旧版应用管理的重启策略，关闭应用时暂停。请重新导入并明确重新创建容器，以使用原生策略。</value></data>
+  <data name="RestartPolicy_OwnerEngine" xml:space="preserve"><value>引擎</value></data>
+  <data name="RestartPolicy_OwnerApplication" xml:space="preserve"><value>应用</value></data>
+  <data name="RestartPolicy_OwnerNone" xml:space="preserve"><value>无</value></data>
 </root>

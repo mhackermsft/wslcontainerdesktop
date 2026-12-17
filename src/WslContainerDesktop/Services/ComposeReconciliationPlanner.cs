@@ -521,14 +521,15 @@ public static class ComposeReconciliationPlanner
         var internalNetworks = project.Networks
             .Where(n => n.Internal && networkNames.Contains(n.Name))
             .Select(n => n.Name).Order(StringComparer.Ordinal).ToArray();
-        if (o.StopTimeoutSeconds is null && mounts.Length == 0 && internalNetworks.Length == 0)
-            return HashConfiguration(projection);
-
-        return HashConfiguration(new
+        var hash = o.StopTimeoutSeconds is null && mounts.Length == 0 && internalNetworks.Length == 0
+            ? HashConfiguration(projection)
+            : HashConfiguration(new
         {
             Base = projection,
             Extended = new { o.StopTimeoutSeconds, Mounts = mounts, InternalNetworks = internalNetworks },
         });
+        // An absent native policy preserves the exact identity of saved legacy containers.
+        return o.RestartPolicy is null ? hash : HashConfiguration(new { Base = hash, o.RestartPolicy });
     }
 
     private static object? BuildConfiguration(ComposeBuildConfig? build) => build is null ? null : new

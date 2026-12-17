@@ -619,6 +619,7 @@ public sealed class WslcService(
             return result;
         if (resume is { } token)
             suppression.CompleteExplicitStart(token, true);
+        RetireLegacyRestartPolicy(effective);
         RegisterHealth(effective);
         if (selection.Diagnostic is null)
             return result;
@@ -628,6 +629,21 @@ public sealed class WslcService(
             ExitCode = result.ExitCode, StandardOutput = result.StandardOutput,
             StandardError = result.StandardError + Environment.NewLine + selection.Diagnostic,
         };
+    }
+
+    private void RetireLegacyRestartPolicy(RunContainerOptions options)
+    {
+        if (options.RestartPolicy is null || string.IsNullOrWhiteSpace(options.Name))
+            return;
+        var executable = runner.CaptureExecutablePath();
+        var owner = managedOwner ?? AutomationSessionOwner.Capture(executable, runner.CaptureSessionTarget(sessionContext));
+        var target = new WslcSessionTarget(owner.SessionName);
+        var remaining = settings.RestartPolicies.Where(p => p.ContainerName != options.Name ||
+            (legacyOwners?.OwnerFor(p) ?? p.SessionOwner)?.Matches(owner.ExecutablePath, target) != true).ToList();
+        if (remaining.Count == settings.RestartPolicies.Count)
+            return;
+        settings.RestartPolicies = remaining;
+        settings.Save();
     }
 
     private void RegisterHealth(RunContainerOptions options)
@@ -697,6 +713,7 @@ public sealed class WslcService(
         var result = await runner.RunAsync(effective.ToCreateArguments(selection.Arguments), ct).ConfigureAwait(false);
         if (!result.Success)
             return result;
+        RetireLegacyRestartPolicy(effective);
         // Creation alone is not enrollment: multi-network orchestration may still fail and remove it.
         if (effective.Health is not null)
         {

@@ -12,7 +12,7 @@ covers the layer boundaries, the key runtime services, and a few non-obvious des
 
 WSL Container Desktop is a native **WinUI 3 / .NET 10** desktop app that manages:
 
-- **WSL containers** via the `wslc.exe` CLI (WSL/wslc 3.0.1 or later),
+- **WSL containers** via the `wslc.exe` CLI (WSL/wslc 3.1 or later),
 - a single-node **Kubernetes (k3s)** cluster hosted inside a WSL distro, and
 - **container registries** (Docker Hub, generic, and Azure Container Registry).
 
@@ -174,7 +174,7 @@ keep-alive session) are **not** run through `ProcessExecutor`; they are owned by
 `EngineEventStream`, `PortForwardManager` and `KubernetesKeepAlive` respectively, which hold the
 `Process` and tear it down on stop/dispose.
 
-The app now gates on WSL/wslc **3.0.1** and treats commands/flags advertised by that help as the
+The app now gates on WSL/wslc **3.1** and treats commands/flags advertised by that help as the
 baseline, not as optional probes. Code directly uses native `restart`, `stop -t/-s`,
 run/create `--stop-timeout`, structured `--mount`, `network connect`/`disconnect`, pull/push
 `--all-tags`, `images --digests`, `list`/`inspect --size`, `logs --timestamps`,
@@ -321,8 +321,9 @@ brackets. Malformed lines are skipped with debug logging. Events are delivered o
 the captured `DispatcherQueue`, stored in a 500-entry in-memory ring buffer, and de-duplicated by a
 stable key (`timestamp|type|action|actor|attributes`).
 
-The app supports both 3.0.1 and 3.0.2 event output and stays on the text format, because
-`wslc events --format json` only exists in 3.0.2. Differences that matter:
+The parser retains coverage for recorded 3.0.1 and 3.0.2 text formats; this does not relax the
+application's WSL 3.1 minimum. JSON event output was added in 3.0.2, but the app continues using
+the established text parser. Historical differences that matter:
 
 - 3.0.2 adds container `health_status: <state>` events, whose action contains a space. The parser
   accepts a `word: value` action and normalizes it, and `EngineEventActivity` maps it to a
@@ -355,7 +356,7 @@ A **single** background poller is the source of truth for engine and cluster hea
 the status bar, and every page observe one stream instead of polling independently. It:
 
 - consults `WslRequirementService` first and publishes a gated/down engine snapshot instead of
-  polling `wslc` while the 3.0.1 requirement is not satisfied,
+  polling `wslc` while the 3.1 requirement is not satisfied,
 - polls the container engine on the configured cadence (slower while `EngineEventStream` is
   connected, with event-triggered refreshes in between), and the k3s footer status only while the
   window is viewable (see below). The footer status never starts a WSL distribution (see
@@ -501,9 +502,9 @@ the minimum `Version(3, 0, 1, 0)` and the GA announcement link; `WslcVersionPars
 `wslc N.N[.N[.N]]` or `container N.N[.N[.N]]` version output and normalizes missing build/revision
 components to zero. A requirement snapshot is one of:
 
-- `Ok(foundVersion)` — the configured executable exists, is allowed by policy, and is at least 3.0.1;
+- `Ok(foundVersion)` — the configured executable exists, is allowed by policy, and is at least 3.1;
 - `NotInstalled` — the configured `wslc.exe` path is empty or missing;
-- `TooOld(foundVersion)` — the parsed version is below 3.0.1;
+- `TooOld(foundVersion)` — the parsed version is below 3.1;
 - `DisabledByPolicy` — `WslPolicyService` or the engine says WSL containers are disabled;
 - `Unknown(diagnostic)` — the executable ran but could not be verified, or an I/O/access/process
   error prevented evaluation.
@@ -742,7 +743,7 @@ external storage is never deleted. Keeping data forgets the definition but displ
 path. Missing previously initialized storage is reported, not recreated as an empty session.
 The package's local data may be removed on uninstall. WSL does not offer a session rename API.
 
-**Automatic-action ownership.** Health checks, restart rules, Compose projects and automatic-start
+**Automatic-action ownership.** App-owned health checks, legacy restart rules, Compose projects and automatic-start
 history are qualified by executable and case-sensitive session name. Legacy entries without a
 valid owner remain paused until explicitly assigned on the WSL Engine page. Legacy policy choices
 are persisted against fingerprints in a separate atomic store; changed policies need a new choice.
@@ -754,6 +755,8 @@ failure or stale observations and revalidate the session generation before mutat
 running containers across available sessions. These background reads can wake idle session VMs and
 increase power and resource use. Startup restoration uses scoped
 clients for assigned owners and waits for unavailable named sessions without creating them.
+Native exit restart policies are stored/enforced by WSLC, not these desktop workers; pausing
+desktop monitoring does not disable a container's native policy.
 Status-driven retries do not depend on the selected session being healthy. Manual-stop intent is
 also session-scoped, including actions against the Default CLI session's discovered name. The
 shell displays persistent unresolved-action and persistence warnings, with an actionable Windows
@@ -941,13 +944,16 @@ The Containers toolbar has an **Import from docker run** button (`DockerRunParse
 `ImportDockerRunDialog`): a pasted `docker run`/`podman run` command line is tokenized (honoring
 quotes and `\` line continuations) and mapped onto `RunContainerOptions`, then the Run dialog opens
 pre-filled; unrepresentable flags are reported as warnings rather than failing. (The two dialogs are
-shown sequentially so no nested `ContentDialog` is ever open.) Conversely, a **running container can
+shown sequentially so no nested `ContentDialog` is ever open.) Conversely, an **existing container can
 be saved as a profile** (`ContainerConfigImporter` → `SaveRunProfileDialog`): the container's
 `wslc inspect` JSON is diffed against the image's `inspect` so only user-specified
 env/cmd/entrypoint/workdir/user are kept. `ContainerMounts` normalizes available inspect metadata;
 recoverable named volumes and absolute Windows/UNC binds (including read-only mode) are captured.
 Anonymous, internal/Linux, ambiguous or conflicting mounts are omitted with warnings shown before
 saving; absent mount metadata remains unknown, not an empty mount configuration.
+`HostConfig.RestartPolicy.Name` and `MaximumRetryCount` are captured as the native policy and
+exact retry limit. Missing or invalid restart metadata remains null and produces a localized
+review warning rather than inventing `no`. A zero retry count maps to `on-failure:0` (unlimited).
 Existing profiles keep their original schema. Hostname recovery remains unavailable.
 `ComposeImporter` seeds profiles from a *basic* `docker-compose.yml` (one profile per service,
 common single-container fields only) using a small indentation-aware reader. Load/parse failures
@@ -962,10 +968,10 @@ published ports; it is not a live health cache. Malformed inventory or failed li
 only successful empty responses count as a complete zero-container inventory.
 
 `IWslcCapabilitiesService` probes the configured executable using bounded, non-mutating help/version
-commands for optional features beyond the gated **WSL/wslc 3.0.1** baseline. Snapshots report
+commands for optional features beyond the gated **WSL/wslc 3.1** baseline. Snapshots report
 `Supported`, `Unsupported` or `Unknown` independently per optional feature, currently separate
 run/create `--health-start-interval` probes. Executable identity changes invalidate cached results,
-and concurrent callers share probes. Code calls 3.0.1-advertised commands directly; unknown optional
+and concurrent callers share probes. Code calls 3.1 baseline commands directly; unknown optional
 evidence surfaces a diagnostic, and failed native mutations are never retried through another path.
 `WslcPruneCommand` always appends `--force` after the app's own confirmation because 3.0.1 advertises
 prompting prune commands for containers, images, volumes and networks.
@@ -1127,6 +1133,11 @@ changed ones. It completes selected-graph preflight, necessary image work, file 
 preparation before stopping any workload. Restart stop/starts existing instances without applying
 edits, rebuilding images or removing resources. See [the reconciliation contract](COMPOSE-RECONCILIATION.md).
 
+`RunContainerOptions.RestartPolicy` stores the native run/create value. Null preserves a saved
+legacy project's app-owned policy and its original configuration fingerprint. New Compose imports
+set an explicit policy, defaulting to `no`; native policy changes enter the fingerprint and
+require reviewed recreation because WSLC 3.1 has no in-place policy-update command.
+
 `PrepareReviewAsync` resolves the same planner under the lifecycle gate and produces an opaque,
 single-use ten-minute `ComposeReviewToken`. `ComposePreviewProjection` exposes redacted,
 display-only compatibility rows; `ComposePreviewViewModel` and `ComposePreviewDialog` are immutable.
@@ -1150,7 +1161,7 @@ read-only (there is no `wslc` secret store), gates `service_healthy` edges on a 
 `service_completed_successfully` edges on the dependency exiting 0, appends `extra_hosts:` entries to
 each container's `/etc/hosts` via `exec` after start (there is no `--add-host` flag), enrolls
 services that declare a `healthcheck` into `HealthWatchdog`, and seeds `restart:` policies for
-services without positive health auto-heal into `RestartPolicyWatchdog` (which restarts an exited container
+legacy services without a native `Options.RestartPolicy` or positive health auto-heal into `RestartPolicyWatchdog` (which restarts an exited container
 within a budget; `on-failure` inspects the exit code, and a user's manual stop suppresses
 `unless-stopped`/`on-failure` restarts). Stops honor each service's `stop_grace_period` and
 `stop_signal` (`wslc stop -t/-s`). Project-created volumes and networks are **namespaced with the
@@ -1159,9 +1170,10 @@ sources and network references rewritten to match, so resources are isolated bet
 external volumes/networks keep their exact declared name. `down` also removes project-created
 networks (volumes are preserved, like `docker compose down`); **removing** a project (deleting its
 definition) additionally deletes the volumes it created (like `docker compose down --volumes`), while
-external volumes are always preserved. Because enforcement is in-process there is **no background
-daemon** — restart, auto-heal and app-owned probes apply only while the app runs; native checks
-are engine-owned. `ReconcileAsync` re-adopts
+external volumes are always preserved. There is **no desktop background daemon**: health auto-heal,
+legacy restart enforcement and app-owned probes require the app to run. Newly imported services use
+native `--restart`, so exit restarts continue while the WSLC session runs even with the app closed.
+Native health checks are also engine-owned. `ReconcileAsync` re-adopts
 still-present projects on the next launch. The Compose page lists projects with up/restart/down/
 remove; import is from that page.
 
@@ -1260,21 +1272,21 @@ issue #82 layer updates the parser and its assertions; no supervisor or capabili
 | YAML quoting, flow/block collections, anchors/aliases, `<<`, `\|`/`>` folding/chomping | **Supported within bounded single-document Compose YAML** via maintained parser; invalid syntax/duplicates/cycles reject; no arbitrary tagged types or full Compose schema validation |
 | `deploy.resources.limits.{cpus,memory}`, `cpus`, `mem_limit` | **Supported** |
 | `deploy.resources.reservations.devices` requesting the `gpu` capability | **Supported** — mapped to all-GPU passthrough; `count`/`device_ids` narrower than all warn, since per-device selection is unavailable |
-| `healthcheck` | **Supported subset** — native shell checks for 3.0.1-advertised run/create flags; app backend for `CMD` argv, TCP probes and unsupported/unknown `start_interval`; unknown optional support is diagnosed |
+| `healthcheck` | **Supported subset** — native shell checks for baseline run/create flags; app backend for `CMD` argv, TCP probes and unsupported/unknown `start_interval`; unknown optional support is diagnosed |
 | `depends_on` incl. conditions, `required`, `restart` | **Supported subset** — deterministic closure/order, required health/exit gates, optional dependencies and explicit dependency restart propagation; unchanged running peers are not disrupted by failed updates |
-| `restart:` (`no`/`always`/`on-failure`/`unless-stopped`) | **Supported (best-effort)** while the app runs; restart backoff timing is not byte-for-byte identical to Docker |
+| `restart:` (`no`/`always`/`on-failure[:max-retries]`/`unless-stopped`) | **Supported** — new imports use native WSLC policies, including exact retry limits; saved legacy projects retain app-owned enforcement until explicit recreation |
 | Project and targeted lifecycle, re-adoption | **Supported subset** — shared explainable plans, selective recreation, applied snapshots, preserved storage; restart is distinct from apply. See [intentional differences](COMPOSE-RECONCILIATION.md) |
 | `cap_add`/`cap_drop`, arbitrary `devices`, `sysctls`, `privileged`, rootfs `read_only`, `init`, `pid`/`ipc`, `mac_address`, `logging` drivers | **Not supported** — not advertised in current CLI help; GPU and read-only mount support are separate |
 | `scale` / `deploy.replicas` | **Local supported subset** — persisted operator overrides, stable per-instance ownership and shared reconciliation; unchanged instances retained. See [local scaling](COMPOSE-SCALING.md) for preflight, readiness and failure semantics |
 | Swarm `deploy` | **Not implemented** — no scheduling, placement, replicated jobs, rolling updates or service VIP; only local `mode: replicated` accepted |
-| Always-on restart after the app closes | **Not supported** — restart/auto-heal remain app-owned; no advertised native `--restart` |
+| Exit restarts after the app closes | **Supported** for native policies while the WSLC session runs; health auto-heal and saved legacy restart policies still require the app |
 
 #### Native and app-owned health
 
 `NativeHealthOptions` preserves Compose test argv, interval, timeout, start period, start interval,
 retries and disable/NONE independently from restart budgets. WSLC `--health-cmd` is a shell check,
 so `CMD` argv uses `ExecHealthAsync` without joining argv into shell source. Native selection uses
-the 3.0.1-advertised run/create health flags; unsupported or unknown `start_interval` selects the
+the baseline run/create health flags; unsupported or unknown `start_interval` selects the
 whole app backend rather than dropping timing flags. Desired settings remain saved. App-owned
 scheduling has 1-second resolution; sub-second interval limitations are diagnosed.
 
@@ -1283,7 +1295,8 @@ scheduling has 1-second resolution; sub-second interval limitations are diagnose
 configuration cache keyed by container ID/generation. Port metadata caching is separate and never
 supplies live health. Native starting/healthy/unhealthy/absent states do not change process state.
 `HealthWatchdog` observes native results instead of issuing duplicate command probes; TCP checks,
-auto-heal and restart remain app-owned. Probe retries and restart budgets are independent.
+auto-heal and legacy exit restart policies remain app-owned. New containers' exit restart policies
+are engine-owned. Probe retries and restart budgets are independent.
 `service_healthy` waits on the shared snapshots with verified startup ID, generation and freshness,
 and blocks dependents on failure rather than optimistically starting them.
 
@@ -1354,7 +1367,7 @@ expressions re-evaluate once the host passes the view model in.
 
 Unit tests run everywhere and never touch an engine. The opt-in `WslcRuntime` suite
 (`tests/.../Runtime/Wslc301RuntimeTests.cs`) drives the real service code against the installed
-WSL 3.0.1+ `wslc.exe`: native restart, `--stop-timeout`, `--mount`, network create/connect/
+WSL 3.1+ `wslc.exe`: native restart and restart policies, `--stop-timeout`, `--mount`, network create/connect/
 disconnect, the `wslc events` stream (including reconnect without gaps or duplicates), native
 copy on stopped containers, save/load and export/import, listing parity (`--digests`, `--all`,
 `--size`, `system info`), log flags, the Compose importer→create path, settings-file editing on a

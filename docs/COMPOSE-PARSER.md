@@ -213,8 +213,9 @@ their existing error boundaries.
 - Argv construction retains empty tokens, mixed quotes, newlines and Windows paths without adding
   shell escaping to user data. Clearing image command/entrypoint defaults at engine runtime is
   still not certified. No saved model schema migration was introduced.
-- Reconciliation (#85), replicas (#84), preview (#87) and engine behavior are unchanged. WSL/wslc
-  3.0.1 is the supported baseline; no runtime certification is claimed.
+- Parser conformance does not certify engine behavior. The application requires WSL/wslc 3.1
+  or later. Native `restart:` policy changes and legacy-policy preservation are described in the
+  [reconciliation contract](COMPOSE-RECONCILIATION.md#changing-a-native-restart-policy).
 
 ## Maintenance invariants
 
