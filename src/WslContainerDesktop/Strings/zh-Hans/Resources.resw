@@ -11935,6 +11935,7 @@ License: {2} — {3}
   <data name="Registry_StatusUnavailable" xml:space="preserve"><value>无法检查镜像仓库登录状态。请选择一个活动会话并刷新。</value></data>
   <data name="Registry_StatusUpdated" xml:space="preserve"><value>镜像仓库登录状态已更新。</value></data>
   <data name="Images_StdinDockerfileError" xml:space="preserve"><value>“-”会从标准输入读取 Dockerfile，而应用无法提供标准输入。请输入 Dockerfile 路径。</value></data>
+  <data name="Images_StdinBuildContextError" xml:space="preserve"><value>“-”会从标准输入读取构建上下文，而应用无法提供标准输入。请输入构建上下文文件夹的路径。</value></data>
   <data name="Catalog_BrowseUnsupported" xml:space="preserve"><value>此镜像仓库不支持浏览。请手动输入镜像引用。</value></data>
   <data name="Catalog_AzureCliMissing" xml:space="preserve"><value>浏览此镜像仓库需要 Azure CLI (az)，但它尚未安装。</value></data>
   <data name="Catalog_TagsUnsupported" xml:space="preserve"><value>此镜像仓库不支持浏览。</value></data>
