@@ -170,10 +170,12 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
         await ProbeHelpAsync("run", true,
         [
             (WslcFeature.HealthStartInterval, "--health-start-interval"),
+            (WslcFeature.RunRestart, "--restart"),
         ]).ConfigureAwait(false);
         await ProbeHelpAsync("create", true,
         [
             (WslcFeature.CreateHealthStartInterval, "--health-start-interval"),
+            (WslcFeature.CreateRestart, "--restart"),
         ]).ConfigureAwait(false);
         return new(identity.ExecutablePath, version, features, versionDiagnostic);
 

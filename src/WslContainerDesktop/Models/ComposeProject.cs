@@ -17,8 +17,9 @@
 namespace WslContainerDesktop.Models;
 
 /// <summary>
-/// Compose <c>restart:</c> policy. The desktop app (not <c>wslc</c>) enforces these, so they only
-/// apply while the app is running — see <see cref="Services.ComposeProjectSupervisor"/>.
+/// Compose <c>restart:</c> policy. A newly created container uses native <c>wslc --restart</c> when the
+/// engine supports the value; otherwise the desktop app enforces it, and then it only applies while the
+/// app is running — see <see cref="Services.ComposeProjectSupervisor"/>.
 /// </summary>
 public enum RestartPolicyKind
 {
@@ -202,8 +203,14 @@ public sealed class ComposeService
     /// <summary>Services this one depends on, with their gating conditions.</summary>
     public List<ComposeDependency> DependsOn { get; set; } = new();
 
-    /// <summary>The service's restart policy, enforced in-app by the supervisor.</summary>
+    /// <summary>
+    /// The service's restart policy. The engine enforces it natively when the configured <c>wslc</c>
+    /// supports it for a newly created container; otherwise the app enforces it while it is open.
+    /// </summary>
     public RestartPolicyKind Restart { get; set; } = RestartPolicyKind.No;
+
+    /// <summary>Explicit <c>on-failure:N</c> retry count from the compose file; null when none was given.</summary>
+    public int? RestartMaxRetries { get; set; }
 
     /// <summary>
     /// Profiles this service belongs to (compose <c>profiles:</c>). A service with profiles only

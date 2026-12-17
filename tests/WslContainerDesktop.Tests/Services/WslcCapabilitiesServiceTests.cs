@@ -59,6 +59,19 @@ public sealed class WslcCapabilitiesServiceTests
         Assert.Equal(WslcCapabilitySupport.Unsupported, snapshot[WslcFeature.CreateHealthStartInterval].Support);
     }
 
+    [Fact]
+    public async Task RunAndCreateRestart_AreIndependentExactTokens()
+    {
+        using var fixture = new Fixture();
+        fixture.Responses["create --help"] = Ok(Help("current", "create").Replace(
+            "      --health-start-period  Start period",
+            "      --restart <POLICY>  Restart policy to apply when a container exits\n      --health-start-period  Start period"));
+        var snapshot = await fixture.Service.GetAsync();
+
+        Assert.True(snapshot.IsSupported(WslcFeature.CreateRestart));
+        Assert.Equal(WslcCapabilitySupport.Unsupported, snapshot[WslcFeature.RunRestart].Support);
+    }
+
     [Theory]
     [InlineData("<DURATION>")]
     [InlineData("[DURATION]")]

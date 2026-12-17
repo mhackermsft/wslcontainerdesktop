@@ -24,4 +24,10 @@ public enum WslcFeature
 
     /// <summary><c>wslc create --health-start-interval</c>; not advertised by the 3.0.1 baseline.</summary>
     CreateHealthStartInterval,
+
+    /// <summary><c>wslc run --restart</c>; WSL 3.0.5 and later advertise it.</summary>
+    RunRestart,
+
+    /// <summary><c>wslc create --restart</c>; WSL 3.0.5 and later advertise it.</summary>
+    CreateRestart,
 }

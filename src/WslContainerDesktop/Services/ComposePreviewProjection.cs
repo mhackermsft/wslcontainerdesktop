@@ -177,11 +177,14 @@ public sealed class ComposePreviewProjection
                     : "Health checks come from the image or engine. Probe details are withheld.",
                 entry.HealthOwner == ComposePolicyOwner.Unknown && needsStartupSettings ? ComposeSettingDisposition.Blocked :
                 entry.HealthOwner == ComposePolicyOwner.Application ? ComposeSettingDisposition.Approximated : ComposeSettingDisposition.Supported);
-            Add(service.Name, "restart", $"{service.Restart}; owner: {(service.Restart == RestartPolicyKind.No ? "none" : "application")}",
+            var engineRestart = service.Restart != RestartPolicyKind.No && entry.RestartOwner == ComposePolicyOwner.Engine;
+            Add(service.Name, "restart", $"{(engineRestart ? entry.NativeRestartPolicy : service.Restart.ToString())}; owner: {(service.Restart == RestartPolicyKind.No ? "none" : engineRestart ? "engine" : "application")}",
                 service.Restart == RestartPolicyKind.No
                     ? "No restart policy is requested."
-                    : "The engine has no restart-policy flag, so this app restarts the container and pauses while the app is closed. Stopping it yourself is remembered.",
-                service.Restart == RestartPolicyKind.No ? ComposeSettingDisposition.Supported : ComposeSettingDisposition.Approximated);
+                    : engineRestart
+                        ? "The engine restarts the container natively (wslc --restart), including while this app is closed. The app does not also restart it."
+                        : "This app restarts the container and pauses while the app is closed; the engine does not apply a restart policy to it (the engine flag is unavailable, unsupported for this value, or the container predates it). Stopping it yourself is remembered.",
+                service.Restart == RestartPolicyKind.No || engineRestart ? ComposeSettingDisposition.Supported : ComposeSettingDisposition.Approximated);
             if (!string.IsNullOrWhiteSpace(entry.CompatibilityWarning))
                 Add(service.Name, "compatibility", entry.CompatibilityWarning, "Backend-specific limitations.", ComposeSettingDisposition.Approximated);
             Add(service.Name, "resources", $"CPU: {options.CpuLimit ?? "engine default"}; memory: {options.MemoryLimit ?? "engine default"}; shm: {options.ShmSize ?? "engine default"}; GPU: {options.AllGpus}",

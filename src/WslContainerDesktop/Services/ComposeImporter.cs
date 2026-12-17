@@ -459,6 +459,7 @@ public static partial class ComposeImporter
             Options = options,
             Replicas = ParseReplicas(svc),
             Restart = ParseRestart(svc.Scalar("restart")),
+            RestartMaxRetries = ParseRestartRetries(svc.Scalar("restart")),
             DependsOn = ParseDependsOn(svc.Child("depends_on")),
             Build = build,
             PullPolicy = pullPolicy,
@@ -1256,6 +1257,14 @@ public static partial class ComposeImporter
             "unless-stopped" => RestartPolicyKind.UnlessStopped,
             _ => RestartPolicyKind.No,
         };
+    }
+
+    private static int? ParseRestartRetries(string? value)
+    {
+        var v = Unquote(value ?? string.Empty).Trim().ToLowerInvariant();
+        return v.StartsWith("on-failure:", StringComparison.Ordinal) &&
+            int.TryParse(v["on-failure:".Length..], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 ? n : null;
     }
 
     private static List<ComposeDependency> ParseDependsOn(Node? node)

@@ -231,6 +231,41 @@ public sealed partial class ComposeProjectSupervisor
         return new(native, warning, owner, endpoints.Count > 1 ? WslcCapabilitySupport.Supported : null);
     }
 
+    /// <summary>Container names whose restart policy the engine owns, so the app must not enroll them.</summary>
+    private static HashSet<string> EngineOwnedNames(ComposeProject project, ComposeServicePlan entry) =>
+        NativeRestartOf(project, entry) is null ? [] : [entry.ContainerName];
+
+    /// <summary>The native restart value the instance's container has: new containers use the plan, existing ones their saved record.</summary>
+    private static string? NativeRestartOf(ComposeProject project, ComposeServicePlan entry) =>
+        entry.Action is ComposeServiceAction.Create or ComposeServiceAction.Recreate
+            ? entry.NativeRestartPolicy
+            : entry.NativeRestartPolicy ??
+                (project.AppliedServices.TryGetValue(entry.InstanceKey, out var applied) ? applied.NativeRestartPolicy : null);
+
+    /// <summary>
+    /// Chooses the single restart owner for one instance. A new container uses native <c>--restart</c> when the
+    /// engine supports it; an existing container keeps the owner it was created with, so no project is silently migrated.
+    /// </summary>
+    private async Task<(ComposePolicyOwner Owner, string? Native, string? Diagnostic)> DecideRestartAsync(
+        ComposeProject project, ComposeServicePlan entry, bool nativeNetworks, CancellationToken ct)
+    {
+        var service = entry.Service;
+        if (service.Restart == RestartPolicyKind.No)
+            return (ComposePolicyOwner.None, null, null);
+        if (entry.Action is not (ComposeServiceAction.Create or ComposeServiceAction.Recreate))
+        {
+            var existing = project.AppliedServices.TryGetValue(entry.InstanceKey, out var applied)
+                ? applied.NativeRestartPolicy : null;
+            return existing is null ? (ComposePolicyOwner.Application, null, null) : (ComposePolicyOwner.Engine, existing, null);
+        }
+
+        var capabilities = await _capabilities.GetAsync(ct).ConfigureAwait(false);
+        var appAutoHeal = service.Health is { MaxRestarts: > 0 } && service.Health.DesiredHealth?.IsDisabled != true;
+        var selection = NativeRestartPolicy.Select(service.Restart, service.RestartMaxRetries, capabilities,
+            forCreate: nativeNetworks, appAutoHeal);
+        return (selection.Native ? ComposePolicyOwner.Engine : ComposePolicyOwner.Application, selection.Argument, selection.Diagnostic);
+    }
+
     /// <summary>Executes an already-reviewed up plan, checkpointing successful work as each instance completes.</summary>
     private async Task<ComposeUpResult> UpCoreAsync(ComposeProject project, long maximumStopVersion, CancellationToken ct,
         ComposeOperationRequest request, ComposeReconciliationPlan plan, Action<ComposeServiceResult>? onServiceSucceeded)
@@ -306,7 +341,7 @@ public sealed partial class ComposeProjectSupervisor
                         entry.Action == ComposeServiceAction.Keep ? DateTimeOffset.MinValue : DateTimeOffset.UtcNow);
                     var readyProject = ProjectWithServices(project, [service]);
                     Complete(() => SeedHealthChecks(readyProject));
-                    Complete(() => SeedRestartPolicies(readyProject));
+                    Complete(() => SeedRestartPolicies(readyProject, EngineOwnedNames(project, entry)));
                     Complete(() => RecordApplied(project, entry, result.ContainerId!));
                     Complete(() =>
                     {
@@ -692,6 +727,7 @@ public sealed partial class ComposeProjectSupervisor
                     return project;
                 });
                 var ready = new List<ComposeService>();
+                var engineOwned = new HashSet<string>(StringComparer.Ordinal);
                 var appliedProject = ExistingProject(project);
                 var services = ComposeReconciliationPlanner.ExpandInstances(appliedProject,
                     new() { Operation = ComposeLifecycleOperation.Restart }, appliedProject.Services, containers);
@@ -763,6 +799,10 @@ public sealed partial class ComposeProjectSupervisor
                         }
 
                         ready.Add(service);
+                        if (applied?.NativeRestartPolicy is not null)
+                        {
+                            engineOwned.Add(ResolveContainerName(project, service));
+                        }
                     }
                     catch (OperationCanceledException)
                     {
@@ -780,7 +820,7 @@ public sealed partial class ComposeProjectSupervisor
 
                 var readyProject = ProjectWithServices(project, ready);
                 SeedHealthChecks(readyProject);
-                SeedRestartPolicies(readyProject);
+                SeedRestartPolicies(readyProject, engineOwned);
             }
         }
         catch (OperationCanceledException)
@@ -1583,7 +1623,7 @@ public sealed partial class ComposeProjectSupervisor
     /// Enrolls restart policies for services that declare one but have <em>no</em> health check
     /// (health-checked services are supervised by the watchdog). Bound to resolved container names.
     /// </summary>
-    private void SeedRestartPolicies(ComposeProject project)
+    private void SeedRestartPolicies(ComposeProject project, ISet<string>? engineOwned = null)
     {
         var target = _sessionContext?.Capture() ?? WslcSessionTarget.Default;
         var owner = AutomationSessionOwner.Capture(_settings.WslcPath, target);
@@ -1602,6 +1642,9 @@ public sealed partial class ComposeProjectSupervisor
                 continue;
             }
             if (HasUnassignedPolicy(ResolveContainerName(project, service)))
+                continue;
+            // The engine already restarts this container; an app policy would restart it a second time.
+            if (engineOwned?.Contains(ResolveContainerName(project, service)) == true)
                 continue;
 
             var budget = service.Restart is RestartPolicyKind.Always or RestartPolicyKind.UnlessStopped

@@ -49,6 +49,11 @@ public sealed class RunContainerOptions
     public bool AllGpus { get; set; }
     /// <summary>Caller must verify --pull support before selecting cached-only creation.</summary>
     public bool NeverPull { get; set; }
+    /// <summary>
+    /// Native <c>--restart</c> value (<c>no</c>, <c>always</c>, <c>unless-stopped</c> or <c>on-failure[:max-retries]</c>).
+    /// Null leaves the engine default. Callers must first verify the engine supports it; it cannot be combined with <see cref="RemoveOnExit"/>.
+    /// </summary>
+    public string? RestartPolicy { get; set; }
     /// <summary>Gets or sets the command.</summary>
     public string? Command { get; set; }
     /// <summary>Gets or sets the health.</summary>
@@ -194,6 +199,7 @@ public sealed class RunContainerOptions
         AllGpus = AllGpus,
         NeverPull = NeverPull,
         Command = Command,
+        RestartPolicy = RestartPolicy,
         Health = Health?.Clone(),
         Entrypoint = Entrypoint,
         User = User,
@@ -261,9 +267,29 @@ public sealed class RunContainerOptions
             args.Add("-d");
         }
 
+        var restart = RestartPolicy?.Trim();
+        if (!string.IsNullOrEmpty(restart))
+        {
+            if (!Services.NativeRestartPolicy.IsValid(restart))
+            {
+                throw new ArgumentException($"--restart value '{restart}' is not valid.");
+            }
+
+            if (RemoveOnExit && Services.NativeRestartPolicy.Restarts(restart))
+            {
+                throw new ArgumentException("A restart policy cannot be combined with --rm (remove on exit).");
+            }
+        }
+
         if (RemoveOnExit)
         {
             args.Add("--rm");
+        }
+
+        if (!string.IsNullOrEmpty(restart))
+        {
+            args.Add("--restart");
+            args.Add(restart);
         }
 
         if (Interactive)

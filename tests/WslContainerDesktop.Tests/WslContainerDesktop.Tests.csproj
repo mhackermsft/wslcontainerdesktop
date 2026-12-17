@@ -233,6 +233,7 @@
     <Compile Include="..\..\src\WslContainerDesktop\Models\NativeHealthOptions.cs" Link="Models\NativeHealthOptions.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Models\NativeHealthObservation.cs" Link="Models\NativeHealthObservation.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\NativeHealthPolicy.cs" Link="Services\NativeHealthPolicy.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\Services\NativeRestartPolicy.cs" Link="Services\NativeRestartPolicy.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\NativeHealthParser.cs" Link="Services\NativeHealthParser.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\NativeHealthMonitor.cs" Link="Services\NativeHealthMonitor.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\HealthProbeProgress.cs" Link="Services\HealthProbeProgress.cs" />

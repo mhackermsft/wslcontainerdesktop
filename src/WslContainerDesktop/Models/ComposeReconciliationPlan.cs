@@ -78,6 +78,10 @@ public sealed record ComposeServicePlan(
     public WslcCapabilitySupport? NetworkSupport { get; init; }
     /// <summary>Gets or sets the health owner.</summary>
     public ComposePolicyOwner HealthOwner { get; init; } = ComposePolicyOwner.Unknown;
+    /// <summary>Who enforces the restart policy: the engine, the app, or nobody (<c>no</c>).</summary>
+    public ComposePolicyOwner RestartOwner { get; init; } = ComposePolicyOwner.Unknown;
+    /// <summary>The native <c>--restart</c> value applied to this container, or null when the app owns restarts.</summary>
+    public string? NativeRestartPolicy { get; init; }
     /// <summary>Gets or sets the compatibility warning.</summary>
     public string? CompatibilityWarning { get; init; }
 }
@@ -106,6 +110,8 @@ public sealed class ComposeAppliedService
     public string Fingerprint { get; set; } = string.Empty;
     /// <summary>Gets or sets the image id.</summary>
     public string? ImageId { get; set; }
+    /// <summary>Native <c>--restart</c> value this container was created with; null for app-owned (including older saved) containers.</summary>
+    public string? NativeRestartPolicy { get; set; }
     /// <summary>Gets or sets a value indicating whether the manually stopped flag is set.</summary>
     public bool ManuallyStopped { get; set; }
     /// <summary>Gets or sets the service.</summary>

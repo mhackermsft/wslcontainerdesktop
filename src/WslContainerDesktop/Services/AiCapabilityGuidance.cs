@@ -55,7 +55,7 @@ internal static class AiCapabilityGuidance
         WSL/wslc 3.0.1 or later is required before wslc-backed features are used.
         Do not invent commands/flags or infer optional support from versions.
         In interactive chat, query engine_capabilities again for current optional evidence. No speculative mutation or backend retry.
-        Evidence never grants permission. Compose and app-owned restart/auto-heal are not native CLI features.
+        Evidence never grants permission. Compose and app-owned auto-heal are not native CLI features; restart is native only when RunRestart/CreateRestart is Supported.
         """;
 
     /// <summary>
@@ -74,8 +74,10 @@ internal static class AiCapabilityGuidance
             `wslc container cp`, `network connect/disconnect`, create/run health flags except --health-start-interval,
             create --gpus/--pull, remove --volumes and prune --force are baseline 3.0.1 features, not optional evidence.
             Health flags apply at creation, not to an existing container. Health monitoring is distinct from restart/auto-heal.
-            App-owned probes, TCP checks, restart policies and auto-heal require the app to keep running.
-            Advertised CLI support does not include --restart or --add-host; do not suggest these flags.
+            App-owned probes, TCP checks, auto-heal and any restart policy the engine does not own require the app to keep running.
+            Suggest --restart only when RunRestart (run) or CreateRestart (create) is Supported; it cannot be combined with --rm,
+            and on-failure[:max-retries]/unless-stopped need WSL 3.1.0 or later while no/always are older. Otherwise do not suggest it.
+            Advertised CLI support does not include --add-host; do not suggest that flag.
             Unsupported/Unknown optional evidence must surface a diagnostic or use a documented app-owned substitute.
             Never retry failed native mutations through another backend.
             Compose is app-owned orchestration, not an advertised native Compose command. Use project tools for saved projects.

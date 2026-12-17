@@ -142,7 +142,10 @@ public sealed partial class ComposeProjectSupervisor
             try
             {
                 var decision = await PreflightNetworkAsync(project, entry.Service, ct).ConfigureAwait(false);
+                var restart = await DecideRestartAsync(project, entry, decision.Native, ct).ConfigureAwait(false);
                 decisions.Add(entry.InstanceKey, decision);
+                var compatibility = string.Join(" ", new[] { decision.Warning, restart.Diagnostic }
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
                 var drift = false;
                 if (entry.Action is ComposeServiceAction.Keep or ComposeServiceAction.Start)
                 {
@@ -160,7 +163,8 @@ public sealed partial class ComposeProjectSupervisor
                 {
                     Backend = decision.Native ? ComposeExecutionBackend.NativeCreateConnectStart : ComposeExecutionBackend.LegacyRun,
                     NetworkSupport = decision.NetworkSupport, HealthOwner = decision.HealthOwner,
-                    CompatibilityWarning = decision.Warning,
+                    RestartOwner = restart.Owner, NativeRestartPolicy = restart.Native,
+                    CompatibilityWarning = compatibility.Length > 0 ? compatibility : null,
                 };
                 entries.Add(drift ? resolved with
                 {
@@ -263,7 +267,7 @@ public sealed partial class ComposeProjectSupervisor
                         restarted[entry.InstanceKey] = (result.ContainerId, DateTimeOffset.UtcNow);
                         var readyProject = ProjectWithServices(applied, [entry.Service]);
                         SeedHealthChecks(readyProject);
-                        SeedRestartPolicies(readyProject);
+                        SeedRestartPolicies(readyProject, EngineOwnedNames(project, entry));
                         if (project.AppliedServices.TryGetValue(entry.InstanceKey, out var saved))
                         {
                             saved.ManuallyStopped = _suppression?.IsCommittedSuppressed(entry.ContainerName, CurrentAutomationOwner()) == true;
@@ -421,6 +425,7 @@ public sealed partial class ComposeProjectSupervisor
         {
             InstanceIndex = entry.InstanceIndex,
             ContainerId = containerId, Fingerprint = entry.Fingerprint, ImageId = entry.ImageId,
+            NativeRestartPolicy = NativeRestartOf(project, entry),
             Service = ComposeReconciliationPlanner.CloneService(entry.Service),
             Networks = resources.Networks, Volumes = resources.Volumes,
             ManuallyStopped = manuallyStopped || _suppression?.IsCommittedSuppressed(entry.ContainerName, CurrentAutomationOwner()) == true,
@@ -458,6 +463,8 @@ public sealed partial class ComposeProjectSupervisor
             options.Labels[ComposeProject.InstanceLabel] = entry.InstanceIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
             options.Image = entry.ImageId ?? throw new InvalidOperationException("Image identity is unavailable after preflight.");
             options.Labels[ComposeProject.ConfigHashLabel] = entry.Fingerprint;
+            if (entry.Action is ComposeServiceAction.Create or ComposeServiceAction.Recreate)
+                options.RestartPolicy = entry.NativeRestartPolicy;
             if (entry.ImageId is not null) options.Labels[ComposeProject.ImageIdLabel] = entry.ImageId;
             if (entry.ContainerId is not null)
                 await PreserveAnonymousVolumesAsync(project, entry, options, ct).ConfigureAwait(false);

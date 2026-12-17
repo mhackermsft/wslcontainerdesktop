@@ -1152,7 +1152,15 @@ each container's `/etc/hosts` via `exec` after start (there is no `--add-host` f
 services that declare a `healthcheck` into `HealthWatchdog`, and seeds `restart:` policies for
 services without positive health auto-heal into `RestartPolicyWatchdog` (which restarts an exited container
 within a budget; `on-failure` inspects the exit code, and a user's manual stop suppresses
-`unless-stopped`/`on-failure` restarts). Stops honor each service's `stop_grace_period` and
+`unless-stopped`/`on-failure` restarts) — unless the engine owns the policy. **Restart ownership** is chosen
+once per container, when it is created: `NativeRestartPolicy.Select` uses native `wslc run/create --restart`
+only when that command's `--help` advertises `--restart` (`WslcFeature.RunRestart`/`CreateRestart`), the value is
+`always` (WSL 3.0.5+) or, for `on-failure[:N]`/`unless-stopped`, the engine is 3.1.0+ (help text does not list
+accepted values), and the service has no app auto-heal (otherwise both owners would restart it). The compose
+`on-failure:N` count is passed through unchanged. The choice is saved in `ComposeAppliedService.NativeRestartPolicy`;
+containers created before this (or on an older engine) stay app-owned until they are recreated, so no existing
+project is migrated silently, and the app never enrolls an engine-owned container in `RestartPolicyWatchdog`.
+`--restart` with `--rm` is rejected. A failed native create is reported, never retried through the app. Stops honor each service's `stop_grace_period` and
 `stop_signal` (`wslc stop -t/-s`). Project-created volumes and networks are **namespaced with the
 project name** at import (`myproj_data`, `myproj_appnet`, like `docker compose`), with service mount
 sources and network references rewritten to match, so resources are isolated between projects;
@@ -1262,12 +1270,12 @@ issue #82 layer updates the parser and its assertions; no supervisor or capabili
 | `deploy.resources.reservations.devices` requesting the `gpu` capability | **Supported** — mapped to all-GPU passthrough; `count`/`device_ids` narrower than all warn, since per-device selection is unavailable |
 | `healthcheck` | **Supported subset** — native shell checks for 3.0.1-advertised run/create flags; app backend for `CMD` argv, TCP probes and unsupported/unknown `start_interval`; unknown optional support is diagnosed |
 | `depends_on` incl. conditions, `required`, `restart` | **Supported subset** — deterministic closure/order, required health/exit gates, optional dependencies and explicit dependency restart propagation; unchanged running peers are not disrupted by failed updates |
-| `restart:` (`no`/`always`/`on-failure`/`unless-stopped`) | **Supported (best-effort)** while the app runs; restart backoff timing is not byte-for-byte identical to Docker |
+| `restart:` (`no`/`always`/`on-failure`/`unless-stopped`) | **Supported** — engine-owned via native `--restart` for newly created containers when the engine supports the value (continues while the app is closed); otherwise app-owned best-effort while the app runs, with backoff timing not byte-for-byte identical to Docker. The preview shows the owner |
 | Project and targeted lifecycle, re-adoption | **Supported subset** — shared explainable plans, selective recreation, applied snapshots, preserved storage; restart is distinct from apply. See [intentional differences](COMPOSE-RECONCILIATION.md) |
 | `cap_add`/`cap_drop`, arbitrary `devices`, `sysctls`, `privileged`, rootfs `read_only`, `init`, `pid`/`ipc`, `mac_address`, `logging` drivers | **Not supported** — not advertised in current CLI help; GPU and read-only mount support are separate |
 | `scale` / `deploy.replicas` | **Local supported subset** — persisted operator overrides, stable per-instance ownership and shared reconciliation; unchanged instances retained. See [local scaling](COMPOSE-SCALING.md) for preflight, readiness and failure semantics |
 | Swarm `deploy` | **Not implemented** — no scheduling, placement, replicated jobs, rolling updates or service VIP; only local `mode: replicated` accepted |
-| Always-on restart after the app closes | **Not supported** — restart/auto-heal remain app-owned; no advertised native `--restart` |
+| Always-on restart after the app closes | **Supported subset** — only for engine-owned (native `--restart`) policies; app auto-heal and app-owned restarts still pause while the app is closed |
 
 #### Native and app-owned health
 

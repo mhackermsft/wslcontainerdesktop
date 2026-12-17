@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each version links to its release,
 where the signed MSIX and installation steps live.
 
+## [Unreleased]
+
+### Added
+
+- When the configured `wslc` advertises `--restart`, Compose `restart:` policies on newly created
+  containers are enforced by the engine, so they keep working while the desktop is closed. `always`
+  needs WSL 3.0.5 or later; `on-failure[:N]` (with the exact retry count) and `unless-stopped` need
+  WSL 3.1.0 or later. The Compose preview shows whether the engine or the app owns each restart.
+
+### Changed
+
+- Existing containers and projects keep app-owned restarts until the container is recreated, and
+  services whose health check uses app auto-heal stay app-owned so a container is never restarted
+  twice. Older engines keep the previous behavior.
+
 ## [2.5.0] — 2026-12-01
 
 ### Security

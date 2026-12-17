@@ -176,8 +176,8 @@ Key cross-cutting services to understand before changing behavior:
   availability from version alone or retry a failed native mutation through another path.
 - **Inspect schemas vary:** use `ContainerMounts` and normalized `ContainerInfo`; missing metadata
   is unknown, not empty. List failures throw; successful empty inventory is valid.
-- **Remaining advertised gaps:** no `--add-host` (`extra_hosts` uses `exec` after start), no
-  advertised native restart policy flag, and no advertised Compose command. Do not conflate native
+- **Remaining advertised gaps:** no `--add-host` (`extra_hosts` uses `exec` after start), and no advertised Compose command.
+  Native `--restart` is optional (`WslcFeature.RunRestart`/`CreateRestart`); `NativeRestartPolicy` picks one owner. Do not conflate native
   health checks with app-owned auto-heal.
 - Framework `async void` handlers must route work through **`Helpers/UiSafe.Run`** (awaits inside
   try/catch and logs) so a failing handler can't crash the app. Log swallowed exceptions (≥ Debug)

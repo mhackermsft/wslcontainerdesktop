@@ -102,6 +102,7 @@ public static class ComposeReconciliationPlanner
             ServiceName = d.ServiceName, Condition = d.Condition, Required = d.Required, Restart = d.Restart,
         }).ToList(),
         Restart = service.Restart,
+        RestartMaxRetries = service.RestartMaxRetries,
         Profiles = new(service.Profiles),
         StopGracePeriodSeconds = service.StopGracePeriodSeconds,
         PullPolicy = service.PullPolicy,
