@@ -24,8 +24,8 @@ using WslContainerDesktop.Services;
 namespace WslContainerDesktop.Dialogs;
 
 /// <summary>
-/// Confirms saving a running container's captured settings as a reusable run profile: prompts for a
-/// profile name and shows captured settings and storage limitations before any profile is saved.
+/// Confirms saving an existing container's captured settings as a reusable run profile: prompts for a
+/// profile name and shows captured settings and limitations before any profile is saved.
 /// </summary>
 public sealed class SaveRunProfileDialog : ContentDialog
 {
@@ -64,6 +64,13 @@ public sealed class SaveRunProfileDialog : ContentDialog
             FontSize = 12,
             Text = BuildSummary(options),
         };
+        void RefreshSummary(object? sender, EventArgs args) => summary.Text = BuildSummary(options);
+        Opened += (_, _) =>
+        {
+            RefreshSummary(null, EventArgs.Empty);
+            UiText.LanguageChanged += RefreshSummary;
+        };
+        Closed += (_, _) => UiText.LanguageChanged -= RefreshSummary;
 
         var summaryScroll = new ScrollViewer
         {
@@ -92,8 +99,8 @@ public sealed class SaveRunProfileDialog : ContentDialog
         {
             var warningText = new TextBlock
             {
-                Text = UiText.Get("Workload_Text_Review_storage_before_saving_4c4ee4", "Review storage before saving:\n\n") + string.Join("\n\n", warnings.Distinct(StringComparer.Ordinal).Select(UiText.TranslateLines))
-                     + UiText.Get("Workload_Text_Cancel_to_keep_profiles_unchanged_or_64ca1c", "\n\nCancel to keep profiles unchanged, or save and review storage after loading the profile."),
+                Text = UiText.Get("Workload_Text_Review_storage_before_saving_4c4ee4", "Review captured settings before saving:\n\n") + string.Join("\n\n", warnings.Distinct(StringComparer.Ordinal).Select(UiText.TranslateLines))
+                     + UiText.Get("Workload_Text_Cancel_to_keep_profiles_unchanged_or_64ca1c", "\n\nCancel to keep profiles unchanged, or save and review these settings after loading the profile."),
                 TextWrapping = TextWrapping.Wrap,
                 Width = 440,
             };
@@ -149,6 +156,11 @@ public sealed class SaveRunProfileDialog : ContentDialog
         if (!string.IsNullOrWhiteSpace(o.Network))
         {
             lines.Add(UiText.Get("Workload_Text_network_0_4deab9", "network: {0}", o.Network));
+        }
+
+        if (o.RestartPolicy is { } policy)
+        {
+            lines.Add(UiText.Get("RunProfile_RestartPolicy", "restart policy: {0}", policy));
         }
 
         foreach (var p in o.PortMappings)

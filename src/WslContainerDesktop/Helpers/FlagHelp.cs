@@ -84,6 +84,13 @@ public static class FlagHelp
         "--stop-timeout",
         UiText.Get("Common_Text0289", "wslc run --stop-timeout sets how many seconds a stop waits for the container to exit after the stop signal before killing it. -1 waits indefinitely. Leave it blank to use the engine's default."));
 
+    /// <summary>Help entry for engine-owned restart policies.</summary>
+    public static FlagHelpEntry RunRestart => Entry(
+        "run-restart",
+        UiText.Get("RestartPolicy_Label", "Restart policy"),
+        "--restart",
+        UiText.Get("RestartPolicy_FlagHelp", "WSLC owns exit restarts, so the desktop app can be closed while the WSLC session is running. None is the default. On failure can limit retries; blank or 0 is unlimited. A non-None policy cannot be combined with Remove when it exits (--rm). Health-check auto-heal is a separate app-owned setting."));
+
     /// <summary>Help entry for creating an internal-only network.</summary>
     public static FlagHelpEntry NetworkInternal => Entry(
         "network-internal",

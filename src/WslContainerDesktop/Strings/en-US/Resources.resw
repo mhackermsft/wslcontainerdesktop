@@ -1554,7 +1554,7 @@ App-owned restart and health supervision require this app to remain open.</value
   <data name="Workload_Text_Cancel_to_keep_profiles_unchanged_or_64ca1c" xml:space="preserve">
     <value>
 
-Cancel to keep profiles unchanged, or save and review storage after loading the profile.</value>
+Cancel to keep profiles unchanged, or save and review these settings after loading the profile.</value>
   </data>
   <data name="Workload_Text_Cancelled_the_changed_installer_script_was_a25d67" xml:space="preserve">
     <value>Cancelled: the changed installer script was not approved.</value>
@@ -2385,7 +2385,7 @@ To replace the existing deployment instead, remove it first.</value>
     <value>Persistent Volume Claims</value>
   </data>
   <data name="Workload_Text_Pick_a_docker_compose_yml_or_b779be" xml:space="preserve">
-    <value>Pick a docker-compose.yml (or .yaml) from disk. A sibling .env file and relative env_file paths are read from the same folder. Imported from the Compose page, the project keeps its depends_on order, restart and healthcheck policies (enforced by this app while it runs), environment interpolation, and resource limits. Imported from the Images/Containers page, each service is saved as a standalone run profile instead.</value>
+    <value>Pick a docker-compose.yml (or .yaml) from disk. A sibling .env file and relative env_file paths are read from the same folder. Imported projects keep dependency order, environment interpolation, resource limits, and native WSLC restart policies that work while the desktop is closed. App-owned health probes and auto-heal still require this app to run. Imported from the Images/Containers page, each service is saved as a standalone run profile instead.</value>
   </data>
   <data name="Workload_Text_Pick_a_template_to_get_started_e1abfd" xml:space="preserve">
     <value>Pick a template to get started.</value>
@@ -2569,7 +2569,7 @@ To replace the existing deployment instead, remove it first.</value>
     <value>Review and apply</value>
   </data>
   <data name="Workload_Text_Review_storage_before_saving_4c4ee4" xml:space="preserve">
-    <value>Review storage before saving:
+    <value>Review captured settings before saving:
 
 </value>
   </data>
@@ -6749,7 +6749,7 @@ Use Test capabilities in Settings &gt; AI diagnostics.</value>
     <value>Assistant · model narration</value>
   </data>
   <data name="Common_Text0225" xml:space="preserve">
-    <value>WSL 3.0.1 or later is required</value>
+    <value>WSL {0} or later is required</value>
   </data>
   <data name="Common_Text0226" xml:space="preserve">
     <value>Your organization disabled WSL containers with computer policy. The app can still show Settings, WSL Engine and Kubernetes pages, but container-engine pages are unavailable until the policy changes.</value>
@@ -12065,4 +12065,28 @@ Processes: {4}</value>
   <data name="DevContainer_StatusNotStarted" xml:space="preserve"><value>No operation was started for "{0}".</value></data>
   <data name="DevContainer_StatusStartedCompose" xml:space="preserve"><value>Started {0} using Compose service {1}.</value></data>
   <data name="DevContainer_StatusStartedContainer" xml:space="preserve"><value>Started {0} as {1}.</value></data>
+  <data name="WslRequirement_Compatibility" xml:space="preserve"><value>This version of WSL Container Desktop requires WSL {0} or later. Update with 'wsl --update'. To keep using an older WSL version, install an older release of WSL Container Desktop.</value></data>
+  <data name="RestartPolicy_Label" xml:space="preserve"><value>Restart policy</value></data>
+  <data name="RestartPolicy_None" xml:space="preserve"><value>None</value></data>
+  <data name="RestartPolicy_OnFailure" xml:space="preserve"><value>On failure</value></data>
+  <data name="RestartPolicy_Always" xml:space="preserve"><value>Always</value></data>
+  <data name="RestartPolicy_UnlessStopped" xml:space="preserve"><value>Unless stopped</value></data>
+  <data name="RestartPolicy_Retries" xml:space="preserve"><value>Maximum retries (optional)</value></data>
+  <data name="RestartPolicy_RetriesInvalid" xml:space="preserve"><value>Enter a nonnegative whole number of retries, or leave it blank for unlimited retries.</value></data>
+  <data name="RestartPolicy_InspectUnknown" xml:space="preserve"><value>The container's restart policy could not be recovered. Review Restart policy before running this profile.</value></data>
+  <data name="RunProfile_RestartPolicy" xml:space="preserve"><value>restart policy: {0}</value></data>
+  <data name="RestartPolicy_Unlimited" xml:space="preserve"><value>Unlimited when blank or 0</value></data>
+  <data name="RestartPolicy_NoneHelp" xml:space="preserve"><value>The container stays stopped after it exits.</value></data>
+  <data name="RestartPolicy_OnFailureHelp" xml:space="preserve"><value>WSLC restarts the container only after a nonzero exit, even when this app is closed.</value></data>
+  <data name="RestartPolicy_AlwaysHelp" xml:space="preserve"><value>WSLC restarts the container after it exits. A manual stop pauses restarts until it is started again or the WSLC session restarts.</value></data>
+  <data name="RestartPolicy_UnlessStoppedHelp" xml:space="preserve"><value>WSLC restarts the container after it exits, unless you explicitly stop it. Works while this app is closed.</value></data>
+  <data name="RestartPolicy_FlagHelp" xml:space="preserve"><value>WSLC owns exit restarts, so the desktop app can be closed while the WSLC session is running. None is the default. On failure can limit retries; blank or 0 is unlimited. A non-None policy cannot be combined with Remove when it exits (--rm). Health-check auto-heal is a separate app-owned setting.</value></data>
+  <data name="RestartPolicy_Invalid" xml:space="preserve"><value>Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count.</value></data>
+  <data name="RestartPolicy_RemoveConflict" xml:space="preserve"><value>Remove on exit (--rm) cannot be combined with a restart policy other than no.</value></data>
+  <data name="RestartPolicy_PreviewNone" xml:space="preserve"><value>No restart policy is requested.</value></data>
+  <data name="RestartPolicy_PreviewNative" xml:space="preserve"><value>WSLC owns exit restarts while its session runs, even when this app is closed. Manual stops follow the selected native policy. Health auto-heal remains app-owned.</value></data>
+  <data name="RestartPolicy_PreviewLegacy" xml:space="preserve"><value>This saved project keeps its legacy app-owned restart policy, which pauses while the app is closed. Reimport and explicitly recreate to use a native policy.</value></data>
+  <data name="RestartPolicy_OwnerEngine" xml:space="preserve"><value>engine</value></data>
+  <data name="RestartPolicy_OwnerApplication" xml:space="preserve"><value>application</value></data>
+  <data name="RestartPolicy_OwnerNone" xml:space="preserve"><value>none</value></data>
 </root>

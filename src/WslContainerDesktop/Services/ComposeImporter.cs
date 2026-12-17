@@ -469,6 +469,11 @@ public static partial class ComposeImporter
         };
 
         service.Health = ParseHealthCheck(svc.Child("healthcheck"), service.Restart, svc.Scalar("restart"));
+        var restartPolicy = Unquote(svc.Scalar("restart") ?? "no").Trim();
+        if (!RunContainerOptions.IsValidRestartPolicy(restartPolicy))
+            throw new ComposeConfigurationException(UiText.Get("RestartPolicy_Invalid",
+                "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));
+        options.RestartPolicy = restartPolicy;
         options.Health = service.Health?.DesiredHealth?.Clone();
         service.ExtraHosts = ParseExtraHosts(svc.Child("extra_hosts"));
         if (options.NetworkMode?.StartsWith("service:", StringComparison.Ordinal) == true)
@@ -1244,7 +1249,7 @@ public static partial class ComposeImporter
     {
         var v = Unquote(value ?? string.Empty).Trim().ToLowerInvariant();
 
-        // on-failure may carry a retry count (on-failure:5); the count is honored via the health budget.
+        // The native value, including any retry count, is retained in RunContainerOptions.
         if (v.StartsWith("on-failure", StringComparison.Ordinal))
         {
             return RestartPolicyKind.OnFailure;

@@ -3,7 +3,8 @@
 This is a read-only review of the existing local Compose planner, not a second planner or
 Docker/WSLC runtime certification. The parser, file graph, reconciliation and scaling contracts
 remain in [parser](COMPOSE-PARSER.md), [reconciliation](COMPOSE-RECONCILIATION.md) and
-[scaling](COMPOSE-SCALING.md). No new package, engine minimum or Compose daemon is added.
+[scaling](COMPOSE-SCALING.md). The review adds no package dependency or Compose daemon.
+The application requires WSL/wslc 3.1 or later; older WSL needs an older Desktop release.
 
 ## What the review shows
 
@@ -13,7 +14,7 @@ capability evidence where relevant. The shared plan selects active services and 
 and expands replicas. Rows include instance actions/names, image work, profiles and dependencies,
 mounts, published ports, networks/aliases/addresses, CPU/memory/shared-memory/GPU limits, process
 override presence, DNS/hostname, tmpfs/ulimits/stop settings, file-backed secrets/configs,
-health ownership and app restart supervision.
+health ownership and native or legacy restart-policy ownership.
 Inline `configs.content` is delivered through the same read-only staged file mounts as
 file-backed configs. Its payload is never shown in review or assistant results. Resolved
 content is retained in plaintext project storage and staged files; it is not an encrypted
@@ -33,10 +34,23 @@ silently recreated to apply creation-only options.
 Native multi-network support selects create/connect/start. `Unsupported` permits the documented
 primary-network-only legacy run, with secondary endpoints explicitly ignored and desired endpoints
 retained. `Unknown` is never treated as Unsupported. Failed native mutation never falls back.
-Health rows distinguish engine probes from application probes; auto-heal and restart remain
-application-owned and require the desktop to stay open. Native health is not a native restart policy.
+Health rows distinguish engine probes from application probes. Health auto-heal remains
+application-owned and requires the desktop to stay open. New Compose imports use native WSL 3.1
+exit restart policies (`no`, `always`, `unless-stopped`, `on-failure[:max-retries]`), including
+unlimited retries when no limit is specified. The engine can restart containers with the desktop
+closed while the WSLC session runs. Existing saved projects retain app ownership: an absent
+`Options.RestartPolicy` is a legacy marker, not permission to migrate. Reimport and explicitly
+recreate to adopt native policies; fingerprints include that change. No app restart watchdog is
+enrolled for native policies. Health auto-heal remains independent and uses explicit stop/start,
+so it does not race a native process-exit restart. Native health is not an exit restart policy.
 Restart/stop/down review uses applied configuration, not pending desired edits; deployment-only
 import warnings do not block stopping existing workloads.
+
+Changing a native policy, including its retry limit, requires reviewed container recreation, not
+an in-place update or a simple Restart. Reimport using the same project name, choose **Review and
+apply**, and inspect the recreate consequences before confirming. **Import only** changes saved
+desired configuration without changing a running container. See
+[changing a native policy](COMPOSE-RECONCILIATION.md#changing-a-native-restart-policy).
 
 Recreate/remove rows warn about loss of the writable container layer, retained mounted volumes
 and absence of project-wide rollback. A pull can resolve to recreation only after obtaining an

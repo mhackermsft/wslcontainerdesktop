@@ -28,6 +28,24 @@ namespace WslContainerDesktop.Tests.Services;
 public sealed class ComposeReconciliationSupervisorTests
 {
     [Fact]
+    public async Task NativeRestartHasOneExitOwnerAndKeepsIndependentHealthAutoheal()
+    {
+        var fixture = new Fixture();
+        var service = fixture.Project.Services[0];
+        service.Restart = RestartPolicyKind.OnFailure;
+        service.Options.RestartPolicy = "on-failure:57";
+        service.Health = new() { Kind = HealthProbeKind.Tcp, TcpPort = 12345, MaxRestarts = 2 };
+
+        await UpSuccessfullyAsync(fixture);
+        await fixture.Supervisor.ReconcileAsync();
+
+        Assert.Equal("on-failure:57", fixture.Engine.Containers["demo_web"].RestartPolicy);
+        Assert.Empty(fixture.RestartPolicies);
+        Assert.Equal(2, Assert.Single(fixture.HealthChecks).MaxRestarts);
+        Assert.Equal("on-failure:57", fixture.SavedProject!.AppliedServices["web"].Service.Options.RestartPolicy);
+    }
+
+    [Fact]
     public async Task LegacyProjectDoesNotReconcileOrApplyBeforeAssignment()
     {
         var fixture = new Fixture();

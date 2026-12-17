@@ -23,10 +23,10 @@ namespace WslContainerDesktop.Services;
 public static class WslcRequirements
 {
     /// <summary>Minimum <c>wslc.exe</c> file version that supports the app's GA container features.</summary>
-    public static readonly Version MinimumVersion = new(3, 0, 1, 0);
+    public static readonly Version MinimumVersion = new(3, 1, 0, 0);
 
     /// <summary>Human-readable form of <see cref="MinimumVersion"/> for messages and links.</summary>
-    public const string MinimumVersionDisplay = "3.0.1";
+    public const string MinimumVersionDisplay = "3.1";
 
     /// <summary>Microsoft announcement that explains how to obtain a compatible WSL containers build.</summary>
     public const string AnnouncementUrl =

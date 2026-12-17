@@ -111,9 +111,9 @@ public sealed class ComposeCompatibilityPreviewTests
         Assert.Contains("80", Row("ports").EffectiveValue);
         Assert.Contains("shared", Row("volumes").Explanation);
         Assert.Equal(ComposeSettingDisposition.Approximated, Row("healthcheck").Disposition);
-        Assert.Contains("application", Row("restart").EffectiveValue);
-        // The divergence that matters: app-owned supervision pauses while the app is not running.
-        Assert.Contains("app is closed", Row("restart").Explanation);
+        Assert.Contains("engine", Row("restart").EffectiveValue);
+        Assert.Equal(ComposeSettingDisposition.Supported, Row("restart").Disposition);
+        Assert.Contains("even when this app is closed", Row("restart").Explanation);
         Assert.All(preview.Settings, row => Assert.NotEmpty(row.Source));
 
         ComposeCompatibilitySetting Row(string setting) => Assert.Single(preview.Settings, s => s.Setting == setting);

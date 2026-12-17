@@ -89,9 +89,10 @@ public sealed class ComposePreviewProjection
         var rows = new List<ComposeCompatibilitySetting>();
         void Add(string service, string key, string value, string explanation,
             ComposeSettingDisposition disposition = ComposeSettingDisposition.Supported,
-            WslcCapabilitySupport? capability = null, string? source = null) =>
+            WslcCapabilitySupport? capability = null, string? source = null, string? explanationKey = null) =>
             rows.Add(new(Redact(service), key, disposition, Redact(value), Redact(explanation),
-                Redact(source ?? $"Resolved model: services.{service}.{key}"), capability));
+                Redact(source ?? $"Resolved model: services.{service}.{key}"), capability)
+                { ExplanationResourceKey = explanationKey });
 
         foreach (var group in plan.Services.GroupBy(p => p.Service.Name))
         {
@@ -177,11 +178,16 @@ public sealed class ComposePreviewProjection
                     : "Health checks come from the image or engine. Probe details are withheld.",
                 entry.HealthOwner == ComposePolicyOwner.Unknown && needsStartupSettings ? ComposeSettingDisposition.Blocked :
                 entry.HealthOwner == ComposePolicyOwner.Application ? ComposeSettingDisposition.Approximated : ComposeSettingDisposition.Supported);
-            Add(service.Name, "restart", $"{service.Restart}; owner: {(service.Restart == RestartPolicyKind.No ? "none" : "application")}",
-                service.Restart == RestartPolicyKind.No
+            var nativeRestart = options.RestartPolicy;
+            var noRestart = nativeRestart == "no" || nativeRestart is null && service.Restart == RestartPolicyKind.No;
+            Add(service.Name, "restart", $"{nativeRestart ?? service.Restart.ToString()}; owner: {(noRestart ? "none" : nativeRestart is not null ? "engine" : "application")}",
+                noRestart
                     ? "No restart policy is requested."
-                    : "The engine has no restart-policy flag, so this app restarts the container and pauses while the app is closed. Stopping it yourself is remembered.",
-                service.Restart == RestartPolicyKind.No ? ComposeSettingDisposition.Supported : ComposeSettingDisposition.Approximated);
+                    : nativeRestart is not null
+                        ? "WSLC owns exit restarts while its session runs, even when this app is closed. Manual stops follow the selected native policy. Health auto-heal remains app-owned."
+                        : "This saved project keeps its legacy app-owned restart policy, which pauses while the app is closed. Reimport and explicitly recreate to use a native policy.",
+                noRestart || nativeRestart is not null ? ComposeSettingDisposition.Supported : ComposeSettingDisposition.Approximated,
+                explanationKey: noRestart ? "RestartPolicy_PreviewNone" : nativeRestart is not null ? "RestartPolicy_PreviewNative" : "RestartPolicy_PreviewLegacy");
             if (!string.IsNullOrWhiteSpace(entry.CompatibilityWarning))
                 Add(service.Name, "compatibility", entry.CompatibilityWarning, "Backend-specific limitations.", ComposeSettingDisposition.Approximated);
             Add(service.Name, "resources", $"CPU: {options.CpuLimit ?? "engine default"}; memory: {options.MemoryLimit ?? "engine default"}; shm: {options.ShmSize ?? "engine default"}; GPU: {options.AllGpus}",

@@ -53,6 +53,9 @@ public sealed class RunContainerDialog : ContentDialog
     private readonly CheckBox _gpus;
     private readonly TextBox _stopTimeoutBox;
     private readonly TextBlock _interactiveWarning;
+    private readonly ComboBox _restartPolicyBox;
+    private readonly TextBox _restartRetriesBox;
+    private readonly TextBlock _restartDescription;
 
     private readonly List<RunProfile> _profileItems = new();
     private bool _applyingProfile;
@@ -201,6 +204,17 @@ public sealed class RunContainerDialog : ContentDialog
             PlaceholderText = UiText.Get("Workload_Text_Engine_default_1_never_kills_035f40", "Engine default; -1 never kills"),
             MinWidth = 220,
         };
+        _restartPolicyBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var policy in new[] { "no", "on-failure", "always", "unless-stopped" })
+            _restartPolicyBox.Items.Add(new ComboBoxItem { Tag = policy });
+        _restartRetriesBox = new TextBox { Visibility = Visibility.Collapsed };
+        _restartDescription = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+        };
+        _restartPolicyBox.SelectedIndex = 0;
+        RefreshRestartText();
 
         // 2x2 grid so long checkbox labels never clip on the dialog width.
         var toggles = new Grid { ColumnSpacing = 16, RowSpacing = 2 };
@@ -234,6 +248,13 @@ public sealed class RunContainerDialog : ContentDialog
         _detached.Unchecked += (_, _) => UpdateInteractiveWarning();
         _interactive.Checked += (_, _) => UpdateInteractiveWarning();
         _interactive.Unchecked += (_, _) => UpdateInteractiveWarning();
+        _restartPolicyBox.SelectionChanged += (_, _) =>
+        {
+            _restartRetriesBox.Visibility = SelectedRestartPolicy == "on-failure" ? Visibility.Visible : Visibility.Collapsed;
+            RefreshRestartText();
+        };
+        _removeOnExit.Checked += (_, _) => RefreshRestartText();
+        _removeOnExit.Unchecked += (_, _) => RefreshRestartText();
 
         // Saved run profiles: pick one to prefill the form, or save/delete the current settings.
         _profileBox = new ComboBox
@@ -295,6 +316,9 @@ public sealed class RunContainerDialog : ContentDialog
                 _imageBox,
                 _registryBox,
                 _nameBox,
+                _restartPolicyBox,
+                _restartRetriesBox,
+                _restartDescription,
                 _networkBox,
                 toggles,
                 _interactiveWarning,
@@ -334,7 +358,39 @@ public sealed class RunContainerDialog : ContentDialog
         _pendingWarnings = importWarnings;
 
         Opened += OnOpened;
+        Opened += (_, _) => UiText.LanguageChanged += OnRestartLanguageChanged;
+        Closed += (_, _) => UiText.LanguageChanged -= OnRestartLanguageChanged;
         PrimaryButtonClick += OnPrimary;
+    }
+
+    private string SelectedRestartPolicy => (string)((ComboBoxItem)_restartPolicyBox.SelectedItem).Tag;
+
+    private void OnRestartLanguageChanged(object? sender, EventArgs e) => RefreshRestartText();
+
+    private void RefreshRestartText()
+    {
+        _restartPolicyBox.Header = InfoTip.Header(UiText.Get("RestartPolicy_Label", "Restart policy"), FlagHelp.RunRestart);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_restartPolicyBox, UiText.Get("RestartPolicy_Label", "Restart policy"));
+        foreach (ComboBoxItem item in _restartPolicyBox.Items)
+            item.Content = (string)item.Tag switch
+            {
+                "on-failure" => UiText.Get("RestartPolicy_OnFailure", "On failure"),
+                "always" => UiText.Get("RestartPolicy_Always", "Always"),
+                "unless-stopped" => UiText.Get("RestartPolicy_UnlessStopped", "Unless stopped"),
+                _ => UiText.Get("RestartPolicy_None", "None"),
+            };
+        _restartRetriesBox.Header = UiText.Get("RestartPolicy_Retries", "Maximum retries (optional)");
+        _restartRetriesBox.PlaceholderText = UiText.Get("RestartPolicy_Unlimited", "Unlimited when blank or 0");
+        _restartDescription.Text = _removeOnExit.IsChecked == true && SelectedRestartPolicy != "no"
+            ? UiText.Get("RestartPolicy_RemoveConflict", "Remove on exit (--rm) cannot be combined with a restart policy other than no.")
+            : SelectedRestartPolicy switch
+            {
+                "on-failure" => UiText.Get("RestartPolicy_OnFailureHelp", "WSLC restarts the container only after a nonzero exit, even when this app is closed."),
+                "always" => UiText.Get("RestartPolicy_AlwaysHelp", "WSLC restarts the container after it exits. A manual stop pauses restarts until it is started again or the WSLC session restarts."),
+                "unless-stopped" => UiText.Get("RestartPolicy_UnlessStoppedHelp", "WSLC restarts the container after it exits, unless you explicitly stop it. Works while this app is closed."),
+                _ => UiText.Get("RestartPolicy_NoneHelp", "The container stays stopped after it exits."),
+            };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(_restartPolicyBox, _restartDescription.Text);
     }
 
     /// <summary>Repopulates the profile picker; when <paramref name="selectName"/> is set, selects it.</summary>
@@ -395,6 +451,12 @@ public sealed class RunContainerDialog : ContentDialog
     /// </summary>
     private void ApplyOptions(RunContainerOptions options, string? profileName)
     {
+        if (options.RestartPolicy is { } policy && !RunContainerOptions.IsValidRestartPolicy(policy))
+        {
+            ShowProfileStatus(UiText.Get("RestartPolicy_Invalid",
+                "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));
+            return;
+        }
         _appliedExtras = options;
 
         if (!string.IsNullOrWhiteSpace(options.Image) && !_imageBox.Items.Contains(options.Image))
@@ -410,6 +472,11 @@ public sealed class RunContainerDialog : ContentDialog
         _networkBox.Text = options.Network ?? string.Empty;
         _detached.IsChecked = options.Detached;
         _removeOnExit.IsChecked = options.RemoveOnExit;
+        var restart = (options.RestartPolicy ?? "no").Split(':', 2);
+        _restartPolicyBox.SelectedItem = _restartPolicyBox.Items.Cast<ComboBoxItem>()
+            .Single(item => (string)item.Tag == restart[0]);
+        _restartRetriesBox.Text = restart.ElementAtOrDefault(1) ?? string.Empty;
+        RefreshRestartText();
         _interactive.IsChecked = options.Interactive;
         _gpus.IsChecked = options.AllGpus;
         _commandBox.Text = options.Command ?? string.Empty;
@@ -422,11 +489,11 @@ public sealed class RunContainerDialog : ContentDialog
 
     private void OnSaveProfile(object sender, RoutedEventArgs e)
     {
-        var options = BuildOptions(out var stopTimeoutInvalid);
+        var options = BuildOptions(out var validationFailed);
         if (options is null)
         {
-            // An invalid stop timeout has already shown its own message and taken focus.
-            if (!stopTimeoutInvalid)
+            // Invalid options have already shown their own message and taken focus.
+            if (!validationFailed)
             {
                 _imageBox.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
                 ShowProfileStatus(UiText.Get("Workload_Text_Enter_an_image_before_saving_a_74526e", "Enter an image before saving a profile."));
@@ -559,11 +626,11 @@ public sealed class RunContainerDialog : ContentDialog
             return;
         }
 
-        var options = BuildOptions(out var stopTimeoutInvalid);
+        var options = BuildOptions(out var validationFailed);
         if (options is null)
         {
             args.Cancel = true;
-            if (!stopTimeoutInvalid)
+            if (!validationFailed)
                 _imageBox.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
             return;
         }
@@ -573,12 +640,12 @@ public sealed class RunContainerDialog : ContentDialog
 
     /// <summary>
     /// Reads the current form into a <see cref="RunContainerOptions"/>, or returns null when no
-    /// image is entered or the stop timeout is invalid (<paramref name="stopTimeoutInvalid"/> tells
+    /// image is entered or an option is invalid (<paramref name="validationFailed"/> tells
     /// which). Shared by "Run" and "Save as profile".
     /// </summary>
-    private RunContainerOptions? BuildOptions(out bool stopTimeoutInvalid)
+    private RunContainerOptions? BuildOptions(out bool validationFailed)
     {
-        stopTimeoutInvalid = false;
+        validationFailed = false;
         var image = (_imageBox.Text ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(image) && _imageBox.SelectedItem is string sel)
         {
@@ -600,9 +667,28 @@ public sealed class RunContainerDialog : ContentDialog
         }
 
         var resolvedNetwork = ResolveNetwork();
+        var restartPolicy = SelectedRestartPolicy;
+        if (restartPolicy == "on-failure" && !string.IsNullOrWhiteSpace(_restartRetriesBox.Text))
+            restartPolicy += ":" + _restartRetriesBox.Text.Trim();
+        var invalidRetries = !RunContainerOptions.IsValidRestartPolicy(restartPolicy);
+        if (invalidRetries ||
+            _removeOnExit.IsChecked == true && restartPolicy != "no")
+        {
+            validationFailed = true;
+            ShowProfileStatus(UiText.Get(
+                invalidRetries ? "RestartPolicy_RetriesInvalid" : "RestartPolicy_RemoveConflict",
+                invalidRetries
+                    ? "Enter a nonnegative whole number of retries, or leave it blank for unlimited retries."
+                    : "Remove on exit (--rm) cannot be combined with a restart policy other than no."));
+            if (invalidRetries)
+                _restartRetriesBox.Focus(FocusState.Programmatic);
+            else
+                _restartPolicyBox.Focus(FocusState.Programmatic);
+            return null;
+        }
         if (!TryReadStopTimeout(out var stopTimeout))
         {
-            stopTimeoutInvalid = true;
+            validationFailed = true;
             _stopTimeoutBox.Focus(FocusState.Programmatic);
             ShowProfileStatus(UiText.Get("Workload_Text_Stop_timeout_must_be_blank_1_0c4dc3", "Stop timeout must be blank, -1, or a nonnegative whole number of seconds."));
             return null;
@@ -615,6 +701,7 @@ public sealed class RunContainerDialog : ContentDialog
             Network = resolvedNetwork,
             Detached = _detached.IsChecked == true,
             RemoveOnExit = _removeOnExit.IsChecked == true,
+            RestartPolicy = restartPolicy,
             Interactive = _interactive.IsChecked == true,
             AllGpus = _gpus.IsChecked == true,
             Command = string.IsNullOrWhiteSpace(_commandBox.Text) ? null : _commandBox.Text.Trim(),

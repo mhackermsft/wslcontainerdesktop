@@ -31,6 +31,10 @@ public sealed record ComposeCompatibilitySetting(
     string EffectiveValue, string Explanation, string Source,
     WslcCapabilitySupport? Capability = null)
 {
+    /// <summary>Resource identity for newly authored guidance; raw evidence stays language-neutral.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExplanationResourceKey { get; init; }
+
     /// <summary>Returns the one-line summary so list rows announce it to screen readers instead of the type.</summary>
     public override string ToString() => Summary;
 
@@ -50,7 +54,8 @@ public sealed record ComposeCompatibilitySetting(
     /// <summary>Localized application guidance; execution evidence stays in the raw properties.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string DisplayDetail => string.Join("\n", DisplayEffectiveValue,
-        UiText.TranslateLines(Explanation), UiText.Get("Root_Audit_Compose_Source", "Source: {0}", UiText.Translate(Source)));
+        ExplanationResourceKey is { } key ? UiText.Get(key, Explanation) : UiText.TranslateLines(Explanation),
+        UiText.Get("Root_Audit_Compose_Source", "Source: {0}", UiText.Translate(Source)));
 
     private string DisplayEffectiveValue
     {
@@ -74,7 +79,12 @@ public sealed record ComposeCompatibilitySetting(
                     UiText.Translate(EffectiveValue["Probe owner: ".Length..^"; auto-heal owner: application".Length]));
             if (Setting == "restart" && EffectiveValue.Split("; owner: ", 2, StringSplitOptions.None) is { Length: 2 } owners)
                 return UiText.Get("Root_Audit_Compose_RestartOwner", "{0}; owner: {1}",
-                    UiText.Translate(owners[0]), UiText.Translate(owners[1]));
+                    owners[0], owners[1] switch
+                    {
+                        "engine" => UiText.Get("RestartPolicy_OwnerEngine", "engine"),
+                        "application" => UiText.Get("RestartPolicy_OwnerApplication", "application"),
+                        _ => UiText.Get("RestartPolicy_OwnerNone", "none"),
+                    });
             return UiText.TranslateLines(EffectiveValue);
         }
     }

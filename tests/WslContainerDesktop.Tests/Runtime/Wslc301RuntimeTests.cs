@@ -36,6 +36,50 @@ public sealed class Wslc301RuntimeTests
 {
     [WslcRuntimeFact]
     [Trait("Category", "WslcRuntime")]
+    public async Task NativeRestartPoliciesHonorExitCodesBudgetsAndManualStopsWithoutDesktopWatchdogs()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync(requireNginxImage: false);
+        foreach (var (policy, exitCode, expectedAttempts) in new[]
+        {
+            ("no", 7, 1), ("on-failure:2", 7, 3), ("on-failure", 0, 1),
+            ("always", 0, 2), ("unless-stopped", 0, 2), ("on-failure:0", 7, 2),
+        })
+        {
+            var name = lease.Name("restart-" + policy.Replace(':', '-'));
+            var options = lease.Container(name, $"sh -c \"echo wslcd-native-attempt; sleep 1; exit {exitCode}\"");
+            options.Image = "busybox:1.36"; // Cached test image only; NeverPull prevents downloads.
+            options.RestartPolicy = policy;
+            lease.TrackContainer(name);
+            WslcRuntimeLease.Require(await lease.Service.RunContainerAsync(options, lease.Ct), "run native restart target");
+            var inspected = await lease.InspectContainerJsonAsync(name);
+            var captured = ContainerConfigImporter.FromInspect(inspected.GetRawText());
+            Assert.NotNull(captured);
+            Assert.Equal(policy == "on-failure" ? "on-failure:0" : policy, captured.RestartPolicy);
+            async Task<int> AttemptsAsync()
+            {
+                var logs = await lease.Service.GetLogsAsync(name, tail: 100, lease.Ct);
+                WslcRuntimeLease.Require(logs, "read native restart attempts");
+                return logs.StandardOutput.Split('\n').Count(line => line.Trim() == "wslcd-native-attempt");
+            }
+            await SpinUntilAsync(async () => await AttemptsAsync() >= expectedAttempts, lease.Ct);
+            if (policy is "always" or "unless-stopped" or "on-failure:0")
+            {
+                await lease.WaitForContainerStateAsync(name, "running");
+                WslcRuntimeLease.Require(await lease.Service.StopContainerAsync(name, lease.Ct), "manual stop");
+            }
+            await lease.WaitForContainerStateAsync(name, "stopped");
+            var stoppedAttempts = await AttemptsAsync();
+            await Task.Delay(TimeSpan.FromSeconds(4), lease.Ct);
+            Assert.Equal(stoppedAttempts, await AttemptsAsync());
+            if (policy is "no" or "on-failure:2" or "on-failure")
+                Assert.Equal(expectedAttempts, stoppedAttempts);
+            Assert.Equal("stopped", StateStatus(await lease.InspectContainerJsonAsync(name)));
+        }
+    }
+
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
     public async Task InlineComposeConfigDeliversExactReadonlyBytesAndRecreatesWithoutChangingOldFiles()
     {
         await using var lease = new WslcRuntimeLease();
@@ -745,8 +789,8 @@ public sealed class Wslc301RuntimeTests
             var versionOutput = version.StandardOutput + version.StandardError;
             Assert.True(WslcVersionParser.TryParseOutput(versionOutput, out _, out var parsedVersion),
                 $"Could not parse wslc version output: {versionOutput}");
-            Assert.True(parsedVersion >= new Version(3, 0, 1, 0),
-                $"wslc 3.0.1 or later is required, but found {parsedVersion}.");
+            Assert.True(parsedVersion >= WslcRequirements.MinimumVersion,
+                $"wslc {WslcRequirements.MinimumVersionDisplay} or later is required, but found {parsedVersion}.");
             var images = await Service.ListImagesAsync(Ct, showAll: true);
             if (requireNginxImage)
             {

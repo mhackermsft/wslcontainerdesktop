@@ -26,11 +26,56 @@ namespace WslContainerDesktop.Tests.Services;
 /// </summary>
 public sealed class ContainerConfigImporterTests
 {
+    [Theory]
+    [InlineData("no", 0, "no")]
+    [InlineData("always", 0, "always")]
+    [InlineData("unless-stopped", 0, "unless-stopped")]
+    [InlineData("on-failure", 0, "on-failure:0")]
+    [InlineData("on-failure", 3, "on-failure:3")]
+    [InlineData("on-failure", 57, "on-failure:57")]
+    [InlineData("on-failure", int.MaxValue, "on-failure:2147483647")]
+    public void NativeRestartPolicyFromInspectSurvivesSavingAndEditingProfile(string name, int retries, string expected)
+    {
+        var json = $$"""
+            [{"Image":"test","Name":"original","Mounts":[],
+              "HostConfig":{"RestartPolicy":{"Name":"{{name}}","MaximumRetryCount":{{retries}} } } }]
+            """;
+
+        var options = Assert.IsType<RunContainerOptions>(ContainerConfigImporter.FromInspect(json, out var warnings));
+        Assert.Empty(warnings);
+        Assert.Equal(expected, options.RestartPolicy);
+        var edited = RoundTrip(options).Options.Clone();
+        edited.Name = "replacement";
+        foreach (var args in new[] { edited.ToArguments(), edited.ToCreateArguments() })
+        {
+            Assert.Equal(expected, args[args.IndexOf("--restart") + 1]);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"HostConfig\":null")]
+    [InlineData(",\"HostConfig\":{}")]
+    [InlineData(",\"HostConfig\":{\"RestartPolicy\":null}")]
+    [InlineData(",\"HostConfig\":{\"RestartPolicy\":{\"Name\":\"unknown\"}}")]
+    [InlineData(",\"HostConfig\":{\"RestartPolicy\":{\"Name\":\"on-failure\"}}")]
+    [InlineData(",\"HostConfig\":{\"RestartPolicy\":{\"Name\":\"on-failure\",\"MaximumRetryCount\":-1}}")]
+    [InlineData(",\"HostConfig\":{\"RestartPolicy\":{\"Name\":\"on-failure\",\"MaximumRetryCount\":\"3\"}}")]
+    [InlineData(",\"HostConfig\":{\"RestartPolicy\":{\"Name\":\"on-failure\",\"MaximumRetryCount\":2147483648}}")]
+    public void UnknownInspectedRestartPolicyWarnsInsteadOfAssumingNone(string hostConfig)
+    {
+        var options = ContainerConfigImporter.FromInspect(
+            $$"""{"Image":"test","Mounts":[]{{hostConfig}}}""", out var warnings)!;
+
+        Assert.Null(options.RestartPolicy);
+        Assert.Contains(warnings, warning => warning.Contains("restart policy", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void OllamaNamedVolumeSurvivesProfileSerializationEditingAndArguments()
     {
         const string json = """
-            [{"Image":"ollama/ollama:latest","Name":"ollama","Mounts":[
+            [{"Image":"ollama/ollama:latest","Name":"ollama","HostConfig":{"RestartPolicy":{"Name":"no"}},"Mounts":[
               {"Type":"volume","Name":"wslcd-ollama","Source":"wslcd-ollama",
                "Destination":"/root/.ollama","ReadWrite":true}]}]
             """;
@@ -53,7 +98,7 @@ public sealed class ContainerConfigImporterTests
     public void HostBindPathsAndAccessModesRoundTripWithoutConversion(string source, string mode, string suffix)
     {
         var json = $$"""
-            {"Image":"test","Mounts":[{"Type":"bind","Source":{{JsonSerializer.Serialize(source)}},
+            {"Image":"test","HostConfig":{"RestartPolicy":{"Name":"no"} },"Mounts":[{"Type":"bind","Source":{{JsonSerializer.Serialize(source)}},
             "Destination":"/models",{{mode}}}]}
             """;
         var options = Assert.IsType<RunContainerOptions>(ContainerConfigImporter.FromInspect(json, out var warnings));
@@ -128,7 +173,7 @@ public sealed class ContainerConfigImporterTests
     public void NamedVolumeUsesIdentifierNotEngineBackingPath(string fields)
     {
         var options = ContainerConfigImporter.FromInspect(
-            $$"""{"Image":"test","Mounts":[{"Type":"volume",{{fields}},"Destination":"/data","RW":true}]}""",
+            $$"""{"Image":"test","HostConfig":{"RestartPolicy":{"Name":"no"} },"Mounts":[{"Type":"volume",{{fields}},"Destination":"/data","RW":true}]}""",
             out var warnings)!;
         Assert.Equal("data:/data", Assert.Single(options.Volumes));
         Assert.Empty(warnings);
@@ -227,7 +272,7 @@ public sealed class ContainerConfigImporterTests
         const string json = """
             {"Image":"id","Config":{"Image":"test:latest","Env":["BAKED=1","CUSTOM=2"],
               "Cmd":["serve"],"Entrypoint":["entry"],"WorkingDir":"/app","User":"app"},
-              "Mounts":[],"NetworkSettings":null}
+              "Mounts":[],"NetworkSettings":null,"HostConfig":{"RestartPolicy":{"Name":"no"}}}
             """;
         const string image = """
             {"Config":{"Env":["BAKED=1"],"Cmd":["serve"],"Entrypoint":["entry"],
@@ -274,7 +319,7 @@ public sealed class ContainerConfigImporterTests
     public void StopTimeoutFromInspectIsCaptured(int timeout)
     {
         var options = ContainerConfigImporter.FromInspect(
-            $$"""{"Image":"test","Config":{"StopTimeout":{{timeout}}},"Mounts":[]}""",
+            $$"""{"Image":"test","Config":{"StopTimeout":{{timeout}}},"Mounts":[],"HostConfig":{"RestartPolicy":{"Name":"no"} } }""",
             out var warnings)!;
 
         Assert.Empty(warnings);

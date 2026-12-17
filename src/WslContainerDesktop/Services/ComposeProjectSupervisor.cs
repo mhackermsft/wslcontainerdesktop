@@ -70,11 +70,11 @@ public sealed class ComposeUpResult
 /// The desktop app's compose orchestration layer ("desktop-as-daemon"). It runs each service as a
 /// labelled <c>wslc</c> container in <c>depends_on</c> order, gates <c>service_healthy</c>
 /// dependencies on a health probe, and enrolls services with a health check into the existing
-/// <see cref="HealthWatchdog"/> so their restart policy is enforced while the app runs.
+/// <see cref="HealthWatchdog"/> for app-owned health monitoring and auto-heal.
 ///
-/// <para><b>Requires the app to be running:</b> restart and app-owned health enforcement is performed
-/// in-process (there is no background daemon), so it pauses when the app is closed and resumes via
-/// <see cref="ReconcileAsync"/> on the next launch.</para>
+/// <para>New imports use WSLC-owned exit restart policies. App-owned health enforcement and legacy
+/// restart policies require the app to run (there is no background daemon); they pause when it
+/// closes and resume via <see cref="ReconcileAsync"/> on the next launch.</para>
 /// </summary>
 public sealed partial class ComposeProjectSupervisor
 {
@@ -1124,6 +1124,7 @@ public sealed partial class ComposeProjectSupervisor
             Name = name,
             Detached = true,
             RemoveOnExit = false,
+            RestartPolicy = src.RestartPolicy,
             Interactive = false,
             AllGpus = src.AllGpus,
             Command = src.Command,
@@ -1597,7 +1598,7 @@ public sealed partial class ComposeProjectSupervisor
 
             var hasHealth = service.Health is { MaxRestarts: > 0 } &&
                 service.Health.DesiredHealth?.IsDisabled != true;
-            if (service.Restart == RestartPolicyKind.No || hasHealth)
+            if (service.Options.RestartPolicy is not null || service.Restart == RestartPolicyKind.No || hasHealth)
             {
                 continue;
             }

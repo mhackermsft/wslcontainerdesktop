@@ -26,9 +26,13 @@ public sealed class WslRequirementServiceTests
 {
     [Theory]
     [InlineData("3.0.0.9", WslRequirementState.TooOld)]
-    [InlineData("3.0.1", WslRequirementState.Ok)]
-    [InlineData("3.0.1.0", WslRequirementState.Ok)]
+    [InlineData("3.0.1", WslRequirementState.TooOld)]
+    [InlineData("3.0.1.0", WslRequirementState.TooOld)]
+    [InlineData("3.0.5.0", WslRequirementState.TooOld)]
+    [InlineData("3.0.99.99", WslRequirementState.TooOld)]
     [InlineData("3.1", WslRequirementState.Ok)]
+    [InlineData("3.1.0.0", WslRequirementState.Ok)]
+    [InlineData("3.1.1.0", WslRequirementState.Ok)]
     [InlineData("2.9.13", WslRequirementState.TooOld)]
     public async Task VersionGate_ComparesAgainstMinimum(string version, WslRequirementState expected)
     {
@@ -45,12 +49,12 @@ public sealed class WslRequirementServiceTests
     public async Task VersionGate_AcceptsContainerExeAliasOutput()
     {
         using var h = new Harness();
-        h.Result = new() { ExitCode = 0, StandardOutput = "container 3.0.1.0" };
+        h.Result = new() { ExitCode = 0, StandardOutput = "container 3.1.0.0" };
 
         var status = await h.Service.RecheckAsync();
 
         Assert.Equal(WslRequirementState.Ok, status.State);
-        Assert.Equal("3.0.1.0", status.FoundVersion);
+        Assert.Equal("3.1.0.0", status.FoundVersion);
     }
 
     [Fact]
@@ -117,7 +121,7 @@ public sealed class WslRequirementServiceTests
 
         h.Result = new() { ExitCode = 0, StandardOutput = "wslc 3.0.0.9" };
         await h.Service.RecheckAsync();
-        h.Result = new() { ExitCode = 0, StandardOutput = "wslc 3.0.1.0" };
+        h.Result = new() { ExitCode = 0, StandardOutput = "wslc 3.1.0.0" };
 
         h.RaiseSettingsChanged();
         await SpinUntilAsync(() => states.Contains(WslRequirementState.Ok));
@@ -151,7 +155,7 @@ public sealed class WslRequirementServiceTests
 
         Assert.Equal(TimeSpan.FromSeconds(5), Assert.Single(h.Delays));
 
-        h.Result = new() { ExitCode = 0, StandardOutput = "wslc 3.0.1.0" };
+        h.Result = new() { ExitCode = 0, StandardOutput = "wslc 3.1.0.0" };
         h.CompleteDelay();
         await SpinUntilAsync(() => states.Contains(WslRequirementState.Ok));
 
@@ -207,7 +211,7 @@ public sealed class WslRequirementServiceTests
         }
 
         public WslRequirementService Service { get; }
-        public CommandResult Result { get; set; } = new() { ExitCode = 0, StandardOutput = "wslc 3.0.1.0" };
+        public CommandResult Result { get; set; } = new() { ExitCode = 0, StandardOutput = "wslc 3.1.0.0" };
         public int? AllowWsl { get; set; }
         public int? AllowContainer { get; set; }
         public int RunCount { get; private set; }

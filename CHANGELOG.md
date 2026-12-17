@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each version links to its release,
 where the signed MSIX and installation steps live.
 
+## [Unreleased]
+
+### Changed
+
+- **WSL 3.1 or later is now required.** Update with `wsl --update` before using this
+  version. If you need WSL below 3.1, install an older WSL Container Desktop release.
+- New containers offer a simple **Restart policy** choice: None (default), On failure
+  with an optional retry limit, Always, or Unless stopped. WSLC handles exit restarts
+  even with the desktop closed, while its session runs. Policies are saved in run
+  profiles and imported from `docker run --restart` and newly imported Compose projects.
+  Remove-on-exit cannot be combined with a non-None policy. Existing Compose projects
+  keep their legacy app-owned policy until explicitly reimported and recreated;
+  health-check auto-heal remains separate and app-owned. Saving an existing container
+  as a run profile captures its native policy and retry limit; incomplete restart
+  metadata is reported for review. Changing an existing container's native policy
+  requires recreation, not a stop/start.
+
 ## [2.5.0] — 2026-12-01
 
 ### Security

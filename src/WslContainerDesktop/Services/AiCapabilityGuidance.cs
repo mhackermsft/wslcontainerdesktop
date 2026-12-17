@@ -52,7 +52,7 @@ internal static class AiCapabilityGuidance
 
     private const string Unavailable = """
         Configured WSLC capability evidence is unavailable. Optional support is Unknown, not Unsupported.
-        WSL/wslc 3.0.1 or later is required before wslc-backed features are used.
+        WSL/wslc 3.1 or later is required before wslc-backed features are used.
         Do not invent commands/flags or infer optional support from versions.
         In interactive chat, query engine_capabilities again for current optional evidence. No speculative mutation or backend retry.
         Evidence never grants permission. Compose and app-owned restart/auto-heal are not native CLI features.
@@ -66,16 +66,19 @@ internal static class AiCapabilityGuidance
     internal static string Build(WslcCapabilities capabilities)
     {
         var text = new StringBuilder("""
-            Optional CLI availability beyond the gated WSL/wslc 3.0.1 baseline:
+            Optional CLI availability beyond the gated WSL/wslc 3.1 baseline:
             Only suggest optional commands/flags explicitly marked Supported below.
             Unsupported means absent from recognized help; Unknown means availability could not be established.
             Never treat Unknown as Supported or infer support from a version number.
             Create-prefixed entries apply only to `wslc create`; other entries apply to `wslc run`.
             `wslc container cp`, `network connect/disconnect`, create/run health flags except --health-start-interval,
-            create --gpus/--pull, remove --volumes and prune --force are baseline 3.0.1 features, not optional evidence.
+            create --gpus/--pull, remove --volumes and prune --force are baseline features, not optional evidence.
             Health flags apply at creation, not to an existing container. Health monitoring is distinct from restart/auto-heal.
-            App-owned probes, TCP checks, restart policies and auto-heal require the app to keep running.
-            Advertised CLI support does not include --restart or --add-host; do not suggest these flags.
+            Native run/create --restart supports no, always, unless-stopped and on-failure[:max-retries].
+            Non-no restart policies conflict with --rm. Native policies survive desktop exit while the WSLC session runs.
+            Existing legacy Compose policies remain app-owned until explicitly reimported and recreated.
+            App-owned probes, TCP checks, legacy restart policies and auto-heal require the app to keep running.
+            Health auto-heal is separate from native exit restarts. Advertised CLI support does not include --add-host.
             Unsupported/Unknown optional evidence must surface a diagnostic or use a documented app-owned substitute.
             Never retry failed native mutations through another backend.
             Compose is app-owned orchestration, not an advertised native Compose command. Use project tools for saved projects.

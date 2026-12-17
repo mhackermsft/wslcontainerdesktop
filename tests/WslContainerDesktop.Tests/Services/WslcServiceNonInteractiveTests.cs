@@ -217,6 +217,34 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Assert.Empty(_stub.Invocations(_stub.Quiet));
     }
 
+    [Theory]
+    [InlineData(false, "always")]
+    [InlineData(true, "no")]
+    public async Task NativeCreationRetiresOnlyMatchingAssignedLegacyRestartPolicy(bool create, string policy)
+    {
+        var current = new RestartPolicyConfig
+        {
+            ContainerName = "web", Policy = RestartPolicyKind.Always,
+            SessionOwner = AutomationSessionOwner.Capture(_stub.Quiet, WslcSessionTarget.Default),
+        };
+        var other = new RestartPolicyConfig
+        {
+            ContainerName = "web", Policy = RestartPolicyKind.Always,
+            SessionOwner = AutomationSessionOwner.Capture(_stub.Quiet, new WslcSessionTarget("other")),
+        };
+        var unassigned = new RestartPolicyConfig { ContainerName = "unassigned", Policy = RestartPolicyKind.Always };
+        List<RestartPolicyConfig>? saved = null;
+        var service = Service(_stub.Quiet, restartPolicies: [current, other, unassigned],
+            saveRestartPolicies: policies => saved = policies);
+        var options = new RunContainerOptions { Image = "ubuntu", Name = "web", RestartPolicy = policy };
+
+        var result = create ? await service.CreateContainerAsync(options) : await service.RunContainerAsync(options);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal(new[] { other, unassigned }, saved);
+        Assert.Contains(_stub.Invocations(_stub.Quiet), command => command.Contains("--restart " + policy, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ManagedDefaultAliasUsesDefaultSessionStopIntentWhileKeepingExplicitEngineTarget()
     {
@@ -578,7 +606,9 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         WslcSessionContext? sessionContext = null, Func<string>? stagingRoot = null,
         Func<string>? pathProvider = null, WslcSessionTarget? boundTarget = null,
         RestartSuppressionState? suppression = null, AutomationSessionOwner? managedOwner = null,
-        Func<CancellationToken, Task>? scopeVerifier = null)
+        Func<CancellationToken, Task>? scopeVerifier = null,
+        List<RestartPolicyConfig>? restartPolicies = null,
+        Action<List<RestartPolicyConfig>>? saveRestartPolicies = null)
     {
         var snapshot = new WslcCapabilities(engine, "3.0.1.0", new Dictionary<WslcFeature, WslcCapability>());
         var capabilities = NetworkTestProxy.Create<IWslcCapabilitiesService>((method, _) => method.Name switch
@@ -588,10 +618,13 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
             _ => throw new NotSupportedException(method.Name),
         });
         var path = settingsPath ?? engine;
-        var settings = NetworkTestProxy.Create<ISettingsService>((method, _) => method.Name switch
+        var settings = NetworkTestProxy.Create<ISettingsService>((method, methodArgs) => method.Name switch
         {
             "get_WslcPath" => pathProvider?.Invoke() ?? path,
             "get_HealthChecks" => new List<HealthCheckConfig>(),
+            "get_RestartPolicies" => restartPolicies ?? [],
+            "set_RestartPolicies" => SetRestartPolicies((List<RestartPolicyConfig>)methodArgs[0]!),
+            nameof(ISettingsService.Save) => null,
             "add_Changed" or "remove_Changed" => null,
             _ => throw new NotSupportedException(method.Name),
         });
@@ -599,6 +632,13 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         return new WslcService(runner, NullLogger<WslcService>.Instance, capabilities, settings,
             suppression ?? new RestartSuppressionState(), policy, fileTransferStagingRoot: stagingRoot,
             sessionContext: sessionContext, managedOwner: managedOwner);
+
+        object? SetRestartPolicies(List<RestartPolicyConfig> policies)
+        {
+            restartPolicies = policies;
+            saveRestartPolicies?.Invoke(policies);
+            return null;
+        }
     }
 
     /// <summary>
