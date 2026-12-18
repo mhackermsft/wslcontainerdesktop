@@ -314,30 +314,18 @@ late initialization results after navigation. Resource polling stops when the ho
 
 ### Engine events (`EngineEventStream`, `WslcEventParser`, `ActivityLog`)
 
-`EngineEventStream` owns the long-lived `wslc events` process. The command is text-only in 3.0.1,
-so `WslcEventParser` parses lines shaped like:
+`EngineEventStream` owns the long-lived process. Live events and Activity backfill both request
+`wslc events --format json`, supported by the WSL 3.1 minimum, and parse one JSON object per line.
+The default text format does not escape newlines or delimiters in commands and attribute values.
+JSON preserves record boundaries, and the parser drops `exec_create` and `exec_start` command
+payloads before events reach subscribers or Activity history. Malformed records are skipped with
+payload-free debug logging; there is no fallback to text.
 
-```text
-<RFC3339 timestamp> <Type> <Action> <ActorID> (key=value, key=value)
-```
-
-Attributes are split only on `, ` followed by another key, so values may contain spaces or angle
-brackets. Malformed lines are skipped with debug logging. Events are delivered on the UI thread via
-the captured `DispatcherQueue`, stored in a 500-entry in-memory ring buffer, and de-duplicated by a
-stable key (`timestamp|type|action|actor|attributes`).
-
-The parser retains coverage for recorded 3.0.1 and 3.0.2 text formats; this does not relax the
-application's WSL 3.1 minimum. JSON event output was added in 3.0.2, but the app continues using
-the established text parser. Historical differences that matter:
-
-- 3.0.2 adds container `health_status: <state>` events, whose action contains a space. The parser
-  accepts a `word: value` action and normalizes it, and `EngineEventActivity` maps it to a
-  `ContainerHealth` entry; an `unhealthy` state is shown as an error. 3.0.1 never emits these.
-- 3.0.1 reports an exit as one `stop` carrying `exitCode`. 3.0.2 reports it as `die` with `exitCode`,
-  followed, for a user stop, by a `stop` without one at the same time. `EngineEventActivity` drops
-  that extra `stop` (or replaces it if it arrived first), so each stop shows once in Activity. A
-  `stop` that carries an exit code is never dropped.
-- 3.0.2 timestamps have nine fractional digits and use `Z` for UTC; `DateTimeOffset` parses both forms.
+Events are delivered on the UI thread via the captured `DispatcherQueue`, stored in a bounded
+500-entry buffer, and deduplicated by a structured key containing the full `timeNano` instant,
+type, action, actor, and attributes sorted by key. Activity treats an exit-code-less `stop` as
+redundant when it accompanies a matching `die` in the same session. A `stop` carrying an exit
+code is retained. An `unhealthy` health-status transition is shown as an error.
 
 When the stream exits, it reconnects with exponential backoff from 1 to 30 seconds. After the first
 event, reconnects pass `--since <last-event-unix-seconds>` and rely on the stable-key de-dup set to
@@ -351,7 +339,7 @@ poll snapshots. Exit toasts are decided only by the poll-snapshot diff (which sk
 containers and self-initiated stops); events merely make that diff run sooner. `ActivityLog` records
 parsed engine events, and falls back to snapshot-diff container entries only while the stream is
 disconnected, into
-`activity.json`; the Activity page can seed the last hour through `wslc events --since/--until`,
+`activity.json`; the Activity page can seed the last hour using `--since` and `--until`,
 filter/search by category, show live connection state, pause display updates and clear the persisted
 timeline.
 

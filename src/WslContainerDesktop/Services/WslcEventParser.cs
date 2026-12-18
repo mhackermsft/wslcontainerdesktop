@@ -14,213 +14,101 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Text.RegularExpressions;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WslContainerDesktop.Models;
 
 namespace WslContainerDesktop.Services;
 
-/// <summary>Parses the text-only output of <c>wslc events</c>.</summary>
-public static partial class WslcEventParser
+/// <summary>Parses newline-delimited objects from <c>wslc events --format json</c>.</summary>
+public static class WslcEventParser
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    internal static IReadOnlyList<string> Command { get; } = ["events", "--format", "json"];
 
-    // WSL 3.0.2 added status-carrying actions such as "health_status: unhealthy", whose value
-    // follows a colon and a space; 3.0.1 only emits single-word actions, which still match.
-    [GeneratedRegex(@"^(?<timestamp>\S+)\s+(?<type>\S+)\s+(?<action>[^\s:]+:\s+\S+|\S+)\s+(?<actor>\S+)(?:\s+\((?<attrs>.*)\))?\s*$",
-        RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex EventLineRegex();
-
-    [GeneratedRegex(@":\s+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex ActionStatusSeparatorRegex();
-
-    [GeneratedRegex(@", (?=[A-Za-z_][A-Za-z0-9_.-]*=)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex AttributeBoundaryRegex();
-
-    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_.-]*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex AttributeKeyRegex();
-
-    /// <summary>Parses all non-empty event lines, skipping malformed lines with optional debug logging.</summary>
+    /// <summary>Reads event records without interpreting escaped newlines as record separators.</summary>
     public static IReadOnlyList<EngineEvent> ParseLines(string text, ILogger? logger = null)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return [];
-        }
-
+        using var reader = new StringReader(text);
         var events = new List<EngineEvent>();
-        foreach (var line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        while (reader.ReadLine() is { } line)
         {
             if (TryParseLine(line, out var evt, logger))
-            {
                 events.Add(evt);
-            }
         }
 
         return events;
     }
 
-    /// <summary>Attempts to parse one <c>wslc events</c> line into an <see cref="EngineEvent"/>.</summary>
+    /// <summary>Attempts to parse one structured event without logging its payload.</summary>
     public static bool TryParseLine(string? line, out EngineEvent evt, ILogger? logger = null)
     {
         evt = new EngineEvent();
         if (string.IsNullOrWhiteSpace(line))
-        {
             return false;
-        }
 
         try
         {
-            var match = EventLineRegex().Match(line);
-            if (!match.Success ||
-                !DateTimeOffset.TryParse(match.Groups["timestamp"].Value,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AssumeUniversal, out var timestamp))
+            using var document = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 8 });
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object &&
+                ReadString(root, "Type") is { Length: > 0 } type &&
+                ReadString(root, "Action") is { Length: > 0 } action &&
+                root.TryGetProperty("timeNano", out var time) && time.ValueKind == JsonValueKind.Number &&
+                time.TryGetInt64(out var nanos) && nanos >= 0 &&
+                root.TryGetProperty("Actor", out var actor) && actor.ValueKind == JsonValueKind.Object &&
+                ReadString(actor, "ID") is { } id &&
+                (id.Length > 0 || action.Equals("prune", StringComparison.OrdinalIgnoreCase)) &&
+                actor.TryGetProperty("Attributes", out var attrs) && attrs.ValueKind == JsonValueKind.Object)
             {
-                logger?.LogDebug("Skipping unparseable wslc event line: {Line}", line);
-                return false;
-            }
+                var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var attribute in attrs.EnumerateObject())
+                {
+                    if (attribute.Value.ValueKind != JsonValueKind.String ||
+                        !attributes.TryAdd(attribute.Name, attribute.Value.GetString()!))
+                    {
+                        logger?.LogDebug("Skipping wslc event with invalid attributes.");
+                        return false;
+                    }
+                }
 
-            if (!TryParseAttributes(match.Groups["attrs"].Value, out var attributes))
-            {
-                logger?.LogDebug("Skipping wslc event line with unparseable attributes: {Line}", line);
-                return false;
+                evt = new EngineEvent
+                {
+                    Timestamp = DateTimeOffset.UnixEpoch.AddTicks(nanos / 100),
+                    NanosecondRemainder = (int)(nanos % 100),
+                    Type = type,
+                    Action = NormalizeAction(action),
+                    ActorId = id,
+                    Attributes = attributes,
+                };
+                return true;
             }
-
-            evt = new EngineEvent
-            {
-                Timestamp = timestamp,
-                Type = match.Groups["type"].Value,
-                Action = ActionStatusSeparatorRegex().Replace(match.Groups["action"].Value, ": "),
-                ActorId = match.Groups["actor"].Value,
-                Attributes = attributes,
-            };
-            return true;
         }
-        catch (RegexMatchTimeoutException ex)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
-            logger?.LogDebug(ex, "Skipping wslc event line after parser timeout: {Line}", line);
-            return false;
+            // JsonElement string decoding can throw InvalidOperationException for invalid Unicode.
+            // Do not log exceptions or input: either can expose event payloads.
         }
+
+        logger?.LogDebug("Skipping malformed wslc JSON event.");
+        return false;
     }
 
-    /// <summary>Parses the parenthesized key/value attribute section while guarding ambiguous label text.</summary>
-    private static bool TryParseAttributes(string text, out IReadOnlyDictionary<string, string> attributes)
+    private static string? ReadString(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string NormalizeAction(string action)
     {
-        attributes = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (string.IsNullOrEmpty(text))
-        {
-            return true;
-        }
+        var colon = action.IndexOf(':');
+        if (colon < 0)
+            return action;
 
-        // The engine emits attributes sorted by key (ordinal), but label values are free text and can
-        // contain ", key=" sequences, so boundaries are ambiguous. Parse both ways — trusting the
-        // leftmost and the rightmost reading of the sorted order — and keep the reading in which the
-        // engine's own attributes have well-formed values (a spliced-in fake always leaves ", " in one
-        // of them). Both readings only ever accept strictly increasing keys.
-        var parts = AttributeBoundaryRegex().Split(text);
-        var left = ParseLeftToRight(parts);
-        var right = ParseRightToLeft(parts);
-        var chosen = (left, right) switch
-        {
-            (null, null) => null,
-            (null, _) => right,
-            (_, null) => left,
-            _ => Score(right!) >= Score(left!) ? right : left,
-        };
+        var verb = action[..colon];
+        if (verb.Equals("exec_create", StringComparison.OrdinalIgnoreCase) ||
+            verb.Equals("exec_start", StringComparison.OrdinalIgnoreCase))
+            return verb;
 
-        if (chosen is null)
-        {
-            return false;
-        }
-
-        attributes = chosen;
-        return true;
+        return verb.Equals("health_status", StringComparison.OrdinalIgnoreCase)
+            ? $"{verb}: {action[(colon + 1)..].Trim()}"
+            : action;
     }
-
-    /// <summary>Greedy left-to-right interpretation of sorted attributes used to disambiguate values.</summary>
-    private static Dictionary<string, string>? ParseLeftToRight(string[] parts)
-    {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        string? previousKey = null;
-        foreach (var part in parts)
-        {
-            if (TryKey(part, out var key, out var value) &&
-                (previousKey is null || string.CompareOrdinal(key, previousKey) > 0))
-            {
-                result[key] = value;
-                previousKey = key;
-            }
-            else if (previousKey is null)
-            {
-                return null;
-            }
-            else
-            {
-                result[previousKey] = result[previousKey] + ", " + part;
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>Greedy right-to-left interpretation of sorted attributes used to disambiguate values.</summary>
-    private static Dictionary<string, string>? ParseRightToLeft(string[] parts)
-    {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        string? nextKey = null;
-        var pending = string.Empty;
-        for (var i = parts.Length - 1; i >= 0; i--)
-        {
-            var segment = parts[i] + pending;
-            if (TryKey(segment, out var key, out var value) &&
-                (nextKey is null || string.CompareOrdinal(key, nextKey) < 0))
-            {
-                result[key] = value;
-                nextKey = key;
-                pending = string.Empty;
-            }
-            else
-            {
-                // Not a real boundary: this text belongs to the value on its left.
-                pending = ", " + segment;
-            }
-        }
-
-        return pending.Length == 0 ? result : null;
-    }
-
-    /// <summary>Splits one potential <c>key=value</c> segment and validates the key shape.</summary>
-    private static bool TryKey(string segment, out string key, out string value)
-    {
-        var separator = segment.IndexOf('=');
-        key = separator > 0 ? segment[..separator] : string.Empty;
-        value = separator > 0 ? segment[(separator + 1)..] : string.Empty;
-        return separator > 0 && AttributeKeyRegex().IsMatch(key);
-    }
-
-    /// <summary>+1 for each engine-owned attribute with a well-formed value, -1 for each malformed one.</summary>
-    private static int Score(Dictionary<string, string> attributes)
-    {
-        var score = 0;
-        foreach (var (key, pattern) in EngineAttributePatterns)
-        {
-            if (attributes.TryGetValue(key, out var value))
-            {
-                score += pattern.IsMatch(value) ? 1 : -1;
-            }
-        }
-
-        return score;
-    }
-
-    /// <summary>Known engine-owned attributes whose shape helps score ambiguous parsing choices.</summary>
-    private static readonly (string Key, Regex Pattern)[] EngineAttributePatterns =
-    [
-        ("container", new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.-]*$", RegexOptions.CultureInvariant, RegexTimeout)),
-        ("exitCode", new Regex(@"^-?\d+$", RegexOptions.CultureInvariant, RegexTimeout)),
-        ("image", new Regex(@"^[^\s,]+$", RegexOptions.CultureInvariant, RegexTimeout)),
-        ("name", new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.-]*$", RegexOptions.CultureInvariant, RegexTimeout)),
-        ("type", new Regex(@"^[A-Za-z0-9_-]+$", RegexOptions.CultureInvariant, RegexTimeout)),
-    ];
 }

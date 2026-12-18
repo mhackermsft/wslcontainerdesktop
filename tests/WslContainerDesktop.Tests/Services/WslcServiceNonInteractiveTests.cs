@@ -126,6 +126,18 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Assert.Empty(result.Server.Sessions);
     }
 
+    [Fact]
+    public async Task HistoryRequestsStructuredEventsForTheBoundSessionAndTimeRange()
+    {
+        var service = Service(_stub.Quiet, boundTarget: new WslcSessionTarget("first"));
+        var since = DateTimeOffset.FromUnixTimeSeconds(1797600654);
+        var until = since.AddSeconds(1);
+
+        Assert.Empty(await service.GetEventsAsync(since, until).WaitAsync(Guard));
+        Assert.Equal(["--session first events --format json --since 1797600654 --until 1797600655"],
+            _stub.Invocations(_stub.Quiet));
+    }
+
     [Theory]
     [InlineData("First")]
     [InlineData("Space & %PATH% !")]

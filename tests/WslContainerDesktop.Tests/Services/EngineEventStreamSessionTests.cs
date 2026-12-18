@@ -55,7 +55,7 @@ public sealed class EngineEventStreamSessionTests
         context.Select("another");
         var named = (Task<int?>)runOnce.Invoke(stream, [CancellationToken.None])!;
         Assert.Equal(0, await named);
-        Assert.Equal(["--session another events"], stub.Invocations(stub.Quiet));
+        Assert.Equal(["--session another events --format json"], stub.Invocations(stub.Quiet));
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class EngineEventStreamSessionTests
 
         context.Select("another");
         stream.Restart();
-        await WaitForAsync(() => stub.Invocations(stub.Quiet).Any(value => value == "--session another events"));
+        await WaitForAsync(() => stub.Invocations(stub.Quiet).Any(value => value == "--session another events --format json"));
         context.Select(null);
         stream.Restart();
         await Task.Delay(500);
@@ -210,7 +210,7 @@ public sealed class EngineEventStreamSessionTests
         var accept = typeof(EngineEventStream).GetMethod("OnLine", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var loop = typeof(EngineEventStream).GetField("_loop", BindingFlags.Instance | BindingFlags.NonPublic)!;
         loop.SetValue(stream, Task.CompletedTask);
-        accept.Invoke(stream, ["2026-09-30T10:12:30.1234567-04:00 container stop 1234567890abcdef (name=web)", 0L]);
+        accept.Invoke(stream, [WslcEventParserTests.EventLine("container", "stop", "abc"), 0L]);
 
         stream.Restart();
         queued[0]();
@@ -249,16 +249,20 @@ public sealed class EngineEventStreamSessionTests
         var create = typeof(EngineEventStream).GetMethod("CreateProcess", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var accept = typeof(EngineEventStream).GetMethod("OnLine", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var first = ((Process Process, long Generation, WslcSessionContext.SelectionSnapshot Selection))create.Invoke(stream, null)!;
-        const string line = "2026-09-30T10:12:30.1234567-04:00 container stop 1234567890abcdef (name=web)";
+        var line = WslcEventParserTests.EventLine("container", "stop", "abc");
         accept.Invoke(stream, [line, first.Generation]);
         Assert.Single(stream.RecentEvents);
+        var earlier = WslcEventParserTests.EventLine("container", "start", "abc",
+            timeNano: WslcEventParserTests.EventTime - 2_000_000_000);
+        accept.Invoke(stream, [earlier, first.Generation]);
         var reconnect = ((Process Process, long Generation, WslcSessionContext.SelectionSnapshot Selection))create.Invoke(stream, null)!;
-        Assert.Contains("--since", reconnect.Process.StartInfo.ArgumentList);
+        Assert.Equal(["--session", "first", "events", "--format", "json", "--since", "1797600655"],
+            reconnect.Process.StartInfo.ArgumentList);
 
         context.Select("second");
         var second = ((Process Process, long Generation, WslcSessionContext.SelectionSnapshot Selection))create.Invoke(stream, null)!;
         Assert.Empty(stream.RecentEvents);
-        Assert.Equal(["--session", "second", "events"], second.Process.StartInfo.ArgumentList);
+        Assert.Equal(["--session", "second", "events", "--format", "json"], second.Process.StartInfo.ArgumentList);
         foreach (var callback in queued.ToArray())
             callback();
         Assert.Equal(0, events);

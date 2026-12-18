@@ -43,7 +43,7 @@ public static class EngineEventActivity
             "container" => ActivityCategory.Container,
             "image" => ActivityCategory.Image,
             "network" => ActivityCategory.Network,
-            _ => ActivityCategory.Engine,
+            _ => ActivityCategory.Event,
         };
         var health = evt.HealthStatus;
         var kind = health is not null
@@ -58,8 +58,9 @@ public static class EngineEventActivity
                 (ActivityCategory.Network, "connect") => ActivityKind.NetworkConnected,
                 (ActivityCategory.Network, "disconnect") => ActivityKind.NetworkDisconnected,
                 (ActivityCategory.Network, "destroy" or "remove") => ActivityKind.NetworkRemoved,
-                (ActivityCategory.Image, _) => ActivityKind.ImagePulled,
-                _ => ActivityKind.EngineUp,
+                (ActivityCategory.Image, "pull") => ActivityKind.ImagePulled,
+                (ActivityCategory.Image, "build") => ActivityKind.ImageBuilt,
+                _ => ActivityKind.UnrecognizedEvent,
             };
 
         var attrs = evt.Attributes.Count == 0
@@ -71,6 +72,7 @@ public static class EngineEventActivity
         return new ActivityEvent
         {
             Timestamp = evt.Timestamp,
+            NanosecondRemainder = evt.NanosecondRemainder,
             Category = category,
             Kind = kind,
             Title = health is null ? $"{evt.Type} {evt.Action}: {name}" : $"{name} is {health}",
