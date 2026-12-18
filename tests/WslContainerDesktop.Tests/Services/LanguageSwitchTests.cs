@@ -85,6 +85,12 @@ public sealed class DisplayTranslationTests : IDisposable
         ["Common_Text0332"] = "Web 与工具",
         ["Common_Text0342"] = "开发人员",
         ["Common_Text0385"] = "堆栈",
+        ["Activity_SourceEvent"] = "{0} {1}：{2}",
+        ["Activity_SourceEventWithoutActor"] = "{0} {1}",
+        ["Activity_HealthHealthy"] = "{0} 状态正常",
+        ["Activity_HealthUnhealthy"] = "{0} 状态异常",
+        ["Activity_HealthStarting"] = "{0} 正在启动",
+        ["Activity_HealthStatus"] = "{0} 健康状态：{1}",
     };
 
     public DisplayTranslationTests() => UiText.Configure((key, args) => string.Format(_resources[key], args),
@@ -106,6 +112,28 @@ public sealed class DisplayTranslationTests : IDisposable
         Assert.Equal("已下载 42%，镜像 ghcr.io/example/model:latest。", translated);
         _resources["Test_Progress"] = "{0}% downloaded for image {1}.";
         Assert.Equal(original, UiText.Translate(translated));
+    }
+
+    [Theory]
+    [InlineData("volume mount data (driver=local)", "volume mount：data", "volume mount: data")]
+    [InlineData("image prune  (reclaimed=0)", "image prune", "image prune")]
+    [InlineData("container exec_start: sh -c exit 7 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef (execID=exec1, name=Refresh)", "container exec_start：Refresh", "container exec_start: Refresh")]
+    [InlineData("container health_status: unhealthy abc123 (name=Refresh)", "Refresh 状态异常", "Refresh is unhealthy")]
+    public void EngineEventDisplaySwitchesLanguagesWithoutTranslatingProtocolOrChangingEvidence(
+        string payload, string chinese, string english)
+    {
+        Assert.True(WslcEventParser.TryParseLine($"2026-12-18T13:30:55.123456789Z {payload}", out var evt));
+        var entry = EngineEventActivity.ToActivityEvent(evt);
+        var evidence = JsonSerializer.Serialize(entry);
+        UiText.SetLanguage("zh-Hans");
+        Assert.Equal(chinese, entry.DisplayTitle);
+        Assert.Equal(entry.Detail, entry.DisplayDetail);
+
+        _resources["Activity_SourceEvent"] = "{0} {1}: {2}";
+        _resources["Activity_HealthUnhealthy"] = "{0} is unhealthy";
+        UiText.SetLanguage("en-US");
+        Assert.Equal(english, entry.DisplayTitle);
+        Assert.Equal(evidence, JsonSerializer.Serialize(entry));
     }
 
     [Fact]

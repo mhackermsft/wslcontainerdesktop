@@ -33,6 +33,8 @@ public enum ActivityCategory
     Network,
     /// <summary>Represents the assistant option.</summary>
     Assistant,
+    /// <summary>An engine event without a recognized resource category.</summary>
+    Event,
 }
 
 /// <summary>The specific thing that happened, used to pick a glyph and phrasing.</summary>
@@ -70,6 +72,8 @@ public enum ActivityKind
     AssistantApprovalRejected,
     /// <summary>A container health check changed state (WSL 3.0.2+ <c>health_status</c> events).</summary>
     ContainerHealth,
+    /// <summary>A raw engine action with no app-defined success or lifecycle meaning.</summary>
+    UnrecognizedEvent,
 }
 
 /// <summary>
@@ -92,6 +96,9 @@ public sealed class ActivityEvent
     /// <summary>Gets or sets the timestamp.</summary>
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.Now;
 
+    /// <summary>Nanoseconds below the timestamp's 100 ns tick precision (0-99).</summary>
+    public int NanosecondRemainder { get; init; }
+
     /// <summary>Gets or sets the category.</summary>
     public ActivityCategory Category { get; init; }
 
@@ -106,11 +113,33 @@ public sealed class ActivityEvent
 
     /// <summary>Localized display projection; the persisted event evidence remains unchanged.</summary>
     [JsonIgnore]
-    public string DisplayTitle => UiText.Translate(Title);
+    public string DisplayTitle
+    {
+        get
+        {
+            if (SourceType is null || SourceAction is null)
+                return UiText.Translate(Title);
+
+            var source = new EngineEvent
+            {
+                Type = SourceType, Action = SourceAction, ActorId = ActorId ?? string.Empty, Attributes = Attributes,
+            };
+            return source.HealthStatus?.ToLowerInvariant() switch
+            {
+                "healthy" => UiText.Get("Activity_HealthHealthy", "{0} is healthy", source.DisplayName),
+                "unhealthy" => UiText.Get("Activity_HealthUnhealthy", "{0} is unhealthy", source.DisplayName),
+                "starting" => UiText.Get("Activity_HealthStarting", "{0} is starting", source.DisplayName),
+                { } => UiText.Get("Activity_HealthStatus", "{0} health: {1}", source.DisplayName, source.HealthStatus),
+                _ when source.DisplayName.Length == 0 =>
+                    UiText.Get("Activity_SourceEventWithoutActor", "{0} {1}", SourceType, SourceAction),
+                _ => UiText.Get("Activity_SourceEvent", "{0} {1}: {2}", SourceType, SourceAction, source.DisplayName),
+            };
+        }
+    }
 
     /// <summary>Known app-owned messages are localized; unknown external diagnostic lines are preserved.</summary>
     [JsonIgnore]
-    public string? DisplayDetail => Detail is null ? null : UiText.TranslateLines(Detail);
+    public string? DisplayDetail => SourceType is not null || Detail is null ? Detail : UiText.TranslateLines(Detail);
 
     /// <summary>Gets or sets the source event key.</summary>
     public string? SourceEventKey { get; init; }
@@ -188,10 +217,12 @@ public sealed class ActivityEvent
     /// strictly newer entry, so events that arrive late (back-filled history, a replay after the
     /// live stream reconnects) still land in time order, and equal times keep arrival order.
     /// </summary>
-    public static int NewestFirstInsertIndex(IReadOnlyList<ActivityEvent> events, DateTimeOffset timestamp)
+    public static int NewestFirstInsertIndex(IReadOnlyList<ActivityEvent> events, DateTimeOffset timestamp,
+        int nanosecondRemainder = 0)
     {
         var index = 0;
-        while (index < events.Count && events[index].Timestamp > timestamp)
+        while (index < events.Count && (events[index].Timestamp > timestamp ||
+            (events[index].Timestamp == timestamp && events[index].NanosecondRemainder > nanosecondRemainder)))
         {
             index++;
         }

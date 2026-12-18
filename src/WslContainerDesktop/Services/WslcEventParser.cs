@@ -25,11 +25,16 @@ public static partial class WslcEventParser
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
-    // WSL 3.0.2 added status-carrying actions such as "health_status: unhealthy", whose value
-    // follows a colon and a space; 3.0.1 only emits single-word actions, which still match.
-    [GeneratedRegex(@"^(?<timestamp>\S+)\s+(?<type>\S+)\s+(?<action>[^\s:]+:\s+\S+|\S+)\s+(?<actor>\S+)(?:\s+\((?<attrs>.*)\))?\s*$",
-        RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    // Capture only the exec verb; the command between it and the actor can contain secrets.
+    // The full engine container ID separates the exec command from the attributes. Do not
+    // fall back to treating a malformed exec command as an ordinary action.
+    [GeneratedRegex(@"^(?<timestamp>\S+)\s+(?<type>\S+)\s+(?:(?<action>exec_(?:create|start)): .* (?<actor>[0-9a-f]{64})(?= \()|(?<action>health_status:\s+\S+)\s+(?<actor>\S+)|(?<action>(?!exec_(?:create|start):)\S+) (?<actor>\S*))(?:\s+\((?<attrs>.*)\))?\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EventLineRegex();
+
+    [GeneratedRegex(@"^(?<ticks>.+T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{7})(?<remainder>[0-9]{1,2})(?<offset>Z|[+-][0-9]{2}:[0-9]{2})$",
+        RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex NanosecondTimestampRegex();
 
     [GeneratedRegex(@":\s+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ActionStatusSeparatorRegex();
@@ -72,34 +77,48 @@ public static partial class WslcEventParser
         try
         {
             var match = EventLineRegex().Match(line);
+            var timestampText = match.Groups["timestamp"].Value;
+            var nanos = NanosecondTimestampRegex().Match(timestampText);
+            var remainder = 0;
+            if (nanos.Success)
+            {
+                // DateTimeOffset rounds to 100 ns. Truncate instead and retain the remaining
+                // nanoseconds so distinct events neither collapse on replay nor change order.
+                timestampText = nanos.Groups["ticks"].Value + nanos.Groups["offset"].Value;
+                remainder = int.Parse(nanos.Groups["remainder"].Value.PadRight(2, '0'),
+                    System.Globalization.CultureInfo.InvariantCulture);
+            }
             if (!match.Success ||
-                !DateTimeOffset.TryParse(match.Groups["timestamp"].Value,
+                !DateTimeOffset.TryParse(timestampText,
                     System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.AssumeUniversal, out var timestamp))
             {
-                logger?.LogDebug("Skipping unparseable wslc event line: {Line}", line);
+                logger?.LogDebug("Skipping unparseable wslc event line.");
                 return false;
             }
 
             if (!TryParseAttributes(match.Groups["attrs"].Value, out var attributes))
             {
-                logger?.LogDebug("Skipping wslc event line with unparseable attributes: {Line}", line);
+                logger?.LogDebug("Skipping wslc event line with unparseable attributes.");
                 return false;
             }
 
             evt = new EngineEvent
             {
                 Timestamp = timestamp,
+                NanosecondRemainder = remainder,
                 Type = match.Groups["type"].Value,
-                Action = ActionStatusSeparatorRegex().Replace(match.Groups["action"].Value, ": "),
+                Action = match.Groups["action"].Value.StartsWith("health_status:", StringComparison.OrdinalIgnoreCase)
+                    ? ActionStatusSeparatorRegex().Replace(match.Groups["action"].Value, ": ")
+                    : match.Groups["action"].Value,
                 ActorId = match.Groups["actor"].Value,
                 Attributes = attributes,
             };
             return true;
         }
-        catch (RegexMatchTimeoutException ex)
+        catch (RegexMatchTimeoutException)
         {
-            logger?.LogDebug(ex, "Skipping wslc event line after parser timeout: {Line}", line);
+            logger?.LogDebug("Skipping wslc event line after parser timeout.");
             return false;
         }
     }

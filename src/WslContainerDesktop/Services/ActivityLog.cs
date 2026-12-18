@@ -449,7 +449,8 @@ public sealed class ActivityLog : IActivityLog
 
             // Stored newest-first. Sort anyway (stable, so equal times keep their order) to repair
             // files written before events were inserted by time.
-            foreach (var evt in loaded.Where(e => e is not null).OrderByDescending(e => e.Timestamp).Take(MaxEvents))
+            foreach (var evt in loaded.Where(e => e is not null).OrderByDescending(e => e.Timestamp)
+                .ThenByDescending(e => e.NanosecondRemainder).Take(MaxEvents))
             {
                 Events.Add(evt);
             }

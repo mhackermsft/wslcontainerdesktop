@@ -44,7 +44,7 @@ internal static class ActivityEventBatch
 
     internal static bool Insert(ObservableCollection<ActivityEvent> entries, ActivityEvent evt, int limit)
     {
-        var index = ActivityEvent.NewestFirstInsertIndex(entries, evt.Timestamp);
+        var index = ActivityEvent.NewestFirstInsertIndex(entries, evt.Timestamp, evt.NanosecondRemainder);
         if (index >= limit)
             return false;
         entries.Insert(index, evt);

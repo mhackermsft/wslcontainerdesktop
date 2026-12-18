@@ -22,6 +22,9 @@ public sealed class EngineEvent
     /// <summary>Gets or sets the timestamp.</summary>
     public DateTimeOffset Timestamp { get; init; }
 
+    /// <summary>Nanoseconds below the timestamp's 100 ns tick precision (0-99).</summary>
+    public int NanosecondRemainder { get; init; }
+
     /// <summary>Gets or sets the type.</summary>
     public string Type { get; init; } = string.Empty;
 
@@ -40,7 +43,8 @@ public sealed class EngineEvent
 
     /// <summary>Gets the stable key.</summary>
     public string StableKey =>
-        $"{Timestamp:O}|{Type}|{Action}|{ActorId}|{string.Join('\u001f', Attributes.Select(kvp => kvp.Key + "=" + kvp.Value))}";
+        $"{Timestamp:O}{(NanosecondRemainder == 0 ? string.Empty : FormattableString.Invariant($"+ns{NanosecondRemainder:D2}"))}" +
+        $"|{Type}|{Action}|{ActorId}|{string.Join('\u001f', Attributes.Select(kvp => kvp.Key + "=" + kvp.Value))}";
 
     /// <summary>Converts model data for to unix time seconds scenarios.</summary>
     /// <returns>The requested value for the caller.</returns>

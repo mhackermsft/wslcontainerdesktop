@@ -12092,4 +12092,10 @@ Processes: {4}</value>
   <data name="RestartPolicy_OwnerEngine" xml:space="preserve"><value>engine</value></data>
   <data name="RestartPolicy_OwnerApplication" xml:space="preserve"><value>application</value></data>
   <data name="RestartPolicy_OwnerNone" xml:space="preserve"><value>none</value></data>
+  <data name="Activity_SourceEvent" xml:space="preserve"><value>{0} {1}: {2}</value></data>
+  <data name="Activity_SourceEventWithoutActor" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="Activity_HealthHealthy" xml:space="preserve"><value>{0} is healthy</value></data>
+  <data name="Activity_HealthUnhealthy" xml:space="preserve"><value>{0} is unhealthy</value></data>
+  <data name="Activity_HealthStarting" xml:space="preserve"><value>{0} is starting</value></data>
+  <data name="Activity_HealthStatus" xml:space="preserve"><value>{0} health: {1}</value></data>
 </root>

@@ -24,6 +24,56 @@ namespace WslContainerDesktop.Tests.Services;
 /// </summary>
 public sealed class WslcEventParserTests
 {
+    private const string ExecActor = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    // Text shapes verified against WSL 3.1.0's FormatEvent and WSLC E2E event tests.
+    // These are synthetic fixtures, not a capture of user workloads.
+    [Theory]
+    [InlineData("image delete sha256:abc (name=example:latest)", "image", "delete", "sha256:abc", "name", "example:latest")]
+    [InlineData("image prune  (reclaimed=0)", "image", "prune", "", "reclaimed", "0")]
+    [InlineData("volume mount data (container=abc123, driver=local)", "volume", "mount", "data", "driver", "local")]
+    [InlineData("container exec_create: sh -c exit 7 " + ExecActor + " (execID=exec1, image=debian:latest, name=web)", "container", "exec_create", ExecActor, "execID", "exec1")]
+    [InlineData("container exec_start: true  " + ExecActor + " (execID=exec1, image=debian:latest, name=web)", "container", "exec_start", ExecActor, "execID", "exec1")]
+    [InlineData("container exec_start: sh -c echo 'a (b)' " + ExecActor + " (execID=exec1)", "container", "exec_start", ExecActor, "execID", "exec1")]
+    [InlineData("container exec_die abc123 (execID=exec1, exitCode=7, image=debian:latest, name=web)", "container", "exec_die", "abc123", "exitCode", "7")]
+    public void ParsesWsl31ResourceAndExecEvents(string payload, string type, string action, string actor,
+        string key, string value)
+    {
+        Assert.True(WslcEventParser.TryParseLine($"2026-12-18T13:30:55.367919946Z {payload}", out var evt));
+
+        Assert.Equal(type, evt.Type);
+        Assert.Equal(action, evt.Action);
+        Assert.Equal(actor, evt.ActorId);
+        Assert.Equal(value, evt.Attributes[key]);
+    }
+
+    [Theory]
+    [InlineData("123456789Z", 1234567, 89, 0)]
+    [InlineData("12345678Z", 1234567, 80, 0)]
+    [InlineData("1234567Z", 1234567, 0, 0)]
+    [InlineData("000000001+05:30", 0, 1, 330)]
+    [InlineData("999999999-04:00", 9999999, 99, -240)]
+    public void NanosecondTimestampsPreservePrecisionWithoutRoundingIntoTheNextTick(
+        string fractionAndOffset, long ticks, int remainder, int offsetMinutes)
+    {
+        Assert.True(WslcEventParser.TryParseLine(
+            $"2026-12-18T13:30:55.{fractionAndOffset} image pull example:latest", out var evt));
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 18, 13, 30, 55,
+            TimeSpan.FromMinutes(offsetMinutes)).AddTicks(ticks), evt.Timestamp);
+        Assert.Equal(remainder, evt.NanosecondRemainder);
+        Assert.Equal(TimeSpan.FromMinutes(offsetMinutes), evt.Timestamp.Offset);
+    }
+
+    [Fact]
+    public void ActorlessPruneWithoutAttributesIsRetained()
+    {
+        Assert.True(WslcEventParser.TryParseLine("2026-12-18T13:30:55.123456789Z image prune ", out var evt));
+        Assert.Equal("prune", evt.Action);
+        Assert.Empty(evt.ActorId);
+        Assert.Empty(evt.Attributes);
+    }
+
     [Fact]
     public void ParsesRecordedContainerStopWithExitCode()
     {
@@ -105,6 +155,8 @@ public sealed class WslcEventParserTests
     [Theory]
     [InlineData("")]
     [InlineData("not an event")]
+    [InlineData("2026-12-18T13:30:55.123456789Z container exec_start: echo incomplete")]
+    [InlineData("2026-12-18T13:30:55.1234567\u0661\u0662Z image pull example")]
     [InlineData("2026-09-30T10:12:32.0000000-04:00 container create id123 (not-valid)")]
     public void UnparseableLinesAreSkipped(string line)
     {
