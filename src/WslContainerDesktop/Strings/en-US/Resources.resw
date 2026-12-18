@@ -11935,6 +11935,7 @@ Processes: {4}</value>
   <data name="Registry_StatusUnavailable" xml:space="preserve"><value>Registry login status could not be checked. Choose an active session and refresh.</value></data>
   <data name="Registry_StatusUpdated" xml:space="preserve"><value>Registry login status updated.</value></data>
   <data name="Images_StdinDockerfileError" xml:space="preserve"><value>'-' reads the Dockerfile from standard input, which the app cannot supply. Enter a Dockerfile path instead.</value></data>
+  <data name="Images_StdinBuildContextError" xml:space="preserve"><value>'-' reads the build context from standard input, which the app cannot supply. Enter a build context folder path instead.</value></data>
   <data name="Catalog_BrowseUnsupported" xml:space="preserve"><value>Browsing isn't supported for this registry. Enter the image reference manually.</value></data>
   <data name="Catalog_AzureCliMissing" xml:space="preserve"><value>The Azure CLI (az) is required to browse this registry but isn't installed.</value></data>
   <data name="Catalog_TagsUnsupported" xml:space="preserve"><value>Browsing isn't supported for this registry.</value></data>

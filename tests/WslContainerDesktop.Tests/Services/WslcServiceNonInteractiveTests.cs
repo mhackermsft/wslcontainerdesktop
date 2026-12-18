@@ -512,6 +512,34 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
     }
 
     [Theory]
+    [InlineData("-", null)]
+    [InlineData(" -\t", "Dockerfile.dev")]
+    [InlineData("-", "-")]
+    public async Task Build_WithStdinContext_IsRefusedWithoutLaunching(string context, string? dockerfile)
+    {
+        var service = Service(_stub.Quiet);
+
+        var result = await service.BuildImageAsync(context, "app:1", dockerfile).WaitAsync(Guard);
+
+        Assert.False(result.Success);
+        Assert.Equal(WslcService.StdinBuildContextError, result.StandardError);
+        Assert.Empty(_stub.Invocations(_stub.Quiet));
+    }
+
+    [Theory]
+    [InlineData(@".\-")]
+    [InlineData(@"C:\src\-")]
+    public async Task Build_WithADashNamedContextFolder_IsUnchanged(string context)
+    {
+        var service = Service(_stub.Quiet);
+
+        var result = await service.BuildImageAsync(context, "app:1", null).WaitAsync(Guard);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal([$"build -t app:1 {context}"], _stub.Invocations(_stub.Quiet));
+    }
+
+    [Theory]
     [InlineData("-")]
     [InlineData(" - ")]
     public async Task Build_WithStdinDockerfile_IsRefusedWithoutLaunching(string dockerfile)
@@ -546,8 +574,8 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
     [InlineData("./-", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
-    public void IsStdinDockerfile_MatchesOnlyTheBareDash(string? dockerfile, bool expected) =>
-        Assert.Equal(expected, WslcService.IsStdinDockerfile(dockerfile));
+    public void IsStdinBuildInput_MatchesOnlyTheBareDash(string? path, bool expected) =>
+        Assert.Equal(expected, WslcService.IsStdinBuildInput(path));
 
     [Theory]
     [InlineData(nameof(IWslcService.PullImageAsync))]

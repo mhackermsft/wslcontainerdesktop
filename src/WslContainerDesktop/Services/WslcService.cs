@@ -1458,11 +1458,13 @@ public sealed class WslcService(
     {
         if (WslRegistryPolicyGuard.ValidateBuild(_policy.GetPolicy()) is { } buildError)
             return Task.FromResult(new CommandResult { ExitCode = -1, StandardError = buildError });
+        if (IsStdinBuildInput(contextPath))
+            return Task.FromResult(new CommandResult { ExitCode = -1, StandardError = StdinBuildContextError });
         var args = new List<string> { "build", "-t", tag };
         if (!string.IsNullOrWhiteSpace(dockerfile))
         {
             // `-f -` reads the Dockerfile from stdin, which the app can never supply.
-            if (IsStdinDockerfile(dockerfile))
+            if (IsStdinBuildInput(dockerfile))
                 return Task.FromResult(new CommandResult { ExitCode = -1, StandardError = StdinDockerfileError });
             args.Add("-f");
             args.Add(dockerfile);
@@ -1550,8 +1552,11 @@ public sealed class WslcService(
     public const string StdinDockerfileError =
         "'-' reads the Dockerfile from standard input, which the app cannot supply. Enter a Dockerfile path instead.";
 
-    /// <summary>True for the <c>-f -</c> form, which would make <c>wslc build</c> wait on stdin.</summary>
-    public static bool IsStdinDockerfile(string? dockerfile) => dockerfile?.Trim() == "-";
+    public static string StdinBuildContextError => UiText.Get("Images_StdinBuildContextError",
+        "'-' reads the build context from standard input, which the app cannot supply. Enter a build context folder path instead.");
+
+    /// <summary>True for a context or Dockerfile that would make <c>wslc build</c> wait on stdin.</summary>
+    public static bool IsStdinBuildInput(string? path) => path?.Trim() == "-";
 
     // ---- Volumes --------------------------------------------------------
 

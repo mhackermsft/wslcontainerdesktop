@@ -29,6 +29,8 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Image builds reject `-` as the build context with guidance to enter a folder path,
+  rather than waiting for standard input that the app cannot provide.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
   with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
   unchanged, including values at its nanoCPU boundary.

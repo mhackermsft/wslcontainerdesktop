@@ -121,13 +121,19 @@ public sealed class BuildImageDialog : ContentDialog
                 _contextBox.Description = UiText.Get("Workload_Text_Enter_the_folder_that_contains_your_0376dd", "Enter the folder that contains your Dockerfile.");
                 _contextBox.Focus(FocusState.Programmatic);
             }
+            else if (WslcService.IsStdinBuildInput(ContextPath))
+            {
+                args.Cancel = true;
+                _contextBox.Description = WslcService.StdinBuildContextError;
+                _contextBox.Focus(FocusState.Programmatic);
+            }
             else if (string.IsNullOrWhiteSpace(_tagBox.Text))
             {
                 args.Cancel = true;
                 _tagBox.Description = UiText.Get("Workload_Text_Enter_a_name_for_the_image_cd0692", "Enter a name for the image, for example myapp:latest.");
                 _tagBox.Focus(FocusState.Programmatic);
             }
-            else if (Services.WslcService.IsStdinDockerfile(Dockerfile))
+            else if (WslcService.IsStdinBuildInput(Dockerfile))
             {
                 args.Cancel = true;
                 _dockerfileBox.Description = UiText.Get("Images_StdinDockerfileError", WslcService.StdinDockerfileError);
@@ -162,7 +168,9 @@ public sealed class BuildImageDialog : ContentDialog
         _registryBox.Items[0] = LocalOnly;
         _registryBox.SelectedIndex = index;
         if (_contextBox.Description is not null)
-            _contextBox.Description = UiText.Get("Workload_Text_Enter_the_folder_that_contains_your_0376dd", "Enter the folder that contains your Dockerfile.");
+            _contextBox.Description = WslcService.IsStdinBuildInput(ContextPath)
+                ? WslcService.StdinBuildContextError
+                : UiText.Get("Workload_Text_Enter_the_folder_that_contains_your_0376dd", "Enter the folder that contains your Dockerfile.");
         if (_tagBox.Description is not null)
             _tagBox.Description = UiText.Get("Workload_Text_Enter_a_name_for_the_image_cd0692", "Enter a name for the image, for example myapp:latest.");
         if (_dockerfileBox.Description is not null)

@@ -184,6 +184,11 @@ layers and the (usually empty) log details are not useful to people using the ap
 `IWslcCapabilitiesService` is only for future features beyond that baseline (currently
 run/create `--health-start-interval`) and must never reintroduce 2.9.x-style fallbacks.
 
+Image builds use folder-based contexts and Dockerfile paths. The dialog and service reject
+the stdin sentinel `-` for either input; the app has no build-input stream to supply.
+Single-target `start` and `container cp` remain supported by WSLC 3.1; batch start,
+the top-level `cp` alias, and stdin builds do not require new app workflows.
+
 **Secrets never touch a command line.** Registry logins use `wslc login --password-stdin` and the
 token/password is written to stdin. ACR tokens obtained from `az acr login --expose-token` live
 only in memory and are never logged.
