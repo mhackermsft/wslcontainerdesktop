@@ -119,6 +119,8 @@ public sealed class ActivityEvent
         {
             if (SourceType is null || SourceAction is null)
                 return UiText.Translate(Title);
+            if (Attributes is null)
+                return Title;
 
             var source = new EngineEvent
             {
@@ -215,7 +217,7 @@ public sealed class ActivityEvent
     /// <summary>
     /// Where an event with <paramref name="timestamp"/> belongs in a newest-first list: after every
     /// strictly newer entry, so events that arrive late (back-filled history, a replay after the
-    /// live stream reconnects) still land in time order, and equal times keep arrival order.
+    /// live stream reconnects) still land in time order. At equal times, newer arrivals go first.
     /// </summary>
     public static int NewestFirstInsertIndex(IReadOnlyList<ActivityEvent> events, DateTimeOffset timestamp,
         int nanosecondRemainder = 0)

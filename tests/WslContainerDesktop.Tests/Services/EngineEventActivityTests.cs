@@ -94,21 +94,40 @@ public sealed class EngineEventActivityTests
         Assert.Equal(two.StableKey, reordered.StableKey);
     }
 
-    [Fact]
-    public void ReplayMatchesLegacyRowsByFieldsRatherThanTheOldKeyEncoding()
+    [Theory]
+    [InlineData(1797600655123456749, 17976006551234567)]
+    [InlineData(1797600655123456750, 17976006551234568)]
+    [InlineData(1797600655123456850, 17976006551234568)]
+    [InlineData(1797600655999999950, 17976006560000000)]
+    public void ReplayReplacesRoundedLegacyRowsWithoutCollapsingDistinctEvents(long nanos, long legacyTicks)
     {
-        var evt = Container("start");
+        var evt = Event("image", "delete", "example", time: nanos);
+        var next = Event("image", "delete", "example", time: nanos + 1);
+        var owner = AutomationSessionOwner.Capture("engine", new("alpha"));
+        evt.SessionOwner = next.SessionOwner = owner;
+        var otherSession = new ActivityEvent
+        {
+            SourceEventKey = "legacy-key", Timestamp = DateTimeOffset.UnixEpoch.AddTicks(legacyTicks),
+            SourceType = "image", SourceAction = "delete", ActorId = "example",
+            SessionOwner = owner with { SessionName = "Alpha" },
+        };
         var entries = new ObservableCollection<ActivityEvent>
         {
+            otherSession,
             new()
             {
-                SourceEventKey = "legacy-key", Timestamp = evt.Timestamp.ToOffset(TimeSpan.FromHours(-4)),
-                NanosecondRemainder = evt.NanosecondRemainder, SourceType = "container", SourceAction = "start",
-                ActorId = "id1", Attributes = new Dictionary<string, string> { ["name"] = "a" },
+                SourceEventKey = "legacy-key", Timestamp = otherSession.Timestamp.ToOffset(TimeSpan.FromHours(-4)),
+                SourceType = "image", SourceAction = "delete", ActorId = "example", SessionOwner = owner,
+                Category = ActivityCategory.Image, Kind = ActivityKind.ImagePulled,
             },
         };
-        Assert.False(ActivityEventBatch.Apply(entries, [evt], 500));
-        Assert.Single(entries);
+
+        Assert.True(ActivityEventBatch.Apply(entries, [evt, next], 500));
+        Assert.False(ActivityEventBatch.Apply(entries, [next, evt], 500));
+        Assert.Contains(otherSession, entries);
+        var upgraded = entries.Where(entry => entry.SessionOwner == owner).ToArray();
+        Assert.Equal([next.StableKey, evt.StableKey], upgraded.Select(entry => entry.SourceEventKey));
+        Assert.All(upgraded, entry => Assert.Equal(ActivityKind.UnrecognizedEvent, entry.Kind));
     }
 
     [Theory]
@@ -242,6 +261,23 @@ public sealed class EngineEventActivityTests
         Assert.False(EngineEventActivity.HasSameOwner(stored, owner with { ExecutablePath = @"C:\other.exe" }));
         Assert.False(EngineEventActivity.HasSameOwner(stored, null));
         Assert.True(EngineEventActivity.HasSameOwner(new ActivityEvent(), null));
+    }
+
+    [Fact]
+    public void PersistedRowWithNullAttributesKeepsItsTitleAndDoesNotSuppressReplay()
+    {
+        var stored = System.Text.Json.JsonSerializer.Deserialize<ActivityEvent>(
+            """
+            {"SourceEventKey":"legacy-key","SourceType":"image","SourceAction":"delete","ActorId":"example",
+             "Title":"Saved image event","Timestamp":"1970-01-01T00:00:00Z","Attributes":null}
+            """)!;
+        var events = new ObservableCollection<ActivityEvent> { stored };
+        var replay = Event("image", "delete", "example", time: 0);
+
+        Assert.Equal("Saved image event", stored.DisplayTitle);
+        Assert.True(ActivityEventBatch.Apply(events, [replay], 500));
+        Assert.Equal(2, events.Count);
+        Assert.Contains(stored, events);
     }
 
     [Fact]

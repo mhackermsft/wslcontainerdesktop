@@ -30,9 +30,14 @@ internal static class ActivityEventBatch
             var owner = evt.SessionOwner;
             var sameSession = entries.Where(entry => EngineEventActivity.HasSameOwner(entry, owner)).ToArray();
             var key = evt.StableKey;
-            if (sameSession.Any(entry => entry.SourceEventKey == key || MatchesLegacyEvent(entry, evt)) ||
+            if (sameSession.Any(entry => entry.SourceEventKey == key) ||
                 EngineEventActivity.IsRedundantStop(evt, sameSession))
                 continue;
+            if (sameSession.FirstOrDefault(entry => MatchesLegacyEvent(entry, evt)) is { } legacy)
+            {
+                entries.Remove(legacy);
+                changed = true;
+            }
             if (EngineEventActivity.FindSupersededStop(evt, sameSession) is { } stop)
             {
                 entries.Remove(stop);
@@ -45,10 +50,20 @@ internal static class ActivityEventBatch
 
     private static bool MatchesLegacyEvent(ActivityEvent entry, EngineEvent evt) =>
         entry.SourceEventKey is { Length: > 0 } key && key[0] != '{' &&
-        entry.Timestamp == evt.Timestamp && entry.NanosecondRemainder == evt.NanosecondRemainder &&
+        (entry.Timestamp == evt.Timestamp && entry.NanosecondRemainder == evt.NanosecondRemainder ||
+            entry.NanosecondRemainder == 0 && entry.Timestamp.UtcTicks == RoundedLegacyTicks(evt)) &&
         entry.SourceType == evt.Type && entry.SourceAction == evt.Action && entry.ActorId == evt.ActorId &&
-        entry.Attributes.Count == evt.Attributes.Count &&
-        entry.Attributes.All(pair => evt.Attributes.TryGetValue(pair.Key, out var value) && pair.Value == value);
+        entry.Attributes is { } attributes && attributes.Count == evt.Attributes.Count &&
+        attributes.All(pair => evt.Attributes.TryGetValue(pair.Key, out var value) && pair.Value == value);
+
+    // The text parser's DateTimeOffset.TryParse rounded fractions to the nearest tick, ties to even.
+    private static long RoundedLegacyTicks(EngineEvent evt)
+    {
+        var ticks = evt.Timestamp.UtcTicks;
+        return evt.NanosecondRemainder > 50 || (evt.NanosecondRemainder == 50 && (ticks & 1) != 0)
+            ? ticks + 1
+            : ticks;
+    }
 
     internal static bool Insert(ObservableCollection<ActivityEvent> entries, ActivityEvent evt, int limit)
     {
