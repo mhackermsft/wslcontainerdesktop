@@ -181,7 +181,7 @@ public sealed class WslcService(
     public async Task<IReadOnlyList<EngineEvent>> GetEventsAsync(DateTimeOffset since, DateTimeOffset until, CancellationToken ct = default)
     {
         var result = await runner.RunAsync([
-            "events",
+            .. WslcEventParser.Command,
             "--since",
             since.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--until",
@@ -189,7 +189,8 @@ public sealed class WslcService(
         ], ct).ConfigureAwait(false);
         if (!result.Success)
         {
-            throw new InvalidOperationException($"Event query failed: {result.ErrorText}");
+            throw new InvalidOperationException(UiText.Get("Activity_EventQueryFailed",
+                "WSLC event query failed (exit code {0}).", result.ExitCode));
         }
 
         return WslcEventParser.ParseLines(result.StandardOutput, logger);

@@ -115,14 +115,15 @@ public sealed class DisplayTranslationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("volume mount data (driver=local)", "volume mount：data", "volume mount: data")]
-    [InlineData("image prune  (reclaimed=0)", "image prune", "image prune")]
-    [InlineData("container exec_start: sh -c exit 7 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef (execID=exec1, name=Refresh)", "container exec_start：Refresh", "container exec_start: Refresh")]
-    [InlineData("container health_status: unhealthy abc123 (name=Refresh)", "Refresh 状态异常", "Refresh is unhealthy")]
+    [InlineData("volume", "mount", "data", null, "volume mount：data", "volume mount: data")]
+    [InlineData("image", "prune", "", null, "image prune", "image prune")]
+    [InlineData("container", "exec_start: sh -c exit 7", "abc123", "Refresh", "container exec_start：Refresh", "container exec_start: Refresh")]
+    [InlineData("container", "health_status: unhealthy", "abc123", "Refresh", "Refresh 状态异常", "Refresh is unhealthy")]
     public void EngineEventDisplaySwitchesLanguagesWithoutTranslatingProtocolOrChangingEvidence(
-        string payload, string chinese, string english)
+        string type, string action, string id, string? name, string chinese, string english)
     {
-        Assert.True(WslcEventParser.TryParseLine($"2026-12-18T13:30:55.123456789Z {payload}", out var evt));
+        Assert.True(WslcEventParser.TryParseLine(
+            WslcEventParserTests.EventLine(type, action, id, name is null ? null : new() { ["name"] = name }), out var evt));
         var entry = EngineEventActivity.ToActivityEvent(evt);
         var evidence = JsonSerializer.Serialize(entry);
         UiText.SetLanguage("zh-Hans");

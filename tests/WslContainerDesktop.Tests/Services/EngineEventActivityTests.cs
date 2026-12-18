@@ -21,36 +21,43 @@ using Xunit;
 
 namespace WslContainerDesktop.Tests.Services;
 
-/// <summary>Verifies Activity mapping for both WSL 3.0.1 and 3.0.2 <c>wslc events</c> shapes.</summary>
+/// <summary>Verifies Activity classification and replay independently of the wire format.</summary>
 public sealed class EngineEventActivityTests
 {
-    private const string Ts = "2026-10-07T09:30:55.367919946-04:00";
-    private const string ExecActor = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-    private static EngineEvent Parse(string line)
+    private static EngineEvent Event(string type, string action, string id, Dictionary<string, string>? attrs = null,
+        long time = WslcEventParserTests.EventTime)
     {
-        Assert.True(WslcEventParser.TryParseLine(line, out var evt));
+        Assert.True(WslcEventParser.TryParseLine(WslcEventParserTests.EventLine(type, action, id, attrs, time), out var evt));
         return evt;
     }
 
-    [Theory]
-    [InlineData("image pull example:latest", ActivityCategory.Image, ActivityKind.ImagePulled)]
-    [InlineData("image build sha256:abc", ActivityCategory.Image, ActivityKind.ImageBuilt)]
-    [InlineData("image delete sha256:abc", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
-    [InlineData("image tag sha256:abc", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
-    [InlineData("image untag sha256:abc", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
-    [InlineData("image prune  (reclaimed=0)", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
-    [InlineData("volume create data (driver=local)", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
-    [InlineData("volume mount data (driver=local)", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
-    [InlineData("volume unmount data (driver=local)", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
-    [InlineData("volume destroy data (driver=local)", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
-    [InlineData("container exec_start: sh -c exit 7 " + ExecActor + " (execID=exec1, name=a)", ActivityCategory.Container, ActivityKind.UnrecognizedEvent)]
-    [InlineData("container exec_die id1 (execID=exec1, exitCode=7, name=a)", ActivityCategory.Container, ActivityKind.UnrecognizedEvent)]
-    [InlineData("container pause id1", ActivityCategory.Container, ActivityKind.UnrecognizedEvent)]
-    [InlineData("future action actor", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
-    public void ResourceActionsNeverInventPullOrEngineUpSuccess(string payload, ActivityCategory category, ActivityKind kind)
+    private static EngineEvent Container(string action, string id = "id1", int? exitCode = null, long offset = 0)
     {
-        var evt = Parse($"{Ts} {payload}");
+        var attrs = new Dictionary<string, string> { ["name"] = "a" };
+        if (exitCode is { } code)
+            attrs["exitCode"] = code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Event("container", action, id, attrs, WslcEventParserTests.EventTime + offset);
+    }
+
+    [Theory]
+    [InlineData("image", "pull", ActivityCategory.Image, ActivityKind.ImagePulled)]
+    [InlineData("image", "build", ActivityCategory.Image, ActivityKind.ImageBuilt)]
+    [InlineData("image", "delete", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
+    [InlineData("image", "tag", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
+    [InlineData("image", "untag", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
+    [InlineData("image", "prune", ActivityCategory.Image, ActivityKind.UnrecognizedEvent)]
+    [InlineData("volume", "create", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
+    [InlineData("volume", "mount", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
+    [InlineData("volume", "unmount", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
+    [InlineData("volume", "destroy", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
+    [InlineData("container", "exec_start", ActivityCategory.Container, ActivityKind.UnrecognizedEvent)]
+    [InlineData("container", "exec_die", ActivityCategory.Container, ActivityKind.UnrecognizedEvent)]
+    [InlineData("container", "pause", ActivityCategory.Container, ActivityKind.UnrecognizedEvent)]
+    [InlineData("future", "action", ActivityCategory.Event, ActivityKind.UnrecognizedEvent)]
+    public void ResourceActionsNeverInventPullOrEngineUpSuccess(string type, string action, ActivityCategory category, ActivityKind kind)
+    {
+        var evt = Event(type, action, action == "prune" ? "" : "actor",
+            action == "exec_die" ? new() { ["exitCode"] = "7" } : null);
         var entry = EngineEventActivity.ToActivityEvent(evt);
 
         Assert.Equal(category, entry.Category);
@@ -67,8 +74,8 @@ public sealed class EngineEventActivityTests
     public void ExecCommandIsNotDisplayedOrPersistedAndExecIdsDistinguishEvents()
     {
         const string marker = "private-command-argument";
-        var first = Parse($"{Ts} container exec_start: echo {marker} {ExecActor} (execID=exec1, name=a)");
-        var second = Parse($"{Ts} container exec_start: echo {marker} {ExecActor} (execID=exec2, name=a)");
+        var first = Event("container", $"exec_start: {marker}", "id1", new() { ["execID"] = "exec1", ["name"] = "a" });
+        var second = Event("container", $"exec_start: {marker}", "id1", new() { ["execID"] = "exec2", ["name"] = "a" });
         var entries = new ObservableCollection<ActivityEvent>();
 
         Assert.True(ActivityEventBatch.Apply(entries, [first, second, first], 500));
@@ -78,12 +85,30 @@ public sealed class EngineEventActivityTests
     }
 
     [Fact]
-    public void NanosecondRemainderCannotBeConfusedWithAttributeText()
+    public void EventIdentityDoesNotConfuseAttributeContentsWithAttributeBoundaries()
     {
-        var exactTick = Parse("2026-12-18T13:30:55.123456700Z volume create data (label=value|ns=1)");
-        var afterTick = Parse("2026-12-18T13:30:55.123456701Z volume create data (label=value)");
+        var one = Event("volume", "create", "data", new() { ["label"] = "value\u001fname=example" });
+        var two = Event("volume", "create", "data", new() { ["label"] = "value", ["name"] = "example" });
+        var reordered = Event("volume", "create", "data", new() { ["name"] = "example", ["label"] = "value" });
+        Assert.NotEqual(one.StableKey, two.StableKey);
+        Assert.Equal(two.StableKey, reordered.StableKey);
+    }
 
-        Assert.NotEqual(exactTick.StableKey, afterTick.StableKey);
+    [Fact]
+    public void ReplayMatchesLegacyRowsByFieldsRatherThanTheOldKeyEncoding()
+    {
+        var evt = Container("start");
+        var entries = new ObservableCollection<ActivityEvent>
+        {
+            new()
+            {
+                SourceEventKey = "legacy-key", Timestamp = evt.Timestamp.ToOffset(TimeSpan.FromHours(-4)),
+                NanosecondRemainder = evt.NanosecondRemainder, SourceType = "container", SourceAction = "start",
+                ActorId = "id1", Attributes = new Dictionary<string, string> { ["name"] = "a" },
+            },
+        };
+        Assert.False(ActivityEventBatch.Apply(entries, [evt], 500));
+        Assert.Single(entries);
     }
 
     [Theory]
@@ -91,8 +116,8 @@ public sealed class EngineEventActivityTests
     [InlineData(true)]
     public void NanosecondEventsStayDistinctOrderedAndDeduplicatedAcrossPersistence(bool reversed)
     {
-        var earlier = Parse("2026-12-18T13:30:55.123456701Z image tag sha256:abc");
-        var later = Parse("2026-12-18T13:30:55.123456702Z image tag sha256:abc");
+        var earlier = Event("image", "tag", "sha256:abc", time: WslcEventParserTests.EventTime - 88);
+        var later = Event("image", "tag", "sha256:abc", time: WslcEventParserTests.EventTime - 87);
         var entries = new ObservableCollection<ActivityEvent>();
         Assert.Equal(earlier.Timestamp, later.Timestamp);
         Assert.NotEqual(earlier.StableKey, later.StableKey);
@@ -112,9 +137,9 @@ public sealed class EngineEventActivityTests
     public void DieStopReplayRemainsSessionScopedInEitherArrivalOrder(bool reversed)
     {
         var owner = AutomationSessionOwner.Capture("engine", new("alpha"));
-        var stop = Parse($"{Ts} container stop id1 (name=a)");
-        var die = Parse($"{Ts} container die id1 (exitCode=137, name=a)");
-        var otherSessionStop = Parse($"{Ts} container stop id1 (name=a)");
+        var stop = Container("stop");
+        var die = Container("die", exitCode: 137);
+        var otherSessionStop = Container("stop");
         stop.SessionOwner = die.SessionOwner = owner;
         otherSessionStop.SessionOwner = owner with { SessionName = "Alpha" };
         var entries = new ObservableCollection<ActivityEvent>();
@@ -134,7 +159,7 @@ public sealed class EngineEventActivityTests
     public void HealthEventMapsToContainerHealth(string state, bool isError)
     {
         var entry = EngineEventActivity.ToActivityEvent(
-            Parse($"{Ts} container health_status: {state} abc123 (image=nginx, name=web)"));
+            Event("container", $"health_status: {state}", "abc123", new() { ["name"] = "web" }));
 
         Assert.Equal(ActivityCategory.Container, entry.Category);
         Assert.Equal(ActivityKind.ContainerHealth, entry.Kind);
@@ -146,8 +171,7 @@ public sealed class EngineEventActivityTests
     [Fact]
     public void Wsl301StopWithExitCodeStillMapsToStoppedError()
     {
-        var entry = EngineEventActivity.ToActivityEvent(
-            Parse("2026-09-30T10:12:30.1234567-04:00 container stop id1 (exitCode=137, name=a)"));
+        var entry = EngineEventActivity.ToActivityEvent(Container("stop", exitCode: 137));
 
         Assert.Equal(ActivityKind.ContainerStopped, entry.Kind);
         Assert.True(entry.IsError);
@@ -157,8 +181,8 @@ public sealed class EngineEventActivityTests
     [Fact]
     public void Wsl302BareStopAfterDieIsRedundant()
     {
-        var die = EngineEventActivity.ToActivityEvent(Parse($"{Ts} container die id1 (execDuration=19, exitCode=137, name=a)"));
-        var stop = Parse($"{Ts} container stop id1 (name=a)");
+        var die = EngineEventActivity.ToActivityEvent(Container("die", exitCode: 137));
+        var stop = Container("stop");
 
         Assert.True(EngineEventActivity.IsRedundantStop(stop, [die]));
     }
@@ -166,8 +190,8 @@ public sealed class EngineEventActivityTests
     [Fact]
     public void Wsl302DieReplacesEarlierBareStop()
     {
-        var stop = EngineEventActivity.ToActivityEvent(Parse($"{Ts} container stop id1 (name=a)"));
-        var die = Parse($"{Ts} container die id1 (execDuration=19, exitCode=137, name=a)");
+        var stop = EngineEventActivity.ToActivityEvent(Container("stop"));
+        var die = Container("die", exitCode: 137);
 
         Assert.Same(stop, EngineEventActivity.FindSupersededStop(die, [stop]));
     }
@@ -175,22 +199,21 @@ public sealed class EngineEventActivityTests
     [Fact]
     public void Wsl301StopWithExitCodeIsNeverRedundantOrSuperseded()
     {
-        var die = EngineEventActivity.ToActivityEvent(Parse($"{Ts} container die id1 (exitCode=137, name=a)"));
-        var stopWithCode = Parse($"{Ts} container stop id1 (exitCode=137, name=a)");
+        var die = EngineEventActivity.ToActivityEvent(Container("die", exitCode: 137));
+        var stopWithCode = Container("stop", exitCode: 137);
 
         Assert.False(EngineEventActivity.IsRedundantStop(stopWithCode, [die]));
         Assert.Null(EngineEventActivity.FindSupersededStop(
-            Parse($"{Ts} container die id1 (exitCode=137, name=a)"),
+            Container("die", exitCode: 137),
             [EngineEventActivity.ToActivityEvent(stopWithCode)]));
     }
 
     [Fact]
     public void BareStopIsKeptWithoutMatchingDie()
     {
-        var otherContainer = EngineEventActivity.ToActivityEvent(Parse($"{Ts} container die id2 (exitCode=0, name=b)"));
-        var muchEarlier = EngineEventActivity.ToActivityEvent(
-            Parse("2026-10-07T09:20:00.000000000-04:00 container die id1 (exitCode=0, name=a)"));
-        var stop = Parse($"{Ts} container stop id1 (name=a)");
+        var otherContainer = EngineEventActivity.ToActivityEvent(Container("die", "id2", 0));
+        var muchEarlier = EngineEventActivity.ToActivityEvent(Container("die", exitCode: 0, offset: -3_000_000_000));
+        var stop = Container("stop");
 
         Assert.False(EngineEventActivity.IsRedundantStop(stop, []));
         Assert.False(EngineEventActivity.IsRedundantStop(stop, [otherContainer, muchEarlier]));
@@ -199,7 +222,7 @@ public sealed class EngineEventActivityTests
     [Fact]
     public void SelfExitDieMapsToStoppedWithExitCode()
     {
-        var entry = EngineEventActivity.ToActivityEvent(Parse($"{Ts} container die id1 (execDuration=0, exitCode=3, name=a)"));
+        var entry = EngineEventActivity.ToActivityEvent(Container("die", exitCode: 3));
 
         Assert.Equal(ActivityKind.ContainerStopped, entry.Kind);
         Assert.True(entry.IsError);
@@ -209,8 +232,7 @@ public sealed class EngineEventActivityTests
     public void EventOwnershipSurvivesPersistenceAndDeduplicationIsSessionScoped()
     {
         var owner = new AutomationSessionOwner { ExecutablePath = @"C:\wslc.exe", SessionName = "first" };
-        var entry = EngineEventActivity.ToActivityEvent(
-            Parse($"{Ts} container die id1 (exitCode=1, name=a)"), owner);
+        var entry = EngineEventActivity.ToActivityEvent(Container("die", exitCode: 1), owner);
         var stored = System.Text.Json.JsonSerializer.Deserialize<ActivityEvent>(
             System.Text.Json.JsonSerializer.Serialize(entry))!;
 
@@ -226,9 +248,9 @@ public sealed class EngineEventActivityTests
     public void BatchDeduplicatesWithinEachSessionButKeepsOtherSessionsDistinct()
     {
         var entries = new ObservableCollection<ActivityEvent>();
-        var first = Parse($"{Ts} container start id1 (name=a)");
+        var first = Container("start");
         first.SessionOwner = AutomationSessionOwner.Capture("engine", new("alpha"));
-        var second = Parse($"{Ts} container start id1 (name=a)");
+        var second = Container("start");
         second.SessionOwner = AutomationSessionOwner.Capture("engine", new("Alpha"));
 
         Assert.True(ActivityEventBatch.Apply(entries, [first, second, first], 500));
@@ -241,9 +263,9 @@ public sealed class EngineEventActivityTests
     public void BatchReplacesRedundantStopsAndKeepsTheNewestBoundedEvents()
     {
         var entries = new ObservableCollection<ActivityEvent>();
-        var stop = Parse($"{Ts} container stop id1 (name=a)");
-        var die = Parse($"{Ts} container die id1 (exitCode=137, name=a)");
-        var later = Parse("2026-10-07T09:31:00.000000000-04:00 container start id2 (name=b)");
+        var stop = Container("stop");
+        var die = Container("die", exitCode: 137);
+        var later = Container("start", "id2", offset: 4_000_000_000);
         Assert.True(ActivityEventBatch.Apply(entries, [stop, die, later], 2));
         Assert.Equal(2, entries.Count);
         Assert.Equal("id2", entries[0].ContainerId);

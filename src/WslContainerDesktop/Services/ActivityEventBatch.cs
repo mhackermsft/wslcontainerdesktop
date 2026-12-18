@@ -29,7 +29,8 @@ internal static class ActivityEventBatch
         {
             var owner = evt.SessionOwner;
             var sameSession = entries.Where(entry => EngineEventActivity.HasSameOwner(entry, owner)).ToArray();
-            if (sameSession.Any(entry => string.Equals(entry.SourceEventKey, evt.StableKey, StringComparison.Ordinal)) ||
+            var key = evt.StableKey;
+            if (sameSession.Any(entry => entry.SourceEventKey == key || MatchesLegacyEvent(entry, evt)) ||
                 EngineEventActivity.IsRedundantStop(evt, sameSession))
                 continue;
             if (EngineEventActivity.FindSupersededStop(evt, sameSession) is { } stop)
@@ -41,6 +42,13 @@ internal static class ActivityEventBatch
         }
         return changed;
     }
+
+    private static bool MatchesLegacyEvent(ActivityEvent entry, EngineEvent evt) =>
+        entry.SourceEventKey is { Length: > 0 } key && key[0] != '{' &&
+        entry.Timestamp == evt.Timestamp && entry.NanosecondRemainder == evt.NanosecondRemainder &&
+        entry.SourceType == evt.Type && entry.SourceAction == evt.Action && entry.ActorId == evt.ActorId &&
+        entry.Attributes.Count == evt.Attributes.Count &&
+        entry.Attributes.All(pair => evt.Attributes.TryGetValue(pair.Key, out var value) && pair.Value == value);
 
     internal static bool Insert(ObservableCollection<ActivityEvent> entries, ActivityEvent evt, int limit)
     {

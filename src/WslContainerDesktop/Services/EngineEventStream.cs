@@ -333,7 +333,7 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in selection.Target.AddSessionSelector(["events"]))
+        foreach (var argument in selection.Target.AddSessionSelector(WslcEventParser.Command))
         {
             psi.ArgumentList.Add(argument);
         }
@@ -349,7 +349,7 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
         {
             if (!string.IsNullOrWhiteSpace(e.Data))
             {
-                _logger.LogDebug("wslc events: {Line}", e.Data);
+                _logger.LogDebug("wslc events wrote a diagnostic to stderr.");
             }
         };
         return (process, generation, selection);
@@ -375,7 +375,8 @@ public sealed class EngineEventStream : IEngineEventStream, IDisposable
                 return;
             }
 
-            _lastEventTimestamp = evt.Timestamp;
+            if (_lastEventTimestamp is null || evt.Timestamp > _lastEventTimestamp)
+                _lastEventTimestamp = evt.Timestamp;
             _recent.Insert(0, evt);
             while (_recent.Count > Capacity)
             {

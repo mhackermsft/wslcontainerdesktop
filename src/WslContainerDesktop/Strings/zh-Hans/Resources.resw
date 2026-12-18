@@ -11772,6 +11772,7 @@ License: {2} — {3}
   <data name="Activity_Refresh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>刷新所有活动会话的活动记录</value></data>
   <data name="Activity_EventSession" xml:space="preserve"><value>会话：{0}</value></data>
   <data name="Activity_ReadFailed" xml:space="preserve"><value>无法刷新活动记录：{0}</value></data>
+  <data name="Activity_EventQueryFailed" xml:space="preserve"><value>WSLC 事件查询失败（退出代码 {0}）。</value></data>
   <data name="Activity_PollStopped" xml:space="preserve"><value>活动记录更新已停止：{0}。请选择“刷新”重试。</value></data>
   <data name="Activity_LoadingSessions" xml:space="preserve"><value>正在加载活动会话的活动记录…</value></data>
   <data name="Activity_NoActiveSessions" xml:space="preserve"><value>没有可读取的活动会话。</value></data>

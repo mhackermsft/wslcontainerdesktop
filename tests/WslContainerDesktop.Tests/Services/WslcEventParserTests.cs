@@ -8,200 +8,75 @@
 //
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with this program. If not, see <https://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Text.Json;
 using WslContainerDesktop.Services;
 using Xunit;
 
 namespace WslContainerDesktop.Tests.Services;
 
-/// <summary>
-/// Exercises parsing for <c>wslc events</c> lines so labels and free-text details cannot corrupt core fields.
-/// </summary>
 public sealed class WslcEventParserTests
 {
-    private const string ExecActor = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    internal const long EventTime = 1797600655123456789;
 
-    // Text shapes verified against WSL 3.1.0's FormatEvent and WSLC E2E event tests.
-    // These are synthetic fixtures, not a capture of user workloads.
+    internal static string EventLine(string type, string action, string id,
+        Dictionary<string, string>? attributes = null, long timeNano = EventTime) =>
+        JsonSerializer.Serialize(new
+        {
+            Type = type, Action = action, Actor = new { ID = id, Attributes = attributes ?? [] }, timeNano,
+        });
+
     [Theory]
-    [InlineData("image delete sha256:abc (name=example:latest)", "image", "delete", "sha256:abc", "name", "example:latest")]
-    [InlineData("image prune  (reclaimed=0)", "image", "prune", "", "reclaimed", "0")]
-    [InlineData("volume mount data (container=abc123, driver=local)", "volume", "mount", "data", "driver", "local")]
-    [InlineData("container exec_create: sh -c exit 7 " + ExecActor + " (execID=exec1, image=debian:latest, name=web)", "container", "exec_create", ExecActor, "execID", "exec1")]
-    [InlineData("container exec_start: true  " + ExecActor + " (execID=exec1, image=debian:latest, name=web)", "container", "exec_start", ExecActor, "execID", "exec1")]
-    [InlineData("container exec_start: sh -c echo 'a (b)' " + ExecActor + " (execID=exec1)", "container", "exec_start", ExecActor, "execID", "exec1")]
-    [InlineData("container exec_die abc123 (execID=exec1, exitCode=7, image=debian:latest, name=web)", "container", "exec_die", "abc123", "exitCode", "7")]
-    public void ParsesWsl31ResourceAndExecEvents(string payload, string type, string action, string actor,
-        string key, string value)
+    [InlineData("image", "delete", "sha256:abc", "delete")]
+    [InlineData("image", "prune", "", "prune")]
+    [InlineData("volume", "mount", "data", "mount")]
+    [InlineData("container", "exec_start: sh -c exit 7", "abc", "exec_start")]
+    [InlineData("container", "exec_create: true ", "abc", "exec_create")]
+    [InlineData("container", "health_status:   unhealthy", "abc", "health_status: unhealthy")]
+    public void ReadsActorAndActionFromStructuredFields(string type, string action, string id, string expectedAction)
     {
-        Assert.True(WslcEventParser.TryParseLine($"2026-12-18T13:30:55.367919946Z {payload}", out var evt));
-
+        Assert.True(WslcEventParser.TryParseLine(EventLine(type, action, id), out var evt));
         Assert.Equal(type, evt.Type);
-        Assert.Equal(action, evt.Action);
-        Assert.Equal(actor, evt.ActorId);
-        Assert.Equal(value, evt.Attributes[key]);
+        Assert.Equal(expectedAction, evt.Action);
+        Assert.Equal(id, evt.ActorId);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddTicks(17976006551234567), evt.Timestamp);
+        Assert.Equal(89, evt.NanosecondRemainder);
+    }
+
+    [Fact]
+    public void EscapedNewlinesInExecCommandsDoNotCreateRecordsOrEnterActivity()
+    {
+        const string marker = "private-command-argument";
+        var command = $"exec_start: {marker}\r\n{EventLine("image", "pull", marker)}";
+        var exec = EventLine("container", command, "actor", new() { ["execID"] = "run1", ["name"] = "web" });
+        var next = EventLine("volume", "mount", "data", new() { ["label"] = "a, name=other\n(b=c)" });
+        var events = WslcEventParser.ParseLines(exec + "\r\n" + next + "\n");
+
+        Assert.Collection(events, evt =>
+        {
+            Assert.Equal("exec_start", evt.Action);
+            Assert.Equal("actor", evt.ActorId);
+            Assert.Equal("run1", evt.Attributes["execID"]);
+            Assert.DoesNotContain(marker, JsonSerializer.Serialize(EngineEventActivity.ToActivityEvent(evt)));
+        }, evt =>
+        {
+            Assert.Equal("data", evt.ActorId);
+            Assert.Equal("a, name=other\n(b=c)", evt.Attributes["label"]);
+        });
     }
 
     [Theory]
-    [InlineData("123456789Z", 1234567, 89, 0)]
-    [InlineData("12345678Z", 1234567, 80, 0)]
-    [InlineData("1234567Z", 1234567, 0, 0)]
-    [InlineData("000000001+05:30", 0, 1, 330)]
-    [InlineData("999999999-04:00", 9999999, 99, -240)]
-    public void NanosecondTimestampsPreservePrecisionWithoutRoundingIntoTheNextTick(
-        string fractionAndOffset, long ticks, int remainder, int offsetMinutes)
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            $"2026-12-18T13:30:55.{fractionAndOffset} image pull example:latest", out var evt));
-
-        Assert.Equal(new DateTimeOffset(2026, 12, 18, 13, 30, 55,
-            TimeSpan.FromMinutes(offsetMinutes)).AddTicks(ticks), evt.Timestamp);
-        Assert.Equal(remainder, evt.NanosecondRemainder);
-        Assert.Equal(TimeSpan.FromMinutes(offsetMinutes), evt.Timestamp.Offset);
-    }
-
-    [Fact]
-    public void ActorlessPruneWithoutAttributesIsRetained()
-    {
-        Assert.True(WslcEventParser.TryParseLine("2026-12-18T13:30:55.123456789Z image prune ", out var evt));
-        Assert.Equal("prune", evt.Action);
-        Assert.Empty(evt.ActorId);
-        Assert.Empty(evt.Attributes);
-    }
-
-    [Fact]
-    public void ParsesRecordedContainerStopWithExitCode()
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-09-30T10:12:30.1234567-04:00 container stop 1234567890abcdef (exitCode=137, image=busybox:latest, name=wslcd-test-events)",
-            out var evt));
-
-        Assert.Equal("container", evt.Type);
-        Assert.Equal("stop", evt.Action);
-        Assert.Equal("1234567890abcdef", evt.ActorId);
-        Assert.Equal(137, evt.ExitCode);
-        Assert.Equal("busybox:latest", evt.Image);
-        Assert.Equal("wslcd-test-events", evt.DisplayName);
-    }
-
-    [Fact]
-    public void ParsesRecordedNetworkLifecycleEvent()
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-09-30T10:12:31.0000000-04:00 network connect abcdef123456 (container=wslcd-test-events, name=wslcd-test-net, type=bridge)",
-            out var evt));
-
-        Assert.Equal("network", evt.Type);
-        Assert.Equal("connect", evt.Action);
-        Assert.Equal("wslcd-test-net", evt.Network);
-        Assert.Equal("wslcd-test-events", evt.ContainerId);
-    }
-
-    [Fact]
-    public void AttributeValuesCanContainCommaEqualsAnglesAndParentheses()
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-09-30T10:12:32.0000000-04:00 container create id123 (image=repo/app:1, label=a,b <c> (d=e), name=app,with,commas)",
-            out var evt));
-
-        Assert.Equal("repo/app:1", evt.Attributes["image"]);
-        Assert.Equal("a,b <c> (d=e)", evt.Attributes["label"]);
-        Assert.Equal("app,with,commas", evt.Attributes["name"]);
-    }
-
-    [Fact]
-    public void LabelValueCannotOverrideAnEarlierSortedAttribute()
-    {
-        // Attributes arrive sorted by key; "name" inside the later label's value is not a boundary.
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-09-30T10:12:33.0000000-04:00 container start id123 (image=nginx, name=real, zlabel=x, name=evil, container=fake)",
-            out var evt));
-
-        Assert.Equal("real", evt.Attributes["name"]);
-        Assert.Equal("x, name=evil, container=fake", evt.Attributes["zlabel"]);
-        Assert.False(evt.Attributes.ContainsKey("container"));
-    }
-
-    [Fact]
-    public void LabelSortedBeforeNameCannotSwallowRealAttributes()
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-09-30T10:12:34.0000000-04:00 container stop id123 (com.x=y, name=evil, exitCode=137, image=busybox, name=real)",
-            out var evt));
-
-        Assert.Equal("real", evt.Attributes["name"]);
-        Assert.Equal("137", evt.Attributes["exitCode"]);
-        Assert.Equal("busybox", evt.Attributes["image"]);
-        Assert.Equal("y, name=evil", evt.Attributes["com.x"]);
-    }
-
-    [Fact]
-    public void RealEngineLineWithFreeTextLabelParses()
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-09-30T10:18:26.000000000-04:00 container stop 5bdd1b4e0e78 (exitCode=0, image=nginx:alpine, maintainer=NGINX Docker Maintainers <docker-maint@nginx.com>, name=wslcd-evtest)",
-            out var evt));
-
-        Assert.Equal("wslcd-evtest", evt.Attributes["name"]);
-        Assert.Equal("0", evt.Attributes["exitCode"]);
-        Assert.Equal("NGINX Docker Maintainers <docker-maint@nginx.com>", evt.Attributes["maintainer"]);
-    }
-
-    [Theory]
-    [InlineData("")]
     [InlineData("not an event")]
-    [InlineData("2026-12-18T13:30:55.123456789Z container exec_start: echo incomplete")]
-    [InlineData("2026-12-18T13:30:55.1234567\u0661\u0662Z image pull example")]
-    [InlineData("2026-09-30T10:12:32.0000000-04:00 container create id123 (not-valid)")]
-    public void UnparseableLinesAreSkipped(string line)
-    {
+    [InlineData("2026-10-07T09:30:55.367919946-04:00 container start abc")]
+    [InlineData("[]")]
+    [InlineData("""{"Type":"image","Action":"pull","Actor":{"ID":"abc","Attributes":{}}}""")]
+    [InlineData("""{"Type":"image","Action":"pull","timeNano":1,"Actor":{"ID":"abc","Attributes":{"name":3}}}""")]
+    [InlineData("""{"Type":"image","Action":"pull","timeNano":1,"Actor":{"ID":"abc","Attributes":{"name":"\uD800"}}}""")]
+    public void InvalidOrUnstructuredRecordsAreNotAccepted(string line) =>
         Assert.False(WslcEventParser.TryParseLine(line, out _));
-    }
-
-    [Fact]
-    public void ParsesWsl302HealthStatusEventWithSpaceInAction()
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-10-07T09:30:55.367919946-04:00 container health_status: unhealthy 5bdd1b4e0e78 (image=nginx:alpine, name=web)",
-            out var evt));
-
-        Assert.Equal("container", evt.Type);
-        Assert.Equal("health_status: unhealthy", evt.Action);
-        Assert.Equal("unhealthy", evt.HealthStatus);
-        Assert.Equal("5bdd1b4e0e78", evt.ActorId);
-        Assert.Equal("web", evt.DisplayName);
-        Assert.Equal(new DateTimeOffset(2026, 10, 7, 9, 30, 55, 367, TimeSpan.FromHours(-4)),
-            new DateTimeOffset(evt.Timestamp.Ticks / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond, evt.Timestamp.Offset));
-    }
-
-    [Fact]
-    public void NormalizesWhitespaceAfterStatusColon()
-    {
-        Assert.True(WslcEventParser.TryParseLine(
-            "2026-10-07T13:30:55.367919946Z container health_status:   healthy abc123",
-            out var evt));
-
-        Assert.Equal("health_status: healthy", evt.Action);
-        Assert.Equal("healthy", evt.HealthStatus);
-        Assert.Equal("abc123", evt.ActorId);
-        Assert.Equal(TimeSpan.Zero, evt.Timestamp.Offset);
-    }
-
-    [Theory]
-    [InlineData("2026-09-30T10:12:30.1234567-04:00 container stop id1 (exitCode=137, name=a)", "stop", "id1")]
-    [InlineData("2026-10-07T09:30:55.367919946-04:00 container die id1 (execDuration=19, exitCode=137, name=a)", "die", "id1")]
-    [InlineData("2026-10-07T09:30:55.367919946-04:00 image pull nginx:latest", "pull", "nginx:latest")]
-    public void SingleWordActionsFromBothVersionsAreUnchanged(string line, string action, string actor)
-    {
-        Assert.True(WslcEventParser.TryParseLine(line, out var evt));
-
-        Assert.Equal(action, evt.Action);
-        Assert.Equal(actor, evt.ActorId);
-        Assert.Null(evt.HealthStatus);
-    }
 }

@@ -31,7 +31,8 @@ where the signed MSIX and installation steps live.
 
 - Activity no longer labels image deletion, volume, exec, or unknown engine events as successful
   image pulls or engine startups. Activity retains exec events without recording their commands,
-  supports actorless prune events, and preserves distinct nanosecond timestamps on replay.
+  supports actorless prune events, and preserves distinct nanosecond timestamps on replay. Live
+  and historical events use WSLC JSON so multiline commands cannot become separate Activity rows.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
