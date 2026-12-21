@@ -24,4 +24,7 @@ public enum WslcFeature
 
     /// <summary><c>wslc create --health-start-interval</c>; not advertised by the 3.0.1 baseline.</summary>
     CreateHealthStartInterval,
+
+    /// <summary><c>wslc network create --ipv6</c>; enabled only when advertised by the configured CLI.</summary>
+    NetworkCreateIpv6,
 }

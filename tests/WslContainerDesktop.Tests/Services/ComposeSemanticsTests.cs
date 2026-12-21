@@ -82,6 +82,22 @@ public sealed class ComposeSemanticsTests
         Assert.Contains("Swarm", Assert.Single(project.Warnings));
     }
 
+    [Fact]
+    public void ComposeIpv6NetworkSettingWarnsInsteadOfBeingSilentlyIgnored()
+    {
+        var project = ComposeImporter.ParseProject("""
+            services: {web: {image: fixture}}
+            networks:
+              edge:
+                enable_ipv6: true
+            """);
+
+        var warning = Assert.Single(project.Warnings);
+        Assert.Contains("edge", warning);
+        Assert.Contains("enable_ipv6", warning);
+        Assert.Contains("ignored", warning);
+    }
+
     /// <summary>
     /// Compose's device reservation is the standard way to ask for a GPU. The engine only offers
     /// all-or-nothing passthrough, so a GPU request must reach the run options rather than being

@@ -1642,8 +1642,9 @@ public sealed class WslcService(
         IReadOnlyList<string>? driverOpts = null,
         IReadOnlyDictionary<string, string>? labels = null,
         CancellationToken ct = default,
-        bool internalNetwork = false) =>
-        CreateNetworkAsync(name, driver, driverOpts, labels, null, null, null, ct, internalNetwork);
+        bool internalNetwork = false,
+        bool ipv6 = false) =>
+        CreateNetworkAsync(name, driver, driverOpts, labels, null, null, null, ct, internalNetwork, ipv6);
 
     /// <summary>
     /// Creates network values used by the service layer.
@@ -1657,13 +1658,19 @@ public sealed class WslcService(
         string? gateway,
         string? ipRange,
         CancellationToken ct = default,
-        bool internalNetwork = false)
+        bool internalNetwork = false,
+        bool ipv6 = false)
     {
         var args = new List<string> { "network", "create" };
         AppendResourceOptions(args, driver, driverOpts, labels);
         if (internalNetwork)
         {
             args.Add("--internal");
+        }
+
+        if (ipv6)
+        {
+            args.Add("--ipv6");
         }
 
         if (!string.IsNullOrWhiteSpace(subnet))

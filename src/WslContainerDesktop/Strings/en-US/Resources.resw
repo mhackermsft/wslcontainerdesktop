@@ -6943,6 +6943,12 @@ Use Test capabilities in Settings &gt; AI diagnostics.</value>
   <data name="Common_Text0294" xml:space="preserve">
     <value>wslc network create --opt passes driver-specific key=value options to the network driver. Only use options supported by the selected driver.</value>
   </data>
+  <data name="NetworkIpv6_Label" xml:space="preserve">
+    <value>Enable IPv6</value>
+  </data>
+  <data name="NetworkIpv6_Help" xml:space="preserve">
+    <value>wslc network create --ipv6 enables IPv6 support for the network. This flag does not configure container addresses or Compose IPv6 subnet settings.</value>
+  </data>
   <data name="Common_Text0295" xml:space="preserve">
     <value>wslc network connect --network-alias adds extra DNS names for this container on that network. Other containers on the same network can use those names to reach it.</value>
   </data>
@@ -12024,6 +12030,9 @@ Processes: {4}</value>
   <data name="Compose_StatusContainerUnavailable" xml:space="preserve"><value>Container status unavailable: {0}</value></data>
   <data name="Compose_StatusSessionsUnavailable" xml:space="preserve"><value>Some project sessions could not be read; their status is unavailable.</value></data>
   <data name="Compose_StatusNetworkAttention" xml:space="preserve"><value>Network attention: {0}</value></data>
+  <data name="Compose_NetworkIpv6Unsupported" xml:space="preserve">
+    <value>Network '{0}': Compose 'enable_ipv6' is not supported and was ignored.</value>
+  </data>
   <data name="Compose_ServiceProgressUp" xml:space="preserve"><value>Applying selected services in "{0}"…</value></data>
   <data name="Compose_ServiceProgressRestart" xml:space="preserve"><value>Restarting selected services in "{0}"…</value></data>
   <data name="Compose_ServiceProgressStop" xml:space="preserve"><value>Stopping selected services in "{0}"…</value></data>

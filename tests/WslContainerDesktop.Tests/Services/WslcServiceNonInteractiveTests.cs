@@ -523,6 +523,17 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
             _stub.Invocations(_stub.Quiet));
     }
 
+    [Fact]
+    public async Task CreateNetwork_EmitsIpv6OnlyWhenRequested()
+    {
+        var service = Service(_stub.Quiet);
+
+        var result = await service.CreateNetworkAsync("v6-net", ipv6: true).WaitAsync(Guard);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal(["network create --ipv6 v6-net"], _stub.Invocations(_stub.Quiet));
+    }
+
     [Theory]
     [InlineData("-", null)]
     [InlineData(" -\t", "Dockerfile.dev")]

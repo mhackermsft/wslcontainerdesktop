@@ -94,6 +94,7 @@ namespace WslContainerDesktop.Dialogs
 
     public sealed class CreateNetworkDialog
     {
+        public CreateNetworkDialog(bool supportsIpv6 = false) { }
         public object Title { get; set; } = string.Empty;
         public string NetworkName { get; set; } = "";
         public string? Driver => null;
@@ -103,6 +104,7 @@ namespace WslContainerDesktop.Dialogs
         public string? Gateway => null;
         public string? IpRange => null;
         public bool InternalNetwork => false;
+        public bool Ipv6Enabled => false;
         public void SetSession(WslContainerDesktop.Services.WslcSessionSelection selection) => Title = $"Create network in {selection.DisplayName}";
     }
 

@@ -62,6 +62,7 @@ public partial class NetworksViewModel : ObservableObject
     private readonly IWslcService _wslc;
     private readonly DialogService _dialogs;
     private readonly WslcSessionContext _sessionContext;
+    private readonly IWslcCapabilitiesService? _capabilities;
     private readonly ILogger<NetworksViewModel> _logger;
     private readonly CombinedSessionViewModel? _combined;
     private readonly WslcSessionResourceActions? _sessionActions;
@@ -120,9 +121,10 @@ public partial class NetworksViewModel : ObservableObject
 #if !WSLCD_TEST_NO_DISPATCHER
     public NetworksViewModel(IWslcService wslc, DialogService dialogs, WslcSessionContext sessionContext,
         CombinedSessionViewModel combined, WslcSessionResourceActions sessionActions, WslcSessionClientFactory clients,
-        ILogger<NetworksViewModel> logger, IWslcSessionSelectionService sessionSelection)
+        ILogger<NetworksViewModel> logger, IWslcSessionSelectionService sessionSelection,
+        IWslcCapabilitiesService capabilities)
         : this(wslc, dialogs, sessionContext, combined, sessionActions,
-            (session, path) => clients.Create(session, path, managed: false), logger, sessionSelection)
+            (session, path) => clients.Create(session, path, managed: false), logger, sessionSelection, capabilities)
     {
     }
 #endif
@@ -130,11 +132,12 @@ public partial class NetworksViewModel : ObservableObject
     internal NetworksViewModel(IWslcService wslc, DialogService dialogs, WslcSessionContext sessionContext,
         CombinedSessionViewModel? combined = null, WslcSessionResourceActions? sessionActions = null,
         Func<WslcSessionInfo, string, IWslcService>? sessionClient = null, ILogger<NetworksViewModel>? logger = null,
-        IWslcSessionSelectionService? sessionSelection = null)
+        IWslcSessionSelectionService? sessionSelection = null, IWslcCapabilitiesService? capabilities = null)
     {
         _wslc = wslc;
         _dialogs = dialogs;
         _sessionContext = sessionContext;
+        _capabilities = capabilities;
         _logger = logger ?? NullLogger<NetworksViewModel>.Instance;
         _combined = combined;
         _sessionActions = sessionActions;
@@ -451,7 +454,9 @@ public partial class NetworksViewModel : ObservableObject
         using var selection = _sessionContext.LockSelection();
         var target = _combined is null ? null : await SessionOperationTarget.ChooseAsync(_sessionSelection, _dialogs, _logger);
         if (_combined is not null && target is null) return;
-        var dialog = new CreateNetworkDialog();
+        var supportsIpv6 = _capabilities is not null &&
+            (await _capabilities.GetAsync()).IsSupported(WslcFeature.NetworkCreateIpv6);
+        var dialog = new CreateNetworkDialog(supportsIpv6);
         if (target is not null)
             dialog.SetSession(target.Selection);
         if (await _dialogs.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
@@ -470,7 +475,7 @@ public partial class NetworksViewModel : ObservableObject
             if (target is not null) await target.VerifyAsync();
             return await (target?.Client ?? _wslc).CreateNetworkAsync(
                 name, dialog.Driver, dialog.DriverOptions, dialog.Labels, dialog.Subnet,
-                dialog.Gateway, dialog.IpRange, internalNetwork: dialog.InternalNetwork);
+                dialog.Gateway, dialog.IpRange, internalNetwork: dialog.InternalNetwork, ipv6: dialog.Ipv6Enabled);
         });
     }
 

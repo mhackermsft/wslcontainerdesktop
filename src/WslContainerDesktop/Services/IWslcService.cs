@@ -323,7 +323,8 @@ public interface IWslcService
         IReadOnlyList<string>? driverOpts = null,
         IReadOnlyDictionary<string, string>? labels = null,
         CancellationToken ct = default,
-        bool internalNetwork = false);
+        bool internalNetwork = false,
+        bool ipv6 = false);
     /// <summary>
     /// Creates network values used by the service layer.
     /// </summary>
@@ -336,7 +337,8 @@ public interface IWslcService
         string? gateway,
         string? ipRange,
         CancellationToken ct = default,
-        bool internalNetwork = false);
+        bool internalNetwork = false,
+        bool ipv6 = false);
     /// <summary>
     /// Removes network from persisted state or the engine.
     /// </summary>
