@@ -6949,6 +6949,12 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
   <data name="NetworkIpv6_Help" xml:space="preserve">
     <value>wslc network create --ipv6 为网络启用 IPv6 支持。此标志不会配置容器地址或 Compose IPv6 子网设置。</value>
   </data>
+  <data name="NetworkAddressing_Ipv6RequiresFlag" xml:space="preserve">
+    <value>使用 IPv6 子网、网关或 IP 范围之前，请先为网络启用 IPv6。</value>
+  </data>
+  <data name="NetworkCreate_Ipv6Unsupported" xml:space="preserve">
+    <value>已配置的 wslc 引擎未提供 network create --ipv6 功能。</value>
+  </data>
   <data name="Common_Text0295" xml:space="preserve">
     <value>wslc network connect --network-alias 为容器在该网络中添加额外的 DNS 名称。同一网络中的其他容器可以通过这些名称访问它。</value>
   </data>
@@ -12032,6 +12038,12 @@ License: {2} — {3}
   <data name="Compose_StatusNetworkAttention" xml:space="preserve"><value>网络需要注意：{0}</value></data>
   <data name="Compose_NetworkIpv6Unsupported" xml:space="preserve">
     <value>网络“{0}”：尚不支持 Compose“enable_ipv6”设置，已忽略。</value>
+  </data>
+  <data name="Compose_NetworkIpv6IpamUnsupported" xml:space="preserve">
+    <value>网络“{0}”：尚不支持 Compose IPv6 IPAM 地址设置，已忽略。</value>
+  </data>
+  <data name="Compose_NetworkMultipleIpv4IpamUnsupported" xml:space="preserve">
+    <value>网络“{0}”：WSLC 仅支持第一个 IPv4 IPAM 子网。</value>
   </data>
   <data name="Compose_ServiceProgressUp" xml:space="preserve"><value>正在应用“{0}”中选定的服务…</value></data>
   <data name="Compose_ServiceProgressRestart" xml:space="preserve"><value>正在重新启动“{0}”中选定的服务…</value></data>

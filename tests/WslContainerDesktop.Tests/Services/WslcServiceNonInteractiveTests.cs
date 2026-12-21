@@ -756,7 +756,10 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Action<List<RestartPolicyConfig>>? saveRestartPolicies = null,
         Action? onCapabilityProbe = null)
     {
-        var snapshot = new WslcCapabilities(engine, "3.0.1.0", new Dictionary<WslcFeature, WslcCapability>());
+        var snapshot = new WslcCapabilities(engine, "3.1.0.0", new Dictionary<WslcFeature, WslcCapability>
+        {
+            [WslcFeature.NetworkCreateIpv6] = new(WslcCapabilitySupport.Supported),
+        });
         var capabilities = NetworkTestProxy.Create<IWslcCapabilitiesService>((method, _) => method.Name switch
         {
             nameof(IWslcCapabilitiesService.GetAsync) => GetCapabilities(),

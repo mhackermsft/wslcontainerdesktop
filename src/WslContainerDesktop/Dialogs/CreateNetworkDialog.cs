@@ -159,7 +159,8 @@ public sealed class CreateNetworkDialog : ContentDialog
                      !TryParseKeyValues(_labelsBox.Text, requireValue: false, out _, out error))
                 error ??= UiText.Get("Workload_Text_Invalid_key_value_entry_16c85f", "Invalid key/value entry.");
             else
-                error = NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text);
+                error = NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text,
+                    _ipv6Box.IsChecked == true);
             _errorText.Text = error ?? string.Empty;
             _errorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -202,7 +203,8 @@ public sealed class CreateNetworkDialog : ContentDialog
             return;
         }
 
-        if (NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text) is { } addressError)
+        if (NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text,
+                _ipv6Box.IsChecked == true) is { } addressError)
         {
             _advanced.IsExpanded = true;
             Fail(args, addressError);
