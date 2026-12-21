@@ -158,6 +158,29 @@ public sealed class ComposePreviewLocalizationTests : IDisposable
     }
 
     [Fact]
+    public void CapabilityReviewLocalizesGuidanceAndPreservesRequestedNames()
+    {
+        ConfigureLanguage("en-US");
+        var service = Service("web", "fixture");
+        service.Options.AddedCapabilities = ["NET_ADMIN"];
+        var project = new ComposeProject { Name = "demo", Services = [service] };
+        var preview = new ComposePreviewProjection(project).Create(project, new(),
+            new([Entry(service, ComposeImageAction.None, ComposeServiceAction.Create)]));
+        var row = Assert.Single(preview.Settings, setting => setting.Setting == "cap_add");
+
+        Assert.Contains("NET_ADMIN", row.DisplayDetail);
+        Assert.Contains("Enterprise policy", row.DisplayDetail);
+
+        ConfigureLanguage("zh-Hans");
+
+        Assert.Contains("NET_ADMIN", row.DisplayDetail);
+        Assert.Contains("企业策略", row.DisplayDetail);
+        Assert.DoesNotContain("These capabilities", row.DisplayDetail);
+        ConfigureLanguage("en-US");
+        Assert.Contains("Enterprise policy", row.DisplayDetail);
+    }
+
+    [Fact]
     public void InlineConfigLanguageSwitchPreservesContentFingerprintsAndExistingPreviewEvidence()
     {
         ConfigureLanguage("en-US");

@@ -609,10 +609,16 @@ public sealed class WslcService(
             return new CommandResult { ExitCode = -1, StandardError = RunContainerOptions.ForegroundInteractiveError };
         if (await ValidateRunImagePolicyAsync(options.Image, ct).ConfigureAwait(false) is { } policyError)
             return policyError;
+        var capabilitySnapshot = NeedsCapabilitySnapshot(options)
+            ? await _capabilities.GetAsync(ct).ConfigureAwait(false)
+            : null;
+        if (capabilitySnapshot is not null &&
+            ValidateCapabilitySupport(options, capabilitySnapshot, create: false) is { } capabilityError)
+            return capabilityError;
         var resume = string.IsNullOrWhiteSpace(options.Name)
             ? (RestartSuppressionState.ResumeToken?)null : suppression.CaptureExplicitStart(options.Name, maximumStopVersion, owner);
         var selection = options.Health is null ? new NativeHealthSelection(true, [])
-            : NativeHealthPolicy.Select(options.Health, await _capabilities.GetAsync(ct).ConfigureAwait(false));
+            : NativeHealthPolicy.Select(options.Health, capabilitySnapshot);
         var effective = options.Clone();
         if (effective.Health is not null && string.IsNullOrWhiteSpace(effective.Name))
             effective.Name = "wcd-" + Guid.NewGuid().ToString("N")[..12];
@@ -705,8 +711,13 @@ public sealed class WslcService(
     {
         if (await ValidateRunImagePolicyAsync(options.Image, ct).ConfigureAwait(false) is { } policyError)
             return policyError;
-        var snapshot = options.Health is null ? null : await _capabilities.GetAsync(ct).ConfigureAwait(false);
-        var selection = snapshot is null ? new NativeHealthSelection(true, [])
+        var snapshot = NeedsCapabilitySnapshot(options)
+            ? await _capabilities.GetAsync(ct).ConfigureAwait(false)
+            : null;
+        if (snapshot is not null &&
+            ValidateCapabilitySupport(options, snapshot, create: true) is { } capabilityError)
+            return capabilityError;
+        var selection = options.Health is null ? new NativeHealthSelection(true, [])
             : NativeHealthPolicy.Select(options.Health, snapshot, forCreate: true);
         if (options.Health is not null && _pendingHealth.Count >= PendingHealthLimit)
             throw new InvalidOperationException("Too many created containers await health enrollment. Start or remove those containers before creating another health-checked container.");
@@ -725,7 +736,8 @@ public sealed class WslcService(
                 throw new InvalidOperationException("Container creation succeeded but returned no unambiguous ID; health enrollment cannot be deferred safely. Inspect the created container before retrying.");
             var target = runner.CaptureSessionTarget(sessionContext);
             var executable = runner.CaptureExecutablePath();
-            _pendingHealth[new PendingHealthKey(executable, target.Name, id)] = new(effective, snapshot!.ExecutablePath);
+            _pendingHealth[new PendingHealthKey(executable, target.Name, id)] =
+                new(effective, snapshot?.ExecutablePath ?? executable);
         }
         if (selection.Diagnostic is null)
             return result;
@@ -735,6 +747,49 @@ public sealed class WslcService(
             ExitCode = result.ExitCode, StandardOutput = result.StandardOutput,
             StandardError = result.StandardError + Environment.NewLine + selection.Diagnostic,
         };
+    }
+
+    private static bool NeedsCapabilitySnapshot(RunContainerOptions options) =>
+        options.AddedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)) ||
+        options.DroppedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)) ||
+        options.Health is { IsDisabled: false } health &&
+        !string.IsNullOrWhiteSpace(health.StartInterval);
+
+    private static CommandResult? ValidateCapabilitySupport(
+        RunContainerOptions options,
+        WslcCapabilities capabilities,
+        bool create)
+    {
+        if (options.AddedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)))
+        {
+            var feature = create ? WslcFeature.CreateCapAdd : WslcFeature.RunCapAdd;
+            var capability = capabilities[feature];
+            if (capability.Support != WslcCapabilitySupport.Supported)
+                return CapabilityUnsupported(capability, "--cap-add", create);
+        }
+        if (options.DroppedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)))
+        {
+            var feature = create ? WslcFeature.CreateCapDrop : WslcFeature.RunCapDrop;
+            var capability = capabilities[feature];
+            if (capability.Support != WslcCapabilitySupport.Supported)
+                return CapabilityUnsupported(capability, "--cap-drop", create);
+        }
+        return null;
+    }
+
+    private static CommandResult CapabilityUnsupported(
+        WslcCapability capability,
+        string flag,
+        bool create)
+    {
+        var message = capability.Support == WslcCapabilitySupport.Unknown
+            ? UiText.Get("LinuxCapability_ProbeUnknown",
+                "WSLC capability support is unknown: {0}. Linux capability flags were not sent.",
+                capability.Diagnostic ?? "no capability evidence")
+            : UiText.Get(create ? "LinuxCapability_CreateUnsupported" : "LinuxCapability_RunUnsupported",
+                "The WSL container engine does not advertise support for {0}. Linux capability flags were not sent.",
+                flag);
+        return new CommandResult { ExitCode = -1, StandardError = message };
     }
 
     private static bool MatchesPendingHealth(string key, PendingHealth pending, string id) =>

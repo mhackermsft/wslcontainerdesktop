@@ -1152,6 +1152,8 @@ public sealed partial class ComposeProjectSupervisor
             StopSignal = src.StopSignal,
             StopTimeoutSeconds = src.StopTimeoutSeconds,
             Domainname = src.Domainname,
+            AddedCapabilities = new List<string>(src.AddedCapabilities),
+            DroppedCapabilities = new List<string>(src.DroppedCapabilities),
             Mounts = src.Mounts.Select(m => m.Clone()).ToList(),
             Aliases = new List<string>(src.Aliases),
         };

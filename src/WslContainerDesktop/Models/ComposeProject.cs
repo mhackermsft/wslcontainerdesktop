@@ -451,7 +451,8 @@ public sealed class ComposeProject
 
     /// <summary>
     /// Human-readable warnings collected during import about compose keys that are not supported and
-    /// were ignored (e.g. <c>privileged</c>, <c>cap_add</c>, multi-network attach). Surfaced to the
+    /// were ignored (e.g. <c>privileged</c>, multi-network attach). Supported capability requests
+    /// are also retained and reviewed before startup. Surfaced to the
     /// user during compatibility review and persisted so import-only/save/reload cannot erase
     /// unresolved-input blockers or unsupported-setting explanations.
     /// </summary>

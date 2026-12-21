@@ -84,6 +84,20 @@ public static class FlagHelp
         "--stop-timeout",
         UiText.Get("Common_Text0289", "wslc run --stop-timeout sets how many seconds a stop waits for the container to exit after the stop signal before killing it. -1 waits indefinitely. Leave it blank to use the engine's default."));
 
+    /// <summary>Help entry for adding Linux capabilities.</summary>
+    public static FlagHelpEntry RunCapAdd => Entry(
+        "run-cap-add",
+        UiText.Get("LinuxCapability_AddLabel", "Linux capabilities to add"),
+        "--cap-add",
+        UiText.Get("LinuxCapability_AddHelp", "wslc run --cap-add grants one Linux capability to the container. Enterprise policy may reject a requested capability. Enter one capability name per line, such as NET_ADMIN or SYS_TIME."));
+
+    /// <summary>Help entry for dropping Linux capabilities.</summary>
+    public static FlagHelpEntry RunCapDrop => Entry(
+        "run-cap-drop",
+        UiText.Get("LinuxCapability_DropLabel", "Linux capabilities to drop"),
+        "--cap-drop",
+        UiText.Get("LinuxCapability_DropHelp", "wslc run --cap-drop removes one Linux capability from the container. Enter one capability name per line, such as MKNOD or NET_RAW."));
+
     /// <summary>Help entry for engine-owned restart policies.</summary>
     public static FlagHelpEntry RunRestart => Entry(
         "run-restart",
@@ -221,6 +235,8 @@ public static class FlagHelp
         RunGpus,
         RunNetwork,
         RunStopTimeout,
+        RunCapAdd,
+        RunCapDrop,
         NetworkInternal,
         NetworkIpv6,
         NetworkDriverOptions,

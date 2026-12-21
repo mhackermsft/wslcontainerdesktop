@@ -32,7 +32,7 @@ public sealed record NativeHealthSelection(bool Native, IReadOnlyList<string> Ar
 public static class NativeHealthPolicy
 {
     /// <summary>Builds health-related run/create arguments or selects app-owned probing when required.</summary>
-    public static NativeHealthSelection Select(NativeHealthOptions? options, WslcCapabilities capabilities, bool forCreate = false)
+    public static NativeHealthSelection Select(NativeHealthOptions? options, WslcCapabilities? capabilities, bool forCreate = false)
     {
         if (options is null)
             return new(true, []);
@@ -60,10 +60,16 @@ public static class NativeHealthPolicy
         if (options.Retries is not null)
             Add("--health-retries", options.Retries.Value.ToString(CultureInfo.InvariantCulture));
 
-        var startIntervalCapability = forCreate
-            ? capabilities[WslcFeature.CreateHealthStartInterval]
-            : capabilities[WslcFeature.HealthStartInterval];
-        var startIntervalNative = options.StartInterval is null ||
+        WslcCapability? startIntervalCapability = null;
+        if (options.StartInterval is not null)
+        {
+            var feature = forCreate
+                ? WslcFeature.CreateHealthStartInterval
+                : WslcFeature.HealthStartInterval;
+            startIntervalCapability = (capabilities ??
+                throw new InvalidOperationException("Capability evidence is required for --health-start-interval."))[feature];
+        }
+        var startIntervalNative = startIntervalCapability is null ||
             startIntervalCapability.Support == WslcCapabilitySupport.Supported;
         if (options.StartInterval is not null && startIntervalNative)
             Add("--health-start-interval", options.StartInterval);
@@ -80,7 +86,7 @@ public static class NativeHealthPolicy
             value is not null && Duration(value) < TimeSpan.FromSeconds(1))
             ? " App scheduling has 1s resolution; sub-second probe intervals cannot be honored." : string.Empty;
         var reason = execForm ? "CMD argv is not a native shell check" :
-            startIntervalCapability.Support == WslcCapabilitySupport.Unknown
+            startIntervalCapability?.Support == WslcCapabilitySupport.Unknown
                 ? $"--health-start-interval support is unknown: {startIntervalCapability.Diagnostic}"
                 : "--health-start-interval is not advertised";
         return new(false, ["--no-healthcheck"],

@@ -34,7 +34,7 @@ public sealed class DevContainerImporter(ILogger<DevContainerImporter> logger) :
 
     private static readonly HashSet<string> EngineUnsupportedKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "capAdd", "cap_add", "capDrop", "cap_drop", "devices", "sysctls", "privileged",
+        "devices", "sysctls", "privileged",
         "readOnly", "read_only", "init", "pid", "ipc", "macAddress", "mac_address",
     };
 
@@ -46,7 +46,7 @@ public sealed class DevContainerImporter(ILogger<DevContainerImporter> logger) :
         // Base / build / compose
         "name", "image", "build", "dockerFile", "context", "dockerComposeFile", "service", "runServices",
         // Workspace / runtime
-        "workspaceFolder", "workspaceMount", "mounts", "runArgs", "overrideCommand", "shutdownAction",
+        "workspaceFolder", "workspaceMount", "mounts", "runArgs", "capAdd", "cap_add", "capDrop", "cap_drop", "overrideCommand", "shutdownAction",
         // User / environment
         "remoteUser", "containerUser", "updateRemoteUserUID", "updateRemoteUserUid", "userEnvProbe",
         "containerEnv", "remoteEnv",
@@ -105,6 +105,8 @@ public sealed class DevContainerImporter(ILogger<DevContainerImporter> logger) :
                 WorkspaceMount = vars.Substitute(GetString(root, "workspaceMount") ?? $"{workspace}:{workspaceFolder}"),
                 Mounts = ReadStringList(root, "mounts", vars),
                 RunArgs = ReadStringList(root, "runArgs", vars),
+                CapAdd = ReadStringList(root, "capAdd", vars).Concat(ReadStringList(root, "cap_add", vars)).Distinct(StringComparer.Ordinal).ToList(),
+                CapDrop = ReadStringList(root, "capDrop", vars).Concat(ReadStringList(root, "cap_drop", vars)).Distinct(StringComparer.Ordinal).ToList(),
                 RemoteUser = vars.SubstituteNullable(GetString(root, "remoteUser")),
                 ContainerUser = vars.SubstituteNullable(GetString(root, "containerUser")),
                 UpdateRemoteUserUid = GetBool(root, "updateRemoteUserUID") ?? GetBool(root, "updateRemoteUserUid") ?? false,
@@ -296,6 +298,7 @@ public sealed class DevContainerImporter(ILogger<DevContainerImporter> logger) :
             }
         }
         ApplyRunArgs(service.Options, config.RunArgs, config.Warnings);
+        MergeCapabilities(service.Options, config);
         _ = vars;
     }
 
@@ -487,10 +490,54 @@ public sealed class DevContainerImporter(ILogger<DevContainerImporter> logger) :
             options.PortMappings.Add($"{port}:{port}");
         }
         ApplyRunArgs(options, config.RunArgs, config.Warnings);
+        MergeCapabilities(options, config);
         options.Labels["com.wslcontainerdesktop.kind"] = "devcontainer";
         options.Labels["com.wslcontainerdesktop.devcontainer.id"] = config.Id;
         options.Labels["com.wslcontainerdesktop.devcontainer.name"] = config.Name;
         return options;
+    }
+
+    private static void MergeCapabilities(RunContainerOptions options, DevContainerConfig config)
+    {
+        foreach (var capability in config.CapAdd)
+        {
+            if (!RunContainerOptions.IsValidCapability(capability))
+            {
+                config.Warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                    "{0} expects a Linux capability name without whitespace or option prefixes.", "devcontainer.json capAdd"));
+            }
+            else if (!options.AddedCapabilities.Contains(capability, StringComparer.Ordinal))
+            {
+                options.AddedCapabilities.Add(capability);
+            }
+        }
+        foreach (var capability in config.CapDrop)
+        {
+            if (!RunContainerOptions.IsValidCapability(capability))
+            {
+                config.Warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                    "{0} expects a Linux capability name without whitespace or option prefixes.", "devcontainer.json capDrop"));
+            }
+            else if (!options.DroppedCapabilities.Contains(capability, StringComparer.Ordinal))
+            {
+                options.DroppedCapabilities.Add(capability);
+            }
+        }
+
+        AddCapabilityReviewWarning(config.Warnings, "capAdd", config.CapAdd.Where(RunContainerOptions.IsValidCapability).ToList());
+        AddCapabilityReviewWarning(config.Warnings, "capDrop", config.CapDrop.Where(RunContainerOptions.IsValidCapability).ToList());
+    }
+
+    private static void AddCapabilityReviewWarning(List<string> warnings, string source, IReadOnlyList<string> capabilities)
+    {
+        if (capabilities.Count == 0)
+            return;
+
+        var warning = UiText.Get("DevContainer_CapabilityReview",
+            "Dev container requests {0} Linux capabilities [{1}], which will be passed to WSLC when the container is created or recreated; enterprise policy may reject the request.",
+            source, string.Join(", ", capabilities));
+        if (!warnings.Contains(warning, StringComparer.Ordinal))
+            warnings.Add(warning);
     }
 
     private static void ApplyRunArgs(RunContainerOptions options, IReadOnlyList<string> runArgs, List<string> warnings)
@@ -499,6 +546,62 @@ public sealed class DevContainerImporter(ILogger<DevContainerImporter> logger) :
         {
             var arg = runArgs[i];
             var value = i + 1 < runArgs.Count ? runArgs[i + 1] : null;
+            if (arg.StartsWith("--cap-add=", StringComparison.Ordinal))
+            {
+                var capability = arg["--cap-add=".Length..];
+                if (RunContainerOptions.IsValidCapability(capability))
+                {
+                    options.AddedCapabilities.Add(capability);
+                    AddRunArgCapabilityWarning(warnings, "--cap-add", capability);
+                }
+                else
+                    warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                        "{0} expects a Linux capability name without whitespace or option prefixes.", "runArgs '--cap-add=...'"));
+                continue;
+            }
+            if (arg.StartsWith("--cap-drop=", StringComparison.Ordinal))
+            {
+                var capability = arg["--cap-drop=".Length..];
+                if (RunContainerOptions.IsValidCapability(capability))
+                {
+                    options.DroppedCapabilities.Add(capability);
+                    AddRunArgCapabilityWarning(warnings, "--cap-drop", capability);
+                }
+                else
+                    warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                        "{0} expects a Linux capability name without whitespace or option prefixes.", "runArgs '--cap-drop=...'"));
+                continue;
+            }
+            if (arg == "--cap-add")
+            {
+                if (!string.IsNullOrWhiteSpace(value) && RunContainerOptions.IsValidCapability(value))
+                {
+                    options.AddedCapabilities.Add(value);
+                    AddRunArgCapabilityWarning(warnings, "--cap-add", value);
+                    i++;
+                }
+                else
+                {
+                    warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                        "{0} expects a Linux capability name without whitespace or option prefixes.", "runArgs '--cap-add'"));
+                }
+                continue;
+            }
+            if (arg == "--cap-drop")
+            {
+                if (!string.IsNullOrWhiteSpace(value) && RunContainerOptions.IsValidCapability(value))
+                {
+                    options.DroppedCapabilities.Add(value);
+                    AddRunArgCapabilityWarning(warnings, "--cap-drop", value);
+                    i++;
+                }
+                else
+                {
+                    warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                        "{0} expects a Linux capability name without whitespace or option prefixes.", "runArgs '--cap-drop'"));
+                }
+                continue;
+            }
             switch (arg)
             {
                 case "--network" when !string.IsNullOrWhiteSpace(value): options.Network = value; i++; break;
@@ -517,12 +620,21 @@ public sealed class DevContainerImporter(ILogger<DevContainerImporter> logger) :
                 case "--cpus" when !string.IsNullOrWhiteSpace(value): options.CpuLimit = value; i++; break;
                 case "--memory" or "-m" when !string.IsNullOrWhiteSpace(value): options.MemoryLimit = value; i++; break;
                 case "--gpus" when string.Equals(value, "all", StringComparison.OrdinalIgnoreCase): options.AllGpus = true; i++; break;
-                case "--privileged" or "--cap-add" or "--cap-drop" or "--device" or "--sysctl" or "--read-only" or "--init" or "--pid" or "--ipc" or "--mac-address":
+                case "--privileged" or "--device" or "--sysctl" or "--read-only" or "--init" or "--pid" or "--ipc" or "--mac-address":
                     warnings.Add($"runArgs '{arg}' is not supported by the WSL container engine and was ignored.");
                     if (value is not null && !value.StartsWith("-", StringComparison.Ordinal)) { i++; }
                     break;
             }
         }
+    }
+
+    private static void AddRunArgCapabilityWarning(List<string> warnings, string flag, string capability)
+    {
+        var warning = UiText.Get("LinuxCapability_ImportReview",
+            "Imported {0} requests Linux capability '{1}', which will be passed to WSLC when the container is created or recreated; enterprise policy may reject it.",
+            $"devcontainer runArgs '{flag}'", capability);
+        if (!warnings.Contains(warning, StringComparer.Ordinal))
+            warnings.Add(warning);
     }
 
     /// <summary>

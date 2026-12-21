@@ -105,8 +105,6 @@ public class ShippedComposeExampleTests
 
     [Theory]
     [InlineData("privileged")]
-    [InlineData("cap_add")]
-    [InlineData("cap_drop")]
     [InlineData("read_only")]
     [InlineData("init")]
     [InlineData("devices")]

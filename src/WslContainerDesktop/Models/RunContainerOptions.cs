@@ -33,6 +33,10 @@ public sealed class RunContainerOptions
     public bool RemoveOnExit { get; set; }
     /// <summary>Native --restart value. Null preserves legacy app-owned Compose policies.</summary>
     public string? RestartPolicy { get; set; }
+    /// <summary>Linux capabilities to add with repeated <c>--cap-add</c> arguments.</summary>
+    public List<string> AddedCapabilities { get; set; } = new();
+    /// <summary>Linux capabilities to drop with repeated <c>--cap-drop</c> arguments.</summary>
+    public List<string> DroppedCapabilities { get; set; } = new();
     /// <summary>Gets or sets a value indicating whether this value is interactive.</summary>
     public bool Interactive { get; set; }
 
@@ -212,6 +216,33 @@ public sealed class RunContainerOptions
     /// <summary>Structured native <c>--mount</c> entries. Short-form volume specs remain in <see cref="Volumes"/>.</summary>
     public List<RunContainerMount> Mounts { get; set; } = new();
 
+    private static void ValidateCapabilities(IEnumerable<string> capabilities, string flag)
+    {
+        foreach (var capability in capabilities)
+        {
+            if (string.IsNullOrWhiteSpace(capability))
+                continue;
+            if (!IsValidCapability(capability))
+            {
+                throw new ArgumentException(UiText.Get("LinuxCapability_Invalid",
+                    "{0} expects a Linux capability name without whitespace or option prefixes.", flag));
+            }
+        }
+    }
+
+    /// <summary>Validates one Linux capability token for repeatable <c>--cap-add</c>/<c>--cap-drop</c>.</summary>
+    internal static bool IsValidCapability(string? capability)
+    {
+        if (string.IsNullOrWhiteSpace(capability))
+            return false;
+        var value = capability.Trim();
+        if (!string.Equals(capability, value, StringComparison.Ordinal))
+            return false;
+        return value.Length > 0 &&
+            !value.StartsWith("-", StringComparison.Ordinal) &&
+            !value.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch));
+    }
+
     /// <summary>Deep-copies these options so callers (e.g. templates) can hand out an editable instance
     /// without mutating a shared source.</summary>
     public RunContainerOptions Clone() => new()
@@ -221,6 +252,8 @@ public sealed class RunContainerOptions
         Detached = Detached,
         RemoveOnExit = RemoveOnExit,
         RestartPolicy = RestartPolicy,
+        AddedCapabilities = new List<string>(AddedCapabilities),
+        DroppedCapabilities = new List<string>(DroppedCapabilities),
         Interactive = Interactive,
         AllGpus = AllGpus,
         NeverPull = NeverPull,
@@ -287,11 +320,23 @@ public sealed class RunContainerOptions
         if (RemoveOnExit && RestartPolicy is not (null or "no"))
             throw new ArgumentException(UiText.Get("RestartPolicy_RemoveConflict",
                 "Remove on exit (--rm) cannot be combined with a restart policy other than no."));
+        ValidateCapabilities(AddedCapabilities, "--cap-add");
+        ValidateCapabilities(DroppedCapabilities, "--cap-drop");
         var args = new List<string> { create ? "create" : "run" };
         if (RestartPolicy is not null)
         {
             args.Add("--restart");
             args.Add(RestartPolicy);
+        }
+        foreach (var capability in AddedCapabilities.Where(x => !string.IsNullOrWhiteSpace(x)))
+        {
+            args.Add("--cap-add");
+            args.Add(capability.Trim());
+        }
+        foreach (var capability in DroppedCapabilities.Where(x => !string.IsNullOrWhiteSpace(x)))
+        {
+            args.Add("--cap-drop");
+            args.Add(capability.Trim());
         }
         if (NeverPull)
         {

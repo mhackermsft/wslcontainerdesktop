@@ -565,17 +565,35 @@ public partial class DevContainersViewModel(
                 ? UiText.Get("Workload_Text_Host_initializeCommand_scripts_require_separate_Windows_fa813f", "Host initializeCommand scripts require separate Windows host execution approval on every start or rebuild. Importing does not approve them.")
                 : UiText.Get("Workload_Text_Host_initializeCommand_scripts_are_blocked_for_466c5e", "Host initializeCommand scripts are blocked for Compose dev containers."));
         }
-        if (warnings.Count > 0)
+        var capabilityLines = new List<string>();
+        if (config.Compose is not null)
+        {
+            foreach (var service in config.Compose.Project.Services)
+                AddCapabilityLines(capabilityLines,
+                    UiText.Get("Compose_CapabilityServiceSource", "Service"), service.Name,
+                    service.Options.AddedCapabilities, service.Options.DroppedCapabilities);
+        }
+        else if (config.RunOptions is not null)
+        {
+            AddCapabilityLines(capabilityLines,
+                UiText.Get("DevContainer_CapabilitySource", "Dev container"), config.Name,
+                config.RunOptions.AddedCapabilities, config.RunOptions.DroppedCapabilities);
+        }
+        foreach (var line in capabilityLines)
+            sb.AppendLine(line);
+
+        var otherWarnings = warnings.Where(warning => !IsCapabilityReviewWarning(warning)).ToList();
+        if (otherWarnings.Count > 0)
         {
             sb.AppendLine();
             sb.AppendLine(UiText.Get("Workload_Text_Warnings_f11208", "Warnings:"));
-            foreach (var warning in warnings.Take(12))
+            foreach (var warning in otherWarnings.Take(12))
             {
                 sb.AppendLine("• " + UiText.TranslateLines(warning));
             }
-            if (warnings.Count > 12)
+            if (otherWarnings.Count > 12)
             {
-                sb.AppendLine(UiText.Get("Workload_Text_and_0_more_7bbbe9", "• …and {0} more.", warnings.Count - 12));
+                sb.AppendLine(UiText.Get("Workload_Text_and_0_more_7bbbe9", "• …and {0} more.", otherWarnings.Count - 12));
             }
         }
 
@@ -591,4 +609,26 @@ public partial class DevContainersViewModel(
             lifecycle.PostAttach.Count == 0 ? null : "postAttachCommand",
         }.Where(s => s is not null));
     }
+
+    private static void AddCapabilityLines(List<string> lines, string sourceType, string sourceName,
+        IReadOnlyList<string> added, IReadOnlyList<string> dropped)
+    {
+        if (added.Count > 0)
+            lines.Add(UiText.Get("DevContainer_CapabilityPreviewAdd",
+                "{0} '{1}' requests added Linux capabilities [{2}]. They will be passed to WSLC when the container is created or recreated; enterprise policy may reject additions.",
+                sourceType, sourceName, string.Join(", ", added)));
+        if (dropped.Count > 0)
+            lines.Add(UiText.Get("DevContainer_CapabilityPreviewDrop",
+                "{0} '{1}' requests dropped Linux capabilities [{2}]. They will be passed to WSLC when the container is created or recreated; enterprise policy may reject changes.",
+                sourceType, sourceName, string.Join(", ", dropped)));
+    }
+
+    private static bool IsCapabilityReviewWarning(string warning) =>
+        warning.Contains("Linux capabilities [", StringComparison.Ordinal) ||
+        warning.Contains("Linux 功能 [", StringComparison.Ordinal) ||
+        warning.Contains("devcontainer runArgs '--cap-", StringComparison.Ordinal) ||
+        warning.Contains("Linux capabilities with 'capAdd'", StringComparison.Ordinal) ||
+        warning.Contains("Linux capabilities with 'capDrop'", StringComparison.Ordinal) ||
+        warning.Contains("“capAdd”请求", StringComparison.Ordinal) ||
+        warning.Contains("“capDrop”请求", StringComparison.Ordinal);
 }

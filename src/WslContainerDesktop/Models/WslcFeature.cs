@@ -27,4 +27,16 @@ public enum WslcFeature
 
     /// <summary><c>wslc network create --ipv6</c>; enabled only when advertised by the configured CLI.</summary>
     NetworkCreateIpv6,
+
+    /// <summary><c>wslc run --cap-add</c>; advertised by WSLC 3.1 and later.</summary>
+    RunCapAdd,
+
+    /// <summary><c>wslc run --cap-drop</c>; advertised by WSLC 3.1 and later.</summary>
+    RunCapDrop,
+
+    /// <summary><c>wslc create --cap-add</c>; advertised by WSLC 3.1 and later.</summary>
+    CreateCapAdd,
+
+    /// <summary><c>wslc create --cap-drop</c>; advertised by WSLC 3.1 and later.</summary>
+    CreateCapDrop,
 }
