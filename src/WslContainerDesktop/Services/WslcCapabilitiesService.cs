@@ -175,6 +175,10 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
         [
             (WslcFeature.CreateHealthStartInterval, "--health-start-interval"),
         ]).ConfigureAwait(false);
+        await ProbeHelpAsync("network create", true,
+        [
+            (WslcFeature.NetworkCreateIpv6, "--ipv6"),
+        ]).ConfigureAwait(false);
         return new(identity.ExecutablePath, version, features, versionDiagnostic);
 
         async Task ProbeHelpAsync(string command, bool options, (WslcFeature Feature, string Token)[] expected)

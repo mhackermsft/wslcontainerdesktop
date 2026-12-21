@@ -20,6 +20,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
 using WslContainerDesktop.Tests.Services;
+using Xunit.Sdk;
 using SdkContainer = Microsoft.WSL.Containers.Container;
 using SdkContainerSettings = Microsoft.WSL.Containers.ContainerSettings;
 using SdkDeleteContainerOption = Microsoft.WSL.Containers.DeleteContainerOption;
@@ -344,6 +345,28 @@ public sealed class Wslc301RuntimeTests
         WslcRuntimeLease.Require(await lease.Service.DisconnectNetworkAsync(network, container, lease.Ct), "disconnect network");
         var disconnected = await lease.InspectContainerJsonAsync(container);
         Assert.False(disconnected.GetProperty("NetworkSettings").GetProperty("Networks").TryGetProperty(network, out _));
+    }
+
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
+    public async Task NetworkCreateIpv6IsEnabledWhenAdvertised()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync(requireNginxImage: false);
+
+        var capabilities = await lease.Capabilities.GetAsync(lease.Ct);
+        if (!capabilities.IsSupported(WslcFeature.NetworkCreateIpv6))
+        {
+            throw SkipException.ForSkip("The installed wslc does not advertise network create --ipv6.");
+        }
+
+        var network = lease.Name("ipv6-net");
+        lease.TrackNetwork(network);
+        WslcRuntimeLease.Require(await lease.Service.CreateNetworkAsync(network, ct: lease.Ct, ipv6: true),
+            "create IPv6 network");
+
+        var inspect = await lease.InspectNetworkJsonAsync(network);
+        Assert.True(inspect.GetProperty("EnableIPv6").GetBoolean());
     }
 
     [WslcRuntimeFact]

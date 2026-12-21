@@ -192,7 +192,16 @@ public static partial class ComposeImporter
         {
             foreach (var (name, node) in declaredNetworks.Map)
             {
-                if (node is MappingNode network && network.Child("ipam") is MappingNode ipam &&
+                if (node is not MappingNode network)
+                    continue;
+
+                if (string.Equals(network.Scalar("enable_ipv6")?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    project.Warnings.Add(UiText.Get("Compose_NetworkIpv6Unsupported",
+                        "Network '{0}': Compose 'enable_ipv6' is not supported and was ignored.", name));
+                }
+
+                if (network.Child("ipam") is MappingNode ipam &&
                     ipam.Child("config") is SequenceNode configurations && configurations.Items.Count > 1)
                 {
                     project.Warnings.Add($"Network '{name}': only the first IPAM subnet is supported by WSLC.");

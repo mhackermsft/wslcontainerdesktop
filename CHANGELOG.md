@@ -12,6 +12,13 @@ where the signed MSIX and installation steps live.
 
 ## [Unreleased]
 
+### Added
+
+- Custom network creation can opt into IPv6 when `wslc network create --help` advertises
+  `--ipv6`. Older engines and the default IPv4 network behavior are unchanged; Compose IPv6
+  `enable_ipv6`, subnet, and per-container address settings are not included; imports now warn
+  when `enable_ipv6: true` is ignored.
+
 ### Changed
 
 - **WSL 3.1 or later is now required.** Update with `wsl --update` before using this

@@ -41,7 +41,7 @@ public sealed class WslcCapabilitiesServiceTests
             Assert.Equal(WslcCapabilitySupport.Unsupported, snapshot[feature].Support);
         }
 
-        Assert.Equal(["--version", "run --help", "create --help"], fixture.Calls.Select(call => call.Arguments));
+        Assert.Equal(["--version", "run --help", "create --help", "network create --help"], fixture.Calls.Select(call => call.Arguments));
         Assert.All(fixture.Calls, call => Assert.Equal(fixture.Path, call.Path));
         Assert.Empty(fixture.Warnings);
     }
@@ -57,6 +57,35 @@ public sealed class WslcCapabilitiesServiceTests
 
         Assert.True(snapshot.IsSupported(WslcFeature.HealthStartInterval));
         Assert.Equal(WslcCapabilitySupport.Unsupported, snapshot[WslcFeature.CreateHealthStartInterval].Support);
+    }
+
+    [Fact]
+    public async Task NetworkCreateIpv6_IsSupportedOnlyWhenAdvertised()
+    {
+        using var fixture = new Fixture();
+        fixture.Responses["network create --help"] = Ok(NetworkCreateHelp.Replace(
+            "  --help  Show help.",
+            "  --ipv6  Enable IPv6 support.\n  --help  Show help."));
+
+        var snapshot = await fixture.Service.GetAsync();
+
+        Assert.True(snapshot.IsSupported(WslcFeature.NetworkCreateIpv6));
+    }
+
+    [Fact]
+    public async Task FailedNetworkCreateHelp_LeavesIpv6SupportUnknown()
+    {
+        using var fixture = new Fixture();
+        fixture.Responses["network create --help"] = new()
+        {
+            ExitCode = 1,
+            StandardError = "Access denied",
+        };
+
+        var snapshot = await fixture.Service.GetAsync();
+
+        Assert.Equal(WslcCapabilitySupport.Unknown, snapshot[WslcFeature.NetworkCreateIpv6].Support);
+        Assert.Contains("Access denied", snapshot[WslcFeature.NetworkCreateIpv6].Diagnostic);
     }
 
     [Theory]
@@ -122,8 +151,11 @@ public sealed class WslcCapabilitiesServiceTests
         Assert.Single(fixture.Warnings);
     }
 
-    // --version plus run/create help probes for future optional flags.
-    private const int ProbesPerSnapshot = 3;
+    private const string NetworkCreateHelp =
+        "Usage: wslc network create [options]\nOptions:\n  --help  Show help.\n  --driver <DRIVER>  Select a driver.\n";
+
+    // --version plus run/create/network help probes for optional flags.
+    private const int ProbesPerSnapshot = 4;
 
     [Fact]
     public async Task VersionFailure_DoesNotEraseIndependentHelpEvidence()
@@ -568,6 +600,7 @@ public sealed class WslcCapabilitiesServiceTests
                 ["--version"] = Ok("wslc 3.0.1.0"),
                 ["run --help"] = Ok(Help("current", "run")),
                 ["create --help"] = Ok(Help("current", "create")),
+                ["network create --help"] = Ok(NetworkCreateHelp),
             };
             Service = new(() => Path,
                 path => new(path, path, LastWriteTicks: Revision, Diagnostic: IdentityError),

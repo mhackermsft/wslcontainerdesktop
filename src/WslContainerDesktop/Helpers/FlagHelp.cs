@@ -98,6 +98,13 @@ public static class FlagHelp
         "--internal",
         UiText.Get("Common_Text0291", "wslc network create --internal restricts external and outbound access for the network. Containers attached to the network can still communicate with each other."));
 
+    /// <summary>Help entry for enabling IPv6 on a network.</summary>
+    public static FlagHelpEntry NetworkIpv6 => Entry(
+        "network-ipv6",
+        UiText.Get("NetworkIpv6_Label", "Enable IPv6"),
+        "--ipv6",
+        UiText.Get("NetworkIpv6_Help", "wslc network create --ipv6 enables IPv6 support for the network. This flag does not configure container addresses or Compose IPv6 subnet settings."));
+
     /// <summary>Help entry for network driver-specific options.</summary>
     public static FlagHelpEntry NetworkDriverOptions => Entry(
         "network-driver-options",
@@ -215,6 +222,7 @@ public static class FlagHelp
         RunNetwork,
         RunStopTimeout,
         NetworkInternal,
+        NetworkIpv6,
         NetworkDriverOptions,
         NetworkAliases,
         ImageSave,
