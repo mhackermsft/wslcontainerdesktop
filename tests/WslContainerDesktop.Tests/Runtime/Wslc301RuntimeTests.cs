@@ -330,6 +330,8 @@ public sealed class Wslc301RuntimeTests
         WslcRuntimeLease.Require(await lease.Service.RunContainerAsync(lease.Container(container, command: "sh -c \"sleep 300\""), lease.Ct),
             "run network target");
         lease.TrackContainer(container);
+        WslcRuntimeLease.Require(await lease.Service.StopContainerAsync(container, lease.Ct), "stop network target");
+        Assert.Equal("stopped", StateStatus(await lease.InspectContainerJsonAsync(container)));
         var endpoint = new NetworkAttachment
         {
             Network = network,
@@ -338,13 +340,23 @@ public sealed class Wslc301RuntimeTests
         };
         WslcRuntimeLease.Require(await lease.Service.ConnectNetworkAsync(endpoint, container, lease.Ct), "connect network");
         var connected = await lease.InspectContainerJsonAsync(container);
+        Assert.Equal("stopped", StateStatus(connected));
         var attachment = connected.GetProperty("NetworkSettings").GetProperty("Networks").GetProperty(network);
         Assert.Equal(endpoint.Ipv4Address, attachment.GetProperty("IPAddress").GetString());
         Assert.True(JsonContainsString(attachment, endpoint.Aliases[0]));
 
         WslcRuntimeLease.Require(await lease.Service.DisconnectNetworkAsync(network, container, lease.Ct), "disconnect network");
         var disconnected = await lease.InspectContainerJsonAsync(container);
+        Assert.Equal("stopped", StateStatus(disconnected));
         Assert.False(disconnected.GetProperty("NetworkSettings").GetProperty("Networks").TryGetProperty(network, out _));
+
+        WslcRuntimeLease.Require(await lease.Service.ConnectNetworkAsync(endpoint, container, lease.Ct), "reconnect network");
+        WslcRuntimeLease.Require(await lease.Service.StartContainerAsync(container, lease.Ct), "start network target");
+        var restarted = await lease.InspectContainerJsonAsync(container);
+        Assert.Equal("running", StateStatus(restarted));
+        var restartedAttachment = restarted.GetProperty("NetworkSettings").GetProperty("Networks").GetProperty(network);
+        Assert.Equal(endpoint.Ipv4Address, restartedAttachment.GetProperty("IPAddress").GetString());
+        Assert.True(JsonContainsString(restartedAttachment, endpoint.Aliases[0]));
     }
 
     [WslcRuntimeFact]
