@@ -39,6 +39,8 @@ public enum BindMountProbeResult
 public interface IWslcService
 {
     // Engine
+    /// <summary>Gets optional feature evidence for this service's configured executable.</summary>
+    Task<WslcCapabilities> GetCapabilitiesAsync(CancellationToken ct = default);
     /// <summary>
     /// Gets version information for callers that should not run commands directly.
     /// </summary>

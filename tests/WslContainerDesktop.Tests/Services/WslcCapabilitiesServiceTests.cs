@@ -47,6 +47,22 @@ public sealed class WslcCapabilitiesServiceTests
     }
 
     [Fact]
+    public async Task ExplicitExecutablePath_ProbesAndCachesThatBinaryIndependently()
+    {
+        using var fixture = new Fixture();
+        const string sessionPath = @"C:\session\wslc.exe";
+
+        var snapshot = await fixture.Service.GetAsync(sessionPath);
+
+        Assert.Equal(sessionPath, snapshot.ExecutablePath);
+        Assert.Equal(["--version", "run --help", "create --help", "network create --help"],
+            fixture.Calls.Select(call => call.Arguments));
+        Assert.All(fixture.Calls, call => Assert.Equal(sessionPath, call.Path));
+        Assert.Same(snapshot, await fixture.Service.GetAsync(sessionPath));
+        Assert.Equal(4, fixture.Calls.Count);
+    }
+
+    [Fact]
     public async Task RunAndCreateHealthStartInterval_AreIndependentExactTokens()
     {
         using var fixture = new Fixture();
@@ -397,8 +413,9 @@ public sealed class WslcCapabilitiesServiceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiter);
 
         // Observe the shared task directly: another GetAsync waiter would mask the regression.
-        var entry = typeof(WslcCapabilitiesService)
-            .GetField("_entry", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.Service)!;
+        var entries = (System.Collections.IDictionary)typeof(WslcCapabilitiesService)
+            .GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(fixture.Service)!;
+        var entry = entries.Values.Cast<object>().Single();
         var probe = Assert.IsAssignableFrom<Task>(entry.GetType().GetProperty("Task")!.GetValue(entry));
         release.SetResult();
         await probe.WaitAsync(TimeSpan.FromSeconds(5));

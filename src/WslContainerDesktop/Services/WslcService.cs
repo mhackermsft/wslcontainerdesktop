@@ -44,6 +44,9 @@ public sealed class WslcService(
     private readonly IWslcCapabilitiesService _capabilities = capabilities;
     private readonly IWslPolicyService _policy = policy ?? AllowAllWslPolicyService.Instance;
     private readonly ContainerPortResolver _containerPorts = containerPorts ?? new();
+    /// <summary>Gets optional feature evidence for this service's configured executable.</summary>
+    public Task<WslcCapabilities> GetCapabilitiesAsync(CancellationToken ct = default) =>
+        _capabilities.GetAsync(runner.CaptureExecutablePath(), ct);
     /// <summary>
     /// Remembers requested health-check options until the created container can be inspected.
     /// </summary>
@@ -1714,8 +1717,37 @@ public sealed class WslcService(
         string? ipRange,
         CancellationToken ct = default,
         bool internalNetwork = false,
-        bool ipv6 = false)
+        bool ipv6 = false) =>
+        CreateNetworkCoreAsync(name, driver, driverOpts, labels, subnet, gateway, ipRange, ct, internalNetwork, ipv6);
+
+    private async Task<CommandResult> CreateNetworkCoreAsync(
+        string name,
+        string? driver,
+        IReadOnlyList<string>? driverOpts,
+        IReadOnlyDictionary<string, string>? labels,
+        string? subnet,
+        string? gateway,
+        string? ipRange,
+        CancellationToken ct,
+        bool internalNetwork,
+        bool ipv6)
     {
+        if (ipv6)
+        {
+            var capabilities = await GetCapabilitiesAsync(ct).ConfigureAwait(false);
+            var capability = capabilities[WslcFeature.NetworkCreateIpv6];
+            if (capability.Support != WslcCapabilitySupport.Supported)
+            {
+                return new CommandResult
+                {
+                    ExitCode = -1,
+                    StandardError = capability.Diagnostic ??
+                        UiText.Get("NetworkCreate_Ipv6Unsupported",
+                            "The configured wslc engine does not advertise network create --ipv6."),
+                };
+            }
+        }
+
         var args = new List<string> { "network", "create" };
         AppendResourceOptions(args, driver, driverOpts, labels);
         if (internalNetwork)
@@ -1744,7 +1776,7 @@ public sealed class WslcService(
         }
 
         args.Add(name);
-        return runner.RunAsync(args, ct);
+        return await runner.RunAsync(args, ct).ConfigureAwait(false);
     }
 
     /// <summary>

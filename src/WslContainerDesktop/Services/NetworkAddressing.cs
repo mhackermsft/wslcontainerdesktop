@@ -23,6 +23,10 @@ public static class NetworkAddressing
 {
     /// <summary>Returns a user-facing error, or null when the combination is valid (all blank is valid).</summary>
     public static string? Validate(string? subnet, string? gateway, string? ipRange)
+        => Validate(subnet, gateway, ipRange, ipv6Enabled: null);
+
+    /// <summary>Validates addressing and optionally requires the IPv6 network feature to be enabled for IPv6 fields.</summary>
+    public static string? Validate(string? subnet, string? gateway, string? ipRange, bool? ipv6Enabled)
     {
         subnet = subnet?.Trim();
         gateway = gateway?.Trim();
@@ -39,6 +43,17 @@ public static class NetworkAddressing
         {
             return UiText.Get("NetworkAddressing_InvalidSubnet",
                 "'{0}' is not a valid subnet. Use CIDR notation, for example 172.28.0.0/16.", subnet);
+        }
+
+        if (ipv6Enabled == false &&
+            (network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ||
+             (!string.IsNullOrEmpty(gateway) && IPAddress.TryParse(gateway, out var gatewayAddress) &&
+              gatewayAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6) ||
+             (!string.IsNullOrEmpty(ipRange) && IPNetwork.TryParse(ipRange, out var ipRangeNetwork) &&
+              ipRangeNetwork.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)))
+        {
+            return UiText.Get("NetworkAddressing_Ipv6RequiresFlag",
+                "Enable IPv6 for the network before using an IPv6 subnet, gateway, or IP range.");
         }
 
         if (!string.IsNullOrEmpty(gateway))

@@ -201,10 +201,18 @@ public static partial class ComposeImporter
                         "Network '{0}': Compose 'enable_ipv6' is not supported and was ignored.", name));
                 }
 
-                if (network.Child("ipam") is MappingNode ipam &&
-                    ipam.Child("config") is SequenceNode configurations && configurations.Items.Count > 1)
+                if (HasIpv6Ipam(network.Child("ipam") as MappingNode))
                 {
-                    project.Warnings.Add($"Network '{name}': only the first IPAM subnet is supported by WSLC.");
+                    project.Warnings.Add(UiText.Get("Compose_NetworkIpv6IpamUnsupported",
+                        "Network '{0}': Compose IPv6 IPAM addressing is not supported and was ignored.", name));
+                }
+
+                if (network.Child("ipam") is MappingNode ipam &&
+                    ipam.Child("config") is SequenceNode configurations &&
+                    configurations.Items.OfType<MappingNode>().Count(IsIpv4IpamEntry) > 1)
+                {
+                    project.Warnings.Add(UiText.Get("Compose_NetworkMultipleIpv4IpamUnsupported",
+                        "Network '{0}': only the first IPv4 IPAM subnet is supported by WSLC.", name));
                 }
             }
         }
@@ -783,14 +791,17 @@ public static partial class ComposeImporter
 
             var cfg = value as MappingNode;
             var ipam = (cfg?.Child("ipam") as MappingNode)?.Child("config") as SequenceNode;
-            var subnet = ipam?.Items.OfType<MappingNode>().FirstOrDefault();
+            var subnet = ipam?.Items.OfType<MappingNode>().FirstOrDefault(IsIpv4IpamEntry);
+            var subnetValue = subnet?.Scalar("subnet")?.Trim();
+            var gatewayValue = subnet?.Scalar("gateway")?.Trim();
+            var ipRangeValue = subnet?.Scalar("ip_range")?.Trim();
             result.Add(new ComposeNetwork
             {
                 Name = name.Trim(),
                 ExplicitName = cfg?.Scalar("name")?.Trim(),
-                Subnet = subnet?.Scalar("subnet")?.Trim(),
-                Gateway = subnet?.Scalar("gateway")?.Trim(),
-                IpRange = subnet?.Scalar("ip_range")?.Trim(),
+                Subnet = subnetValue,
+                Gateway = gatewayValue,
+                IpRange = ipRangeValue,
                 Driver = cfg?.Scalar("driver")?.Trim(),
                 DriverOpts = CollectKeyValues(cfg?.Child("driver_opts")),
                 Labels = CollectLabels(cfg?.Child("labels")),
@@ -800,6 +811,59 @@ public static partial class ComposeImporter
         }
 
         return result;
+    }
+
+    private static bool HasIpv6Ipam(MappingNode? ipam)
+    {
+        if (ipam?.Child("config") is not SequenceNode configurations)
+        {
+            return false;
+        }
+
+        foreach (var item in configurations.Items.OfType<MappingNode>())
+        {
+            if (IsIpv6Address(item.Scalar("subnet")) ||
+                IsIpv6Address(item.Scalar("gateway")) ||
+                IsIpv6Address(item.Scalar("ip_range")))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsIpv4IpamEntry(MappingNode entry)
+    {
+        var subnet = entry.Scalar("subnet")?.Trim();
+        if (string.IsNullOrWhiteSpace(subnet))
+        {
+            return false;
+        }
+
+        if (!System.Net.IPNetwork.TryParse(subnet, out var network))
+        {
+            return false;
+        }
+
+        return network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
+    }
+
+    private static bool IsIpv6Address(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var candidate = value.Trim();
+        if (candidate.Contains('/'))
+        {
+            candidate = candidate[..candidate.IndexOf('/')];
+        }
+
+        return System.Net.IPAddress.TryParse(candidate, out var address) &&
+               address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6;
     }
 
     /// <summary>Parses the top-level <c>volumes:</c> mapping into <see cref="ComposeVolume"/> definitions.</summary>

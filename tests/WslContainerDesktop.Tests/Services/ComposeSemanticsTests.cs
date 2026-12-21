@@ -98,6 +98,71 @@ public sealed class ComposeSemanticsTests
         Assert.Contains("ignored", warning);
     }
 
+    [Fact]
+    public void ComposeIpv6IpamWarnsAndIsNotPassedToNetworkCreation()
+    {
+        var project = ComposeImporter.ParseProject("""
+            services: {web: {image: fixture}}
+            networks:
+              edge:
+                ipam:
+                  config:
+                    - subnet: fd00:1::/64
+                      gateway: fd00:1::1
+                      ip_range: fd00:1::/80
+            """);
+
+        var warning = project.Warnings.First(text => text.Contains("IPv6 IPAM"));
+        Assert.Contains("edge", warning);
+        var network = Assert.Single(project.Networks);
+        Assert.Null(network.Subnet);
+        Assert.Null(network.Gateway);
+        Assert.Null(network.IpRange);
+    }
+
+    [Fact]
+    public void ComposeDualStackIpamPreservesIpv4EntryAndWarnsAboutIpv6()
+    {
+        var project = ComposeImporter.ParseProject("""
+            services: {web: {image: fixture}}
+            networks:
+              edge:
+                ipam:
+                  config:
+                    - subnet: fd00:1::/64
+                      gateway: fd00:1::1
+                      ip_range: fd00:1::/80
+                    - subnet: 172.28.0.0/16
+                      gateway: 172.28.0.1
+                      ip_range: 172.28.5.0/24
+            """);
+
+        var warning = project.Warnings.First(text => text.Contains("IPv6 IPAM"));
+        Assert.Contains("edge", warning);
+        var network = Assert.Single(project.Networks);
+        Assert.Equal("172.28.0.0/16", network.Subnet);
+        Assert.Equal("172.28.0.1", network.Gateway);
+        Assert.Equal("172.28.5.0/24", network.IpRange);
+    }
+
+    [Fact]
+    public void ComposeMultipleIpv4IpamEntriesUseLocalizedWarning()
+    {
+        var project = ComposeImporter.ParseProject("""
+            services: {web: {image: fixture}}
+            networks:
+              edge:
+                ipam:
+                  config:
+                    - subnet: 172.28.0.0/16
+                    - subnet: 192.168.0.0/16
+            """);
+
+        var warning = Assert.Single(project.Warnings);
+        Assert.Contains("only the first IPv4 IPAM subnet", warning);
+        Assert.Equal("172.28.0.0/16", Assert.Single(project.Networks).Subnet);
+    }
+
     /// <summary>
     /// Compose's device reservation is the standard way to ask for a GPU. The engine only offers
     /// all-or-nothing passthrough, so a GPU request must reach the run options rather than being
