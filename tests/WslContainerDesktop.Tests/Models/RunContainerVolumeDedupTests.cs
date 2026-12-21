@@ -101,7 +101,9 @@ public sealed class RunContainerVolumeDedupTests
     [InlineData("data:/var/lib/data", "/var/lib/data")]
     [InlineData("data:/var/lib/data:ro", "/var/lib/data")]
     [InlineData("/anonymous", "/anonymous")]
+    [InlineData("/anonymous:ro", "/anonymous")]
     [InlineData("C:/src/app:/app", "/app")]
+    [InlineData(@"C:\src\app:/app:ro", "/app")]
     public void VolumeSpecTargetReadsTheContainerPath(string spec, string target) =>
         Assert.Equal(target, RunContainerOptions.VolumeSpecTarget(spec));
 }

@@ -303,6 +303,31 @@ public sealed class Wslc301RuntimeTests
 
     [WslcRuntimeFact]
     [Trait("Category", "WslcRuntime")]
+    public async Task ShortVolumeSpecsPreserveBindNamedAnonymousAndReadonlyTargets()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync();
+        var host = lease.CreateDirectory("short-bind");
+        var named = lease.Name("short-named");
+        lease.TrackVolume(named);
+        var name = lease.Name("short-mounts");
+        var options = lease.Container(name, command: "sh -c \"sleep 300\"");
+        options.Volumes.AddRange([
+            $"{host}:/mnt/bind:ro",
+            $"{named}:/mnt/named",
+            "/mnt/anonymous",
+        ]);
+
+        WslcRuntimeLease.Require(await lease.Service.RunContainerAsync(options, lease.Ct), "run short volume target");
+        lease.TrackContainer(name);
+        var mounts = (await lease.InspectContainerJsonAsync(name)).GetProperty("Mounts").EnumerateArray().ToArray();
+        Assert.Contains(mounts, m => HasMount(m, "bind", "/mnt/bind", readOnly: true));
+        Assert.Contains(mounts, m => HasMount(m, "volume", "/mnt/named", nameOrSource: named));
+        Assert.Contains(mounts, m => HasMount(m, "volume", "/mnt/anonymous"));
+    }
+
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
     public async Task NetworkCreateConnectDisconnectPersistsAliasesStaticIpLabelsAndOptions()
     {
         await using var lease = new WslcRuntimeLease();
@@ -427,14 +452,27 @@ public sealed class Wslc301RuntimeTests
         await using var lease = new WslcRuntimeLease();
         await lease.InitializeAsync();
         var name = lease.Name("copy");
-        WslcRuntimeLease.Require(await lease.Service.CreateContainerAsync(lease.Container(name, command: "sh -c \"sleep 300\""), lease.Ct),
-            "create copy target");
+        var bind = lease.CreateDirectory("copy-bind");
+        var volume = lease.Name("copy-volume");
+        lease.TrackVolume(volume);
+        var options = lease.Container(name, command: "sh -c \"sleep 300\"");
+        options.Mounts.AddRange([
+            new RunContainerMount { Type = "bind", Source = bind, Target = "/mnt/bind" },
+            new RunContainerMount { Type = "volume", Source = volume, Target = "/mnt/volume" },
+        ]);
+        WslcRuntimeLease.Require(await lease.Service.CreateContainerAsync(options, lease.Ct), "create copy target");
         lease.TrackContainer(name);
         var sourceDir = lease.CreateDirectory("copy-source");
         var sourceFile = Path.Combine(sourceDir, lease.Name("payload") + ".txt");
         await File.WriteAllTextAsync(sourceFile, "copy-content", new UTF8Encoding(false), lease.Ct);
 
         WslcRuntimeLease.Require(await lease.Service.CopyToContainerAsync(name, sourceFile, "/tmp", lease.Ct), "copy into stopped container");
+        var bindFile = Path.Combine(sourceDir, "bind.txt");
+        var volumeFile = Path.Combine(sourceDir, "volume.txt");
+        await File.WriteAllTextAsync(bindFile, "bind-content", new UTF8Encoding(false), lease.Ct);
+        await File.WriteAllTextAsync(volumeFile, "volume-content", new UTF8Encoding(false), lease.Ct);
+        WslcRuntimeLease.Require(await lease.Service.CopyToContainerAsync(name, bindFile, "/mnt/bind", lease.Ct), "copy bind file into stopped container");
+        WslcRuntimeLease.Require(await lease.Service.CopyToContainerAsync(name, volumeFile, "/mnt/volume", lease.Ct), "copy volume file into stopped container");
         WslcRuntimeLease.Require(await lease.Service.StartContainerAsync(name, lease.Ct), "start copy target");
         var verifyCopy = await lease.Service.ExecAsync(name, $"test \"$(cat /tmp/{Path.GetFileName(sourceFile)})\" = copy-content", lease.Ct);
         if (!verifyCopy.Success)
@@ -442,6 +480,10 @@ public sealed class Wslc301RuntimeTests
             var listing = await lease.Service.ExecAsync(name, "find /tmp -maxdepth 3 -type f -print -exec cat {} \\;", lease.Ct);
             Assert.Fail(verifyCopy.ErrorText + Environment.NewLine + listing.StandardOutput + listing.StandardError);
         }
+        WslcRuntimeLease.Require(await lease.Service.ExecAsync(name, "test \"$(cat /mnt/bind/bind.txt)\" = bind-content", lease.Ct),
+            "verify stopped bind copy");
+        WslcRuntimeLease.Require(await lease.Service.ExecAsync(name, "test \"$(cat /mnt/volume/volume.txt)\" = volume-content", lease.Ct),
+            "verify stopped volume copy");
         var linkName = lease.Name("payload-link");
         WslcRuntimeLease.Require(await lease.Service.ExecAsync(name, $"ln -sf /tmp/{Path.GetFileName(sourceFile)} /tmp/{linkName}", lease.Ct),
             "create symlink");
