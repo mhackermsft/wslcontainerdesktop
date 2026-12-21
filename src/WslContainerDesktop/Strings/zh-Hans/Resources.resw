@@ -2680,6 +2680,15 @@
   <data name="Workload_Text_Select_or_enter_a_network_name_6b4aae" xml:space="preserve">
     <value>请选择或输入网络名称。</value>
   </data>
+  <data name="Workload_Text_Network_ID_prefix_is_ambiguous_d9c51e" xml:space="preserve">
+    <value>网络 ID 前缀“{0}”匹配多个网络。请输入完整 ID 或网络名称。</value>
+  </data>
+  <data name="Workload_Text_Network_name_or_ID_not_found_8e4fd4" xml:space="preserve">
+    <value>未找到网络名称或 ID。</value>
+  </data>
+  <data name="Workload_Text_Container_already_connected_a42b10" xml:space="preserve">
+    <value>容器已连接到网络“{0}”。</value>
+  </data>
   <data name="Workload_Text_Select_services_aeef2c" xml:space="preserve">
     <value>选择服务</value>
   </data>
