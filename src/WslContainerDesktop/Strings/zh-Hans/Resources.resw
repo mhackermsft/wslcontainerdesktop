@@ -12108,4 +12108,64 @@ License: {2} — {3}
   <data name="Activity_HealthUnhealthy" xml:space="preserve"><value>{0} 状态异常</value></data>
   <data name="Activity_HealthStarting" xml:space="preserve"><value>{0} 正在启动</value></data>
   <data name="Activity_HealthStatus" xml:space="preserve"><value>{0} 健康状态：{1}</value></data>
+  <data name="LinuxCapability_AddLabel" xml:space="preserve">
+    <value>要添加的 Linux 功能</value>
+  </data>
+  <data name="LinuxCapability_AddHelp" xml:space="preserve">
+    <value>wslc run --cap-add 会授予容器一个 Linux 功能。企业策略可能拒绝所请求的功能。每行输入一个功能名称，例如 NET_ADMIN 或 SYS_TIME。</value>
+  </data>
+  <data name="LinuxCapability_DropLabel" xml:space="preserve">
+    <value>要移除的 Linux 功能</value>
+  </data>
+  <data name="LinuxCapability_DropHelp" xml:space="preserve">
+    <value>wslc run --cap-drop 会移除容器的一个 Linux 功能。每行输入一个功能名称，例如 MKNOD 或 NET_RAW。</value>
+  </data>
+  <data name="LinuxCapability_Invalid" xml:space="preserve">
+    <value>{0} 需要不含空白或选项前缀的 Linux 功能名称。</value>
+  </data>
+  <data name="LinuxCapability_InspectInvalid" xml:space="preserve">
+    <value>{0} 包含无效的 Linux 功能，因此未恢复该设置。</value>
+  </data>
+  <data name="LinuxCapability_ImportReview" xml:space="preserve">
+    <value>导入的 {0} 请求 Linux 功能“{1}”，创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝此请求。</value>
+  </data>
+  <data name="LinuxCapability_RunUnsupported" xml:space="preserve">
+    <value>WSL 容器引擎未声明支持 {0}。未发送 Linux 功能参数。</value>
+  </data>
+  <data name="LinuxCapability_CreateUnsupported" xml:space="preserve">
+    <value>WSL 容器引擎未声明支持 {0}。未发送 Linux 功能参数。</value>
+  </data>
+  <data name="LinuxCapability_ProbeUnknown" xml:space="preserve">
+    <value>WSLC 功能支持状态未知：{0}。未发送 Linux 功能参数。</value>
+  </data>
+  <data name="Compose_CapabilityImportAdd" xml:space="preserve">
+    <value>服务“{0}”请求添加 Linux 功能 [{1}]。创建或重新创建服务时会将其传递给 WSLC；企业策略可能会拒绝添加请求。</value>
+  </data>
+  <data name="Compose_CapabilityImportDrop" xml:space="preserve">
+    <value>服务“{0}”请求移除 Linux 功能 [{1}]。创建或重新创建服务时会将其传递给 WSLC；企业策略可能会拒绝更改请求。</value>
+  </data>
+  <data name="Compose_CapAddPreview" xml:space="preserve">
+    <value>仅在创建或重新创建服务时才会将这些功能传递给 WSLC；保留现有容器不会更新其功能。企业策略可能会拒绝添加请求。</value>
+  </data>
+  <data name="Compose_CapDropPreview" xml:space="preserve">
+    <value>仅在创建或重新创建服务时才会将这些功能传递给 WSLC；保留现有容器不会更新其功能。企业策略可能会拒绝更改请求。</value>
+  </data>
+  <data name="Compose_ImportReviewInstructions" xml:space="preserve">
+    <value>导入前请检查这些会应用的功能请求，以及不受支持或依赖引擎的设置：&#xA;&#xA;</value>
+  </data>
+  <data name="DevContainer_CapabilityReview" xml:space="preserve">
+    <value>开发容器请求 {0} Linux 功能 [{1}]，创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝此请求。</value>
+  </data>
+  <data name="DevContainer_CapabilityPreviewAdd" xml:space="preserve">
+    <value>{0}“{1}”请求添加 Linux 功能 [{2}]。创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝添加请求。</value>
+  </data>
+  <data name="DevContainer_CapabilityPreviewDrop" xml:space="preserve">
+    <value>{0}“{1}”请求移除 Linux 功能 [{2}]。创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝更改请求。</value>
+  </data>
+  <data name="DevContainer_CapabilitySource" xml:space="preserve">
+    <value>开发容器</value>
+  </data>
+  <data name="Compose_CapabilityServiceSource" xml:space="preserve">
+    <value>服务</value>
+  </data>
 </root>

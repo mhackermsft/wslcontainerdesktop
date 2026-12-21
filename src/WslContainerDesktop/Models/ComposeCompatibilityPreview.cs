@@ -62,7 +62,7 @@ public sealed record ComposeCompatibilitySetting(
         get
         {
             // These values are supplied by the user or are literal execution settings.
-            if (Setting is "image" or "replicas" or "profiles" or "ports" or "volumes" or "network_mode" or "depends_on" or "extra_hosts")
+            if (Setting is "image" or "replicas" or "profiles" or "ports" or "volumes" or "network_mode" or "depends_on" or "extra_hosts" or "cap_add" or "cap_drop")
                 return EffectiveValue;
             if (Setting == "instances")
                 return string.Join("\n", EffectiveValue.Split('\n').Select(line =>

@@ -226,6 +226,7 @@ public static partial class ComposeImporter
         "depends_on", "profiles", "stop_grace_period", "secrets", "configs", "healthcheck",
         "extra_hosts", "networks", "network_mode", "tmpfs", "dns", "dns_search", "dns_opt", "ulimits",
         "shm_size", "stop_signal", "domainname", "cpus", "mem_limit", "deploy", "extends", "scale",
+        "cap_add", "cap_drop",
     };
 
     // Top-level keys the parser understands. Anything else (except `x-` extensions) is reported.
@@ -249,7 +250,6 @@ public static partial class ComposeImporter
                 warnings.Add($"Service '{name}': '{key}' is not supported and was ignored.");
             }
         }
-
         if (service.Options.Networks.Count > 1)
         {
             warnings.Add(
@@ -594,6 +594,8 @@ public static partial class ComposeImporter
     /// </summary>
     private static void ApplyRuntimeOptions(RunContainerOptions options, MappingNode svc)
     {
+        options.AddedCapabilities = CollectStrings(svc.Child("cap_add"));
+        options.DroppedCapabilities = CollectStrings(svc.Child("cap_drop"));
         options.Tmpfs = CollectStrings(svc.Child("tmpfs"));
         options.Dns = CollectStrings(svc.Child("dns"));
         options.DnsSearch = CollectStrings(svc.Child("dns_search"));

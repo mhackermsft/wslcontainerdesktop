@@ -99,6 +99,15 @@ public sealed class NativeHealthTests
     }
 
     [Fact]
+    public void HealthWithoutStartIntervalDoesNotRequireCapabilityEvidence()
+    {
+        var selection = NativeHealthPolicy.Select(new() { Test = ["CMD-SHELL", "true"] }, null);
+
+        Assert.True(selection.Native);
+        Assert.Equal(new[] { "--health-cmd", "true" }, selection.Arguments);
+    }
+
+    [Fact]
     public void CmdUsesLiteralArgvNotShellSource()
     {
         var health = new NativeHealthOptions { Test = ["CMD", "printf", "%s", "$HOME; exit 1", "", "a b"] };

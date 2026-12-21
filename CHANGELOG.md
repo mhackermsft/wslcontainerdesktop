@@ -14,6 +14,12 @@ where the signed MSIX and installation steps live.
 
 ### Added
 
+- Run, create, saved-profile, Compose, Docker-run import, and dev-container workflows
+  now support WSLC 3.1 Linux capability additions and removals through repeated
+  `--cap-add` and `--cap-drop` arguments. Added names are preserved explicitly and
+  never become defaults; invalid or policy-rejected requests are reported instead
+  of being silently ignored.
+
 - Custom network creation can opt into IPv6 when `wslc network create --help` advertises
   `--ipv6`. Older engines and the default IPv4 network behavior are unchanged; Compose IPv6
   `enable_ipv6`, subnet, and per-container address settings are not included; imports now warn

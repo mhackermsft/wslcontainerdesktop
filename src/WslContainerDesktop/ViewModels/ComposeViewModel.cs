@@ -394,14 +394,27 @@ public partial class ComposeViewModel : ObservableObject
             return;
         }
 
-        // Warn about compose features that aren't supported and were dropped during import, so the
-        // user can decide before bringing the project up.
-        if (project.Warnings.Count > 0)
+        // Show capability names separately from unsupported-setting warnings: capability requests
+        // are retained and passed to WSLC, not ignored by the importer.
+        var capabilityRequests = project.Services.SelectMany(service =>
+        {
+            var requests = new List<string>();
+            if (service.Options.AddedCapabilities.Count > 0)
+                requests.Add(UiText.Get("Compose_CapabilityImportAdd",
+                    "Service '{0}' requests added Linux capabilities [{1}]. They will be passed to WSLC when created or recreated; enterprise policy may reject additions.",
+                    service.Name, string.Join(", ", service.Options.AddedCapabilities)));
+            if (service.Options.DroppedCapabilities.Count > 0)
+                requests.Add(UiText.Get("Compose_CapabilityImportDrop",
+                    "Service '{0}' requests dropped Linux capabilities [{1}]. They will be passed to WSLC when created or recreated; enterprise policy may reject changes.",
+                    service.Name, string.Join(", ", service.Options.DroppedCapabilities)));
+            return requests;
+        }).ToList();
+        if (project.Warnings.Count > 0 || capabilityRequests.Count > 0)
         {
             const int maxShown = 12;
             var shown = project.Warnings.Take(maxShown).Select(new ComposePreviewProjection(project).Redact).Select(UiText.TranslateLines);
             var more = project.Warnings.Count - maxShown;
-            var body = string.Join("\n", shown.Select(w => "• " + w));
+            var body = string.Join("\n", capabilityRequests.Concat(shown).Select(w => "• " + w));
             if (more > 0)
             {
                 body += UiText.Get("Workload_Text_and_0_more_a38682", "\n• …and {0} more.", more);
@@ -409,7 +422,8 @@ public partial class ComposeViewModel : ObservableObject
 
             var proceed = await _dialogs.ShowConfirmAsync(
                 UiText.Get("Workload_Text_Compose_compatibility_notes_7d8a36", "Compose compatibility notes"),
-                UiText.Get("Workload_Text_Review_these_unsupported_or_engine_dependent_dfe63d", "Review these unsupported or engine-dependent settings before importing:\n\n") +
+                UiText.Get("Compose_ImportReviewInstructions",
+                    "Review these applied capability requests and unsupported or engine-dependent settings before importing:\n\n") +
                 body + UiText.Get("Workload_Text_Import_the_project_anyway_83f426", "\n\nImport the project anyway?"),
                 UiText.Get("Workload_Text_Import_anyway_e06eac", "Import anyway"));
             if (!proceed)

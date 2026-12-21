@@ -483,6 +483,25 @@ public sealed class ComposeReconciliationPlannerTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CapabilityChangesRecreateOwnedContainers(bool addCapability)
+    {
+        var service = Service("web");
+        var project = Project(service);
+        var appliedFingerprint = ComposeReconciliationPlanner.Fingerprint(project, service);
+        if (addCapability)
+            service.Options.AddedCapabilities.Add("NET_ADMIN");
+        else
+            service.Options.DroppedCapabilities.Add("MKNOD");
+
+        var item = Assert.Single(Plan(project, ContainerState.Running, appliedFingerprint).Services);
+
+        Assert.Equal(ComposeServiceAction.Recreate, item.Action);
+        Assert.Equal(ComposeServiceChange.Changed, item.Change);
+    }
+
+    [Theory]
     [InlineData(ComposeLifecycleOperation.Up, ComposeServiceAction.Create)]
     [InlineData(ComposeLifecycleOperation.Restart, ComposeServiceAction.Keep)]
     [InlineData(ComposeLifecycleOperation.Stop, ComposeServiceAction.Keep)]

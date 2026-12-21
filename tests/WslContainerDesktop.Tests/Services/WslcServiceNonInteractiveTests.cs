@@ -402,6 +402,70 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Assert.Equal([expected], _stub.Invocations(_stub.Quiet));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAndCreateWithoutOptionalFeaturesSkipCapabilityProbe(bool create)
+    {
+        var capabilityReads = 0;
+        var service = Service(_stub.Quiet, onCapabilityProbe: () => capabilityReads++);
+
+        var result = create
+            ? await service.CreateContainerAsync(new RunContainerOptions { Image = "ubuntu" }).WaitAsync(Guard)
+            : await service.RunContainerAsync(new RunContainerOptions { Image = "ubuntu" }).WaitAsync(Guard);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal(0, capabilityReads);
+        Assert.Single(_stub.Invocations(_stub.Quiet));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CapabilityRequestsStillProbeBeforeMutation(bool create)
+    {
+        var capabilityReads = 0;
+        var service = Service(_stub.Quiet, onCapabilityProbe: () => capabilityReads++);
+        var options = new RunContainerOptions { Image = "ubuntu", AddedCapabilities = ["NET_ADMIN"] };
+
+        var result = create
+            ? await service.CreateContainerAsync(options).WaitAsync(Guard)
+            : await service.RunContainerAsync(options).WaitAsync(Guard);
+
+        Assert.False(result.Success);
+        Assert.Equal(1, capabilityReads);
+        Assert.Empty(_stub.Invocations(_stub.Quiet));
+    }
+
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("5s", 1)]
+    public async Task HealthConfigurationProbesOnlyWhenStartIntervalIsRequested(
+        string? startInterval, int expectedCapabilityReads)
+    {
+        var engine = Path.Combine(_stub.Directory, "create-with-id.cmd");
+        var id = new string('a', 64);
+        await File.WriteAllTextAsync(engine,
+            $"@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\necho {id}\r\nexit /b 0\r\n");
+        var capabilityReads = 0;
+        var service = Service(engine, onCapabilityProbe: () => capabilityReads++);
+
+        var result = await service.CreateContainerAsync(new RunContainerOptions
+        {
+            Image = "ubuntu",
+            Name = "web",
+            Health = new NativeHealthOptions { Test = ["CMD-SHELL", "true"], StartInterval = startInterval },
+        }).WaitAsync(Guard);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal(expectedCapabilityReads, capabilityReads);
+        var command = Assert.Single(_stub.Invocations(engine));
+        if (startInterval is null)
+            Assert.Contains("--health-cmd true", command);
+        else
+            Assert.Contains("--no-healthcheck", command);
+    }
+
     [Fact]
     public async Task Restart_UsesNativeRestartWithTimeoutAndSignal()
     {
@@ -689,12 +753,13 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         RestartSuppressionState? suppression = null, AutomationSessionOwner? managedOwner = null,
         Func<CancellationToken, Task>? scopeVerifier = null,
         List<RestartPolicyConfig>? restartPolicies = null,
-        Action<List<RestartPolicyConfig>>? saveRestartPolicies = null)
+        Action<List<RestartPolicyConfig>>? saveRestartPolicies = null,
+        Action? onCapabilityProbe = null)
     {
         var snapshot = new WslcCapabilities(engine, "3.0.1.0", new Dictionary<WslcFeature, WslcCapability>());
         var capabilities = NetworkTestProxy.Create<IWslcCapabilitiesService>((method, _) => method.Name switch
         {
-            nameof(IWslcCapabilitiesService.GetAsync) => Task.FromResult(snapshot),
+            nameof(IWslcCapabilitiesService.GetAsync) => GetCapabilities(),
             nameof(IWslcCapabilitiesService.Invalidate) => null,
             _ => throw new NotSupportedException(method.Name),
         });
@@ -719,6 +784,12 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
             restartPolicies = policies;
             saveRestartPolicies?.Invoke(policies);
             return null;
+        }
+
+        Task<WslcCapabilities> GetCapabilities()
+        {
+            onCapabilityProbe?.Invoke();
+            return Task.FromResult(snapshot);
         }
     }
 

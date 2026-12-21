@@ -39,7 +39,7 @@ public sealed class ComposePreviewViewModel(ComposeCompatibilityPreview preview)
     /// <summary>True when no blocking compatibility issue prevents applying the operation.</summary>
     public bool CanApply => preview.CanApply;
     /// <summary>True when the planner found non-blocking warnings.</summary>
-    public bool HasWarnings => preview.HasWarnings;
+    public bool HasWarnings => preview.HasWarnings || Attention.Any(IsCapabilityRequest);
     /// <summary>All resolved Compose settings, including supported ones hidden from the attention list.</summary>
     public IReadOnlyList<ComposeCompatibilitySetting> Settings => preview.Settings;
     /// <summary>Primary button label chosen for the current lifecycle operation.</summary>
@@ -50,7 +50,7 @@ public sealed class ComposePreviewViewModel(ComposeCompatibilityPreview preview)
     /// in a confirmation dialog, so only blocked, approximated and ignored settings surface directly.
     /// </summary>
     public IReadOnlyList<ComposeCompatibilitySetting> Attention =>
-        Settings.Where(s => s.Disposition != ComposeSettingDisposition.Supported)
+        Settings.Where(s => s.Disposition != ComposeSettingDisposition.Supported || IsCapabilityRequest(s))
             .OrderBy(s => s.Disposition == ComposeSettingDisposition.Blocked ? 0 : 1)
             .ToList();
 
@@ -117,4 +117,7 @@ public sealed class ComposePreviewViewModel(ComposeCompatibilityPreview preview)
     }
 
     private static string Word(int count, string singular) => UiText.Translate(count == 1 ? singular : singular + "s");
+
+    private static bool IsCapabilityRequest(ComposeCompatibilitySetting setting) =>
+        setting.Setting is "cap_add" or "cap_drop";
 }

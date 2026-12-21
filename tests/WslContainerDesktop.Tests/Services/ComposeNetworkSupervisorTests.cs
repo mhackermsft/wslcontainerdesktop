@@ -359,6 +359,21 @@ public sealed class ComposeNetworkSupervisorTests
     }
 
     [Fact]
+    public async Task ComposeUpPreservesImportedLinuxCapabilitiesOnRunOptions()
+    {
+        var fixture = new Fixture();
+        fixture.Project.Services[0].Options.AddedCapabilities = ["NET_ADMIN", "SYS_TIME"];
+        fixture.Project.Services[0].Options.DroppedCapabilities = ["MKNOD", "NET_RAW"];
+
+        var result = await fixture.Supervisor.UpAsync(fixture.Project);
+
+        Assert.True(result.AllSucceeded);
+        var runOptions = fixture.Engine.Containers["demo_web"];
+        Assert.Equal(["NET_ADMIN", "SYS_TIME"], runOptions.AddedCapabilities);
+        Assert.Equal(["MKNOD", "NET_RAW"], runOptions.DroppedCapabilities);
+    }
+
+    [Fact]
     public async Task ServiceNetworkModeWaitsForReferencedServiceWithoutAddingEndpoints()
     {
         var fixture = new Fixture();

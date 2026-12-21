@@ -76,6 +76,39 @@ public sealed class ComposeCompatibilityPreviewTests
     }
 
     [Fact]
+    public void CapabilityRequestsAreVisibleInAttentionWithTheirExactValues()
+    {
+        var service = new ComposeService
+        {
+            Name = "web",
+            Options = new()
+            {
+                AddedCapabilities = ["NET_ADMIN"],
+                DroppedCapabilities = ["MKNOD"],
+                EnvironmentVariables = ["REQUESTED_CAP=NET_ADMIN"],
+            },
+        };
+        var project = new ComposeProject
+        {
+            Name = "demo", Services = [service],
+            Warnings = ["Service 'web': 'cap_add' requests added Linux capabilities; review the requested values before starting."],
+        };
+        var preview = new ComposePreviewProjection(project).Create(project, new(), new([Entry(service)]));
+        var model = new ComposePreviewViewModel(preview);
+
+        var add = Assert.Single(preview.Settings, row => row.Setting == "cap_add");
+        var drop = Assert.Single(preview.Settings, row => row.Setting == "cap_drop");
+        Assert.Equal("NET_ADMIN", add.EffectiveValue);
+        Assert.Equal("MKNOD", drop.EffectiveValue);
+        Assert.Equal(ComposeSettingDisposition.Supported, add.Disposition);
+        Assert.Equal(ComposeSettingDisposition.Supported, drop.Disposition);
+        Assert.Contains(add, model.Attention);
+        Assert.Contains(drop, model.Attention);
+        Assert.True(model.HasWarnings);
+        Assert.DoesNotContain(preview.Settings, row => row.Setting == "import diagnostic");
+    }
+
+    [Fact]
     public void ProjectionShowsLogicalServicesInstancesAndApplicationOwnership()
     {
         var project = ComposeImporter.ParseProject("""

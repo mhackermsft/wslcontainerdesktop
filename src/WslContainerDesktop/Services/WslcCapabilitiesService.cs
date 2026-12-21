@@ -170,10 +170,14 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
         await ProbeHelpAsync("run", true,
         [
             (WslcFeature.HealthStartInterval, "--health-start-interval"),
+            (WslcFeature.RunCapAdd, "--cap-add"),
+            (WslcFeature.RunCapDrop, "--cap-drop"),
         ]).ConfigureAwait(false);
         await ProbeHelpAsync("create", true,
         [
             (WslcFeature.CreateHealthStartInterval, "--health-start-interval"),
+            (WslcFeature.CreateCapAdd, "--cap-add"),
+            (WslcFeature.CreateCapDrop, "--cap-drop"),
         ]).ConfigureAwait(false);
         await ProbeHelpAsync("network create", true,
         [

@@ -12108,4 +12108,64 @@ Processes: {4}</value>
   <data name="Activity_HealthUnhealthy" xml:space="preserve"><value>{0} is unhealthy</value></data>
   <data name="Activity_HealthStarting" xml:space="preserve"><value>{0} is starting</value></data>
   <data name="Activity_HealthStatus" xml:space="preserve"><value>{0} health: {1}</value></data>
+  <data name="LinuxCapability_AddLabel" xml:space="preserve">
+    <value>Linux capabilities to add</value>
+  </data>
+  <data name="LinuxCapability_AddHelp" xml:space="preserve">
+    <value>wslc run --cap-add grants one Linux capability to the container. Enterprise policy may reject a requested capability. Enter one capability name per line, such as NET_ADMIN or SYS_TIME.</value>
+  </data>
+  <data name="LinuxCapability_DropLabel" xml:space="preserve">
+    <value>Linux capabilities to drop</value>
+  </data>
+  <data name="LinuxCapability_DropHelp" xml:space="preserve">
+    <value>wslc run --cap-drop removes one Linux capability from the container. Enter one capability name per line, such as MKNOD or NET_RAW.</value>
+  </data>
+  <data name="LinuxCapability_Invalid" xml:space="preserve">
+    <value>{0} expects a Linux capability name without whitespace or option prefixes.</value>
+  </data>
+  <data name="LinuxCapability_InspectInvalid" xml:space="preserve">
+    <value>{0} contained an invalid Linux capability and it was not recovered.</value>
+  </data>
+  <data name="LinuxCapability_ImportReview" xml:space="preserve">
+    <value>Imported {0} requests Linux capability '{1}', which will be passed to WSLC when the container is created or recreated; enterprise policy may reject it.</value>
+  </data>
+  <data name="LinuxCapability_RunUnsupported" xml:space="preserve">
+    <value>The WSL container engine does not advertise support for {0}. Linux capability flags were not sent.</value>
+  </data>
+  <data name="LinuxCapability_CreateUnsupported" xml:space="preserve">
+    <value>The WSL container engine does not advertise support for {0}. Linux capability flags were not sent.</value>
+  </data>
+  <data name="LinuxCapability_ProbeUnknown" xml:space="preserve">
+    <value>WSLC capability support is unknown: {0}. Linux capability flags were not sent.</value>
+  </data>
+  <data name="Compose_CapabilityImportAdd" xml:space="preserve">
+    <value>Service '{0}' requests added Linux capabilities [{1}]. They will be passed to WSLC when created or recreated; enterprise policy may reject additions.</value>
+  </data>
+  <data name="Compose_CapabilityImportDrop" xml:space="preserve">
+    <value>Service '{0}' requests dropped Linux capabilities [{1}]. They will be passed to WSLC when created or recreated; enterprise policy may reject changes.</value>
+  </data>
+  <data name="Compose_CapAddPreview" xml:space="preserve">
+    <value>These capabilities are passed to WSLC only when the service is created or recreated; keeping an existing container does not update its capabilities. Enterprise policy may reject additions.</value>
+  </data>
+  <data name="Compose_CapDropPreview" xml:space="preserve">
+    <value>These capabilities are passed to WSLC only when the service is created or recreated; keeping an existing container does not update its capabilities. Enterprise policy may reject changes.</value>
+  </data>
+  <data name="Compose_ImportReviewInstructions" xml:space="preserve">
+    <value>Review these applied capability requests and unsupported or engine-dependent settings before importing:&#xA;&#xA;</value>
+  </data>
+  <data name="DevContainer_CapabilityReview" xml:space="preserve">
+    <value>Dev container requests {0} Linux capabilities [{1}], which will be passed to WSLC when the container is created or recreated; enterprise policy may reject the request.</value>
+  </data>
+  <data name="DevContainer_CapabilityPreviewAdd" xml:space="preserve">
+    <value>{0} '{1}' requests added Linux capabilities [{2}]. They will be passed to WSLC when the container is created or recreated; enterprise policy may reject additions.</value>
+  </data>
+  <data name="DevContainer_CapabilityPreviewDrop" xml:space="preserve">
+    <value>{0} '{1}' requests dropped Linux capabilities [{2}]. They will be passed to WSLC when the container is created or recreated; enterprise policy may reject changes.</value>
+  </data>
+  <data name="DevContainer_CapabilitySource" xml:space="preserve">
+    <value>Dev container</value>
+  </data>
+  <data name="Compose_CapabilityServiceSource" xml:space="preserve">
+    <value>Service</value>
+  </data>
 </root>
