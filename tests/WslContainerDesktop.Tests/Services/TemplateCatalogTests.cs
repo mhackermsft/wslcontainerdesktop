@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Xml.Linq;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
 using Xunit;
@@ -97,8 +98,31 @@ public class TemplateCatalogTests
     [InlineData("cosmosdb")]
     [InlineData("servicebus")]
     [InlineData("eventhubs")]
+    [InlineData("azuresqldb")]
     public void AzureEmulatorsAreGroupedTogether(string id) =>
         Assert.Equal("Azure", Assert.Single(Templates, t => t.Id == id).Category);
+
+    /// <summary>
+    /// Azure SQL Database uses a well-known sign-in password, so it publishes only on loopback, and it
+    /// must keep its display text in step with the resource catalog or the card is not localized.
+    /// </summary>
+    [Fact]
+    public void AzureSqlDatabaseRunsThePublicImageOnLoopbackWithLocalizedText()
+    {
+        var template = Assert.Single(Templates, t => t.Id == "azuresqldb");
+        var options = template.RunOptions!;
+
+        Assert.Equal("mcr.microsoft.com/mssql/azure-sql-db-server:latest", options.Image);
+        Assert.Equal(["127.0.0.1:14330:1433"], options.PortMappings);
+        Assert.Contains("ACCEPT_EULA=Y", options.EnvironmentVariables);
+        Assert.Contains(options.EnvironmentVariables, variable => variable.StartsWith("MSSQL_SA_PASSWORD=", StringComparison.Ordinal));
+
+        var english = XDocument.Load(Path.Combine(I18nResourceTests.SourceDirectory(), "Strings", "en-US", "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(e => e.Attribute("name")!.Value, e => e.Element("value")!.Value);
+        Assert.Equal(english["Template_AzureSqlDb_Name"], template.Name);
+        Assert.Equal(english["Template_AzureSqlDb_Description"], template.Description);
+        Assert.Equal(english["Template_AzureSqlDb_Note"], template.Note);
+    }
 
     /// <summary>
     /// Both messaging emulators exit when SQL Server is not accepting connections yet, so they must

@@ -7916,6 +7916,15 @@ Use Test capabilities in Settings &gt; AI diagnostics.</value>
   <data name="Common_Template_Note_20736" xml:space="preserve">
     <value>Connection string: "Endpoint=sb://localhost:5674;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;". Starts with namespace "emulatorns1" containing event hub "eh1" (2 partitions, consumer groups "cg1" and "$default"). Kafka endpoint: localhost:9092. The emulator waits for SQL Server to pass its health check, so first start takes a minute.</value>
   </data>
+  <data name="Template_AzureSqlDb_Name" xml:space="preserve">
+    <value>Azure SQL Database</value>
+  </data>
+  <data name="Template_AzureSqlDb_Description" xml:space="preserve">
+    <value>Azure SQL Database container (public preview) on port 14330.</value>
+  </data>
+  <data name="Template_AzureSqlDb_Note" xml:space="preserve">
+    <value>Connect to localhost,14330 and sign in as "sa" with password "Str0ng!Passw0rd". Runs the Azure SQL Database engine locally for development and testing; change the password for anything beyond local development. Accepts the Microsoft EULA on your behalf when launched.</value>
+  </data>
   <data name="Common_Service0000" xml:space="preserve">
     <value>Runtime-only setup downloads and registers the pinned standalone Windows package for the current user, not machine-wide. </value>
   </data>

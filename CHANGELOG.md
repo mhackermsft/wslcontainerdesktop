@@ -12,6 +12,14 @@ where the signed MSIX and installation steps live.
 
 ## [Unreleased]
 
+### Added
+
+- **Azure SQL Database template** in the **Azure** group. It runs Microsoft's Azure SQL Database
+  container (public preview, `mcr.microsoft.com/mssql/azure-sql-db-server`) so you can develop
+  against the Azure SQL Database engine locally. Connect to `localhost,14330` as `sa`; the port is
+  published on loopback only because the default password is well known, and it does not collide
+  with the SQL Server 2025 template on 1433.
+
 ### Changed
 
 - **WSL 3.1 or later is now required.** Update with `wsl --update` before using this
