@@ -57,7 +57,7 @@ internal static class ActivityEventBatch
         attributes.All(pair => evt.Attributes.TryGetValue(pair.Key, out var value) && pair.Value == value);
 
     // The text parser's DateTimeOffset.TryParse rounded fractions to the nearest tick, ties to even.
-    private static long RoundedLegacyTicks(EngineEvent evt)
+    internal static long RoundedLegacyTicks(EngineEvent evt)
     {
         var ticks = evt.Timestamp.UtcTicks;
         return evt.NanosecondRemainder > 50 || (evt.NanosecondRemainder == 50 && (ticks & 1) != 0)

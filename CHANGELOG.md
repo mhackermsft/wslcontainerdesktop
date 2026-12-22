@@ -52,6 +52,9 @@ where the signed MSIX and installation steps live.
   supports actorless prune events, and preserves distinct nanosecond timestamps on replay. Live
   and historical events use WSLC JSON so multiline commands cannot become separate Activity rows.
   Replay replaces matching rows saved at rounded timestamps by older versions instead of duplicating them.
+- Clearing Activity keeps cleared entries from returning after restart, including known entries with
+  engine timestamps ahead of the Windows clock. If the app cannot save the clear marker, it leaves
+  the timeline intact and displays an error. A damaged marker does not discard valid history.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation

@@ -544,7 +544,8 @@ directory. Workspaces without host initialization commands are unaffected.
   live view. New engine events and stopped-container notifications remember their session;
   for older entries without one, choose the container from the list when opening logs. Each entry shows an icon,
   title, optional detail, a category chip, and an **absolute date &amp; time**.
-- Events **persist to disk** (a rolling 500-event log) so the timeline survives restarts; **Clear** empties it.
+- Events **persist to disk** (a rolling 500-event log) so the timeline survives restarts. **Clear** resets
+  the desktop timeline across refreshes and restarts without deleting engine logs.
 
 ### Bulk actions
 - The **Containers**, **Images**, **Volumes**, and **Networks** lists have a **Select** toggle that turns on multi-select checkboxes and swaps the toolbar for a bulk-action bar showing the selected count.
