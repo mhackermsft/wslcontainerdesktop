@@ -282,7 +282,7 @@ public sealed class ContainerSessionRowsTests
                 ]
                 """);
             var store = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName);
-            var projects = store.GetAll();
+            var projects = store.GetGroupingSnapshot();
             var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
             var inventory = new[] { Row(session, "old_web", "dddddddddddd"), Row(session, "unassigned_web", "aaaaaaaaaaaa"),
                 Row(session, "custom-web", "bbbbbbbbbbbb"), Row(session, "assigned_worker_2", "cccccccccccc"),
@@ -293,16 +293,60 @@ public sealed class ContainerSessionRowsTests
 
             Assert.Equal(new[] { null, null, "assigned", null, null, null }, rows.Select(row => row.Project));
 
-            store.Save(projects.Single(project => project.Name == "incomplete"));
-            projects = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName).GetAll();
+            var incomplete = store.Get("incomplete")!;
+            incomplete.AppliedServices["web"].Service.Options.Image = "edited-image";
+            store.Save(incomplete);
+            projects = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName).GetGroupingSnapshot();
             ContainerSessionRows.AssignProjects(rows, inventory, projects, "engine", "default");
             Assert.Null(rows[5].Project);
+            Assert.Equal("edited-image", projects.Single(project => project.Name == "incomplete")
+                .AppliedServices["web"].Service.Options.Image);
         }
         finally
         {
             File.Delete(file);
             root.Delete();
         }
+    }
+
+    [Fact]
+    public void GroupingSnapshotIsDetachedFromUnsavedAppliedChanges()
+    {
+        var root = Directory.CreateTempSubdirectory("wcd-compose-snapshot-");
+        var file = Path.Combine(root.FullName, "compose-projects.json");
+        try
+        {
+            var store = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName);
+            var project = Project("work");
+            AddApplied(project, "web", 1, "aaaaaaaaaaaa", "custom-web");
+            store.Save(project);
+            var previous = store.GetGroupingSnapshot();
+
+            project.AppliedServices.Clear();
+            Assert.Single(store.GetGroupingSnapshot()[0].AppliedServices);
+            store.Save(project);
+            Assert.Empty(store.GetGroupingSnapshot()[0].AppliedServices);
+            Assert.Single(previous[0].AppliedServices);
+            store.Delete("demo");
+            Assert.Empty(store.GetGroupingSnapshot());
+        }
+        finally
+        {
+            File.Delete(file);
+            root.Delete();
+        }
+    }
+
+    [Fact]
+    public void ExplicitNullOptionsRemainNullThroughJsonRoundTrip()
+    {
+        var service = System.Text.Json.JsonSerializer.Deserialize<ComposeService>("""{"Name":"web","Options":null}""")!;
+        Assert.Null(service.Options);
+        Assert.False(service.OptionsKnown);
+        var roundTrip = System.Text.Json.JsonSerializer.Deserialize<ComposeService>(
+            System.Text.Json.JsonSerializer.Serialize(service))!;
+        Assert.Null(roundTrip.Options);
+        Assert.False(roundTrip.OptionsKnown);
     }
 
     private static ComposeProject Project(string session) => new()

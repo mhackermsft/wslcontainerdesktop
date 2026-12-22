@@ -35,6 +35,7 @@ public sealed class ComposeProjectStore : IComposeProjectStore
 
     private readonly ILogger<ComposeProjectStore> _logger;
     private readonly List<ComposeProject> _projects = new();
+    private IReadOnlyList<ComposeProject> _groupingSnapshot = Array.Empty<ComposeProject>();
     private readonly object _gate = new();
 
     /// <summary>Raised after a saved project change is committed.</summary>
@@ -63,6 +64,13 @@ public sealed class ComposeProjectStore : IComposeProjectStore
         {
             return _projects.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<ComposeProject> GetGroupingSnapshot()
+    {
+        lock (_gate)
+            return _groupingSnapshot;
     }
 
     /// <inheritdoc/>
@@ -226,6 +234,7 @@ public sealed class ComposeProjectStore : IComposeProjectStore
                 _projects.RemoveAll(p => string.Equals(p.Name, project.Name, StringComparison.OrdinalIgnoreCase));
                 _projects.Add(project);
             }
+            _groupingSnapshot = CreateGroupingSnapshot(JsonSerializer.Serialize(_projects, SerializerOptions));
         }
         catch (Exception ex)
         {
@@ -244,8 +253,10 @@ public sealed class ComposeProjectStore : IComposeProjectStore
             var json = JsonSerializer.Serialize(
                 projects.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList(),
                 SerializerOptions);
+            var snapshot = CreateGroupingSnapshot(json);
             File.WriteAllText(temporary, json);
             File.Move(temporary, _projectsFile, overwrite: true);
+            _groupingSnapshot = snapshot;
         }
         catch (Exception ex)
         {
@@ -257,5 +268,14 @@ public sealed class ComposeProjectStore : IComposeProjectStore
             try { if (File.Exists(temporary)) File.Delete(temporary); }
             catch (Exception ex) { _logger.LogDebug(ex, "Could not remove temporary Compose state file."); }
         }
+    }
+
+    private static IReadOnlyList<ComposeProject> CreateGroupingSnapshot(string json)
+    {
+        var projects = JsonSerializer.Deserialize<List<ComposeProject>>(json)
+            ?? throw new InvalidOperationException("Could not create a Compose grouping snapshot.");
+        foreach (var project in projects)
+            project.AppliedServices ??= new();
+        return projects;
     }
 }

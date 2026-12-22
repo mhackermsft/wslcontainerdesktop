@@ -184,44 +184,50 @@ public sealed class ComposeSecret
 /// One service within a <see cref="ComposeProject"/>: the container run options plus the
 /// orchestration metadata (dependencies, restart policy, health check) the supervisor enforces.
 /// </summary>
-public sealed class ComposeService : System.Text.Json.Serialization.IJsonOnDeserializing
+public sealed class ComposeService : System.Text.Json.Serialization.IJsonOnDeserializing,
+    System.Text.Json.Serialization.IJsonOnDeserialized
 {
     private RunContainerOptions _options = new();
-    private bool _optionsKnown = true;
+    private bool _optionsPresent = true;
+    private bool _optionsMissingMarker;
+    private bool _deserializing;
 
     /// <summary>The compose service key (e.g. <c>web</c>, <c>db</c>).</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The container run options derived from the service definition.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public RunContainerOptions Options
     {
         get => _options;
         set
         {
-            _optionsKnown = value is not null;
-            _options = value ?? new();
+            _options = value;
+            _optionsPresent = value is not null;
+            if (!_deserializing)
+                _optionsMissingMarker = false;
         }
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    internal bool OptionsKnown => _optionsKnown;
+    internal bool OptionsKnown => _optionsPresent && !_optionsMissingMarker;
 
-    // Preserve missing legacy options across saves rather than inventing an applied name.
+    // Keep missing-options provenance even if the default object is later edited and saved.
     [System.Text.Json.Serialization.JsonInclude]
-    [System.Text.Json.Serialization.JsonPropertyName("Options")]
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    private RunContainerOptions? SerializedOptions
+    [System.Text.Json.Serialization.JsonPropertyName("_WcdOptionsMissing")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    private bool OptionsMissing
     {
-        get => _optionsKnown ? _options : null;
-        set
-        {
-            _optionsKnown = value is not null;
-            _options = value ?? new();
-        }
+        get => !OptionsKnown;
+        set => _optionsMissingMarker = value;
     }
 
-    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing() => _optionsKnown = false;
+    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing()
+    {
+        _deserializing = true;
+        _optionsPresent = false;
+    }
+
+    void System.Text.Json.Serialization.IJsonOnDeserialized.OnDeserialized() => _deserializing = false;
 
     /// <summary>Local desired count from scale or deploy.replicas; zero disables instances.</summary>
     public int Replicas { get; set; } = 1;

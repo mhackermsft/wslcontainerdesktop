@@ -75,6 +75,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     private readonly WslcSessionContext _sessionContext;
     private readonly LegacyPolicyOwnershipStore _legacyOwners;
     private readonly CombinedSessionViewModel _combined;
+    private bool _disposed;
     private readonly WslcSessionContainerActions _sessionActions;
     private readonly WslcSessionResourceActions _sessionResources;
     private readonly WslcSessionClientFactory _sessionClients;
@@ -1399,6 +1400,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     /// <summary>Unsubscribes from shared services and stops background work owned by this view model.</summary>
     public void Dispose()
     {
+        _disposed = true;
         _containerPageVisible = false;
         StopStatsPolling();
         _sizeRefreshCts?.Cancel();
@@ -1423,6 +1425,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     {
         if (!_dispatcher.TryEnqueue(() =>
             {
+                if (_disposed) return;
                 AssignProjects();
                 Grid.Refresh();
                 OnPropertyChanged(nameof(CombinedWarning));
@@ -1699,7 +1702,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
             _defaultIdentityUnavailable = true;
             defaultName = null;
         }
-        ContainerSessionRows.AssignProjects(Containers, _combined.ContainerRows, _composeStore.GetAll(),
+        ContainerSessionRows.AssignProjects(Containers, _combined.ContainerRows, _composeStore.GetGroupingSnapshot(),
             _settings.WslcPath, defaultName);
     }
 
