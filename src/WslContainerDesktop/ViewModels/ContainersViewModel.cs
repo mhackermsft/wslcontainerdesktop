@@ -1674,8 +1674,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Assigns each row's <see cref="ContainerRowViewModel.Project"/> by matching the container name
-    /// against the deterministic <c>project_service</c> names of every stored compose project.
+    /// Assigns each row's <see cref="ContainerRowViewModel.Project"/> from saved applied identities.
     /// </summary>
     private void AssignProjects()
     {
@@ -1687,21 +1686,8 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
             _defaultIdentityUnavailable = true;
             defaultName = null;
         }
-        var projects = _composeStore.GetAll();
-        foreach (var row in Containers)
-        {
-            if (row.SessionSource is not { } source || defaultName is null &&
-                source.Session.Name.StartsWith("wslc-cli-", StringComparison.OrdinalIgnoreCase))
-            {
-                row.Project = null;
-                continue;
-            }
-            var target = string.Equals(source.Session.Name, defaultName, StringComparison.Ordinal)
-                ? WslcSessionTarget.Default : new WslcSessionTarget(source.Session.Name);
-            row.Project = projects.FirstOrDefault(project =>
-                project.SessionOwner?.Matches(_settings.WslcPath, target) == true &&
-                project.Services.Any(service => project.ContainerNameFor(service.Name) == row.Name))?.Name;
-        }
+        ContainerSessionRows.AssignProjects(Containers, _combined.ContainerRows, _composeStore.GetAll(),
+            _settings.WslcPath, defaultName);
     }
 
     /// <summary>

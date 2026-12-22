@@ -14,7 +14,9 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Microsoft.Extensions.Logging.Abstractions;
 using WslContainerDesktop.Models;
+using WslContainerDesktop.Services;
 using WslContainerDesktop.ViewModels;
 using Xunit;
 
@@ -97,6 +99,203 @@ public sealed class ContainerSessionRowsTests
         Assert.Null(ContainerSessionRows.FindForOwner(rows, "123456", null,
             owner with { SessionName = null }, "engine", null));
     }
+
+    [Fact]
+    public void ComposeGroupingDoesNotClaimExtraReplicasInFirstLayer()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+        var project = Project("work");
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa");
+        AddApplied(project, "web", 2, "bbbbbbbbbbbb");
+        AddApplied(project, "web", 3, "cccccccccccc");
+        var inventory = new[] { Row(session, "demo_web", "aaaaaaaaaaaa"), Row(session, "demo_web_2", "bbbbbbbbbbbb"),
+            Row(session, "demo_web_3", "cccccccccccc"), Row(session, "demo_web_4", "dddddddddddd") };
+        var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+
+        Assert.Equal(new[] { "demo", null, null, null }, rows.Select(row => row.Project));
+    }
+
+    [Fact]
+    public void ComposeGroupingUsesAppliedCustomNameAndDoesNotAdoptDefaultOrReplacement()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+        var project = Project("work");
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa", "custom-web");
+        project.Services[0].Options.Name = "changed-desired-name";
+        var inventory = new[] { Row(session, "custom-web", "aaaaaaaaaaaa"), Row(session, "demo_web", "bbbbbbbbbbbb") };
+        var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Equal("demo", rows[0].Project);
+        Assert.Null(rows[1].Project);
+
+        var replacement = new[] { Row(session, "custom-web", "cccccccccccc") };
+        var replacedRows = ContainerSessionRows.Reconcile(rows, replacement, true, out _);
+        ContainerSessionRows.AssignProjects(replacedRows, replacement, [project], "engine", "default");
+        Assert.Null(replacedRows[0].Project);
+
+        var renamed = new[] { Row(session, "different-name", "aaaaaaaaaaaa") };
+        var renamedRows = ContainerSessionRows.Reconcile([], renamed, true, out _);
+        ContainerSessionRows.AssignProjects(renamedRows, renamed, [project], "engine", "default");
+        Assert.Null(renamedRows[0].Project);
+    }
+
+    [Fact]
+    public void ComposeGroupingRequiresExactOwnerSessionAndUnambiguousSavedIdentity()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+        var other = session with { ID = 2, Name = "Work" };
+        var project = Project("work");
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa");
+        var inventory = new[] { Row(session, "demo_web", "aaaaaaaaaaaa"), Row(other, "demo_web", "aaaaaaaaaaaa") };
+        var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Equal("demo", rows[0].Project);
+        Assert.Null(rows[1].Project);
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "other-engine", "default");
+        Assert.All(rows, row => Assert.Null(row.Project));
+
+        var ambiguous = new[] { Row(session, "demo_web", "aaaaaaaaaaaa0001"), Row(session, "other", "aaaaaaaaaaaa0002") };
+        var ambiguousRows = ContainerSessionRows.Reconcile([], ambiguous, true, out _);
+        ContainerSessionRows.AssignProjects(ambiguousRows, ambiguous, [project], "engine", "default");
+        Assert.All(ambiguousRows, row => Assert.Null(row.Project));
+
+        var duplicateSession = new[] { Row(session, "demo_web", "aaaaaaaaaaaa"),
+            Row(session with { ID = 3, CreatorPid = 300 }, "demo_web", "aaaaaaaaaaaa") };
+        var duplicateRows = ContainerSessionRows.Reconcile([], duplicateSession, true, out _);
+        ContainerSessionRows.AssignProjects(duplicateRows, duplicateSession, [project], "engine", "default");
+        Assert.All(duplicateRows, row => Assert.Null(row.Project));
+
+        var unstableSession = new[] { Row(session with { CreatorPid = 0 }, "demo_web", "aaaaaaaaaaaa") };
+        var unstableRows = ContainerSessionRows.Reconcile([], unstableSession, true, out _);
+        ContainerSessionRows.AssignProjects(unstableRows, unstableSession, [project], "engine", "default");
+        Assert.Null(unstableRows[0].Project);
+    }
+
+    [Fact]
+    public void ComposeGroupingDoesNotInferOwnershipForLegacyOrImportedOnlyProjects()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+        var project = Project("work");
+        var inventory = new[] { Row(session, "demo_web", "aaaaaaaaaaaa") };
+        var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Null(rows[0].Project);
+
+        AddApplied(project, "web", 1, "");
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Null(rows[0].Project);
+
+        project.AppliedServices["web"] = new ComposeAppliedService { ContainerId = "aaaaaaaaaaaa" };
+        var incomplete = new[] { Row(session, "demo_", "aaaaaaaaaaaa") };
+        var incompleteRows = ContainerSessionRows.Reconcile([], incomplete, true, out _);
+        ContainerSessionRows.AssignProjects(incompleteRows, incomplete, [project], "engine", "default");
+        Assert.Null(incompleteRows[0].Project);
+
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa");
+        project.ImportedOnly = true;
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Null(rows[0].Project);
+    }
+
+    [Fact]
+    public void ComposeGroupingUsesFullInventoryAndDefaultOwnerWithoutGuessing()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "wslc-cli-default" };
+        var project = Project("work");
+        project.SessionOwner = project.SessionOwner! with { SessionName = null };
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa");
+        var first = Row(session, "demo_web", "aaaaaaaaaaaa0001");
+        var other = Row(session, "other", "aaaaaaaaaaaa0002");
+        var inventory = new[] { first, other };
+        var rows = ContainerSessionRows.Reconcile([], [first], true, out _);
+
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", session.Name);
+        Assert.Null(rows[0].Project);
+        ContainerSessionRows.AssignProjects(rows, [first], [project], "engine", session.Name);
+        Assert.Equal("demo", rows[0].Project);
+        ContainerSessionRows.AssignProjects(rows, [first], [project], "engine", null);
+        Assert.Null(rows[0].Project);
+    }
+
+    [Fact]
+    public void ComposeGroupingKeepsAppliedRemovedServiceAndRejectsDuplicateClaims()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+        var project = Project("work");
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa", "custom-web");
+        project.Services.Clear();
+        var inventory = new[] { Row(session, "custom-web", "aaaaaaaaaaaa") };
+        var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Equal("demo", rows[0].Project);
+
+        var otherProject = Project("work");
+        otherProject.Name = "other";
+        AddApplied(otherProject, "web", 1, "aaaaaaaaaaaa", "custom-web");
+        ContainerSessionRows.AssignProjects(rows, inventory, [project, otherProject], "engine", "default");
+        Assert.Null(rows[0].Project);
+    }
+
+    [Fact]
+    public void ComposeGroupingAfterUpgradeRequiresBothPersistedAppliedIdAndSessionOwner()
+    {
+        var root = Directory.CreateTempSubdirectory("wcd-compose-grouping-");
+        var file = Path.Combine(root.FullName, "compose-projects.json");
+        try
+        {
+            File.WriteAllText(file, """
+                [
+                  {"Name":"old","Services":[{"Name":"web"}]},
+                  {"Name":"unassigned","Services":[{"Name":"web"}],
+                   "AppliedServices":{"web":{"ContainerId":"aaaaaaaaaaaa","Service":{"Name":"web"}}}},
+                  {"Name":"assigned","Services":[{"Name":"web"}],
+                   "SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},
+                   "AppliedServices":{"web":{"ContainerId":"bbbbbbbbbbbb","Service":{"Name":"web","Options":{"Name":"custom-web"}}},
+                                      "worker#2":{"InstanceIndex":2,"ContainerId":"cccccccccccc","Service":{"Name":"worker"}}}},
+                  {"Name":"unapplied","Services":[{"Name":"web"}],
+                   "SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},"AppliedStateKnown":true}
+                ]
+                """);
+            var projects = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName).GetAll();
+            var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+            var inventory = new[] { Row(session, "old_web", "dddddddddddd"), Row(session, "unassigned_web", "aaaaaaaaaaaa"),
+                Row(session, "custom-web", "bbbbbbbbbbbb"), Row(session, "assigned_worker_2", "cccccccccccc"),
+                Row(session, "unapplied_web", "eeeeeeeeeeee") };
+            var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+
+            ContainerSessionRows.AssignProjects(rows, inventory, projects, "engine", "default");
+
+            Assert.Equal(new[] { null, null, "assigned", null, null }, rows.Select(row => row.Project));
+        }
+        finally
+        {
+            File.Delete(file);
+            root.Delete();
+        }
+    }
+
+    private static ComposeProject Project(string session) => new()
+    {
+        Name = "demo", SessionOwner = new AutomationSessionOwner { ExecutablePath = "engine", SessionName = session },
+        Services = [new ComposeService { Name = "web" }],
+    };
+
+    private static void AddApplied(ComposeProject project, string service, int index, string id, string? name = null)
+    {
+        var definition = new ComposeService { Name = service };
+        definition.Options.Name = name;
+        var applied = new ComposeAppliedService { Service = definition, InstanceIndex = index, ContainerId = id };
+        project.AppliedServices[applied.InstanceKey] = applied;
+    }
+
+    private static CombinedSessionRow Row(WslcSessionInfo session, string name, string id) =>
+        CombinedSessionRow.FromContainer(new WslcCombinedInventory.Resource<ContainerInfo>(session, new ContainerInfo
+        {
+            Id = id, Name = name, Image = "example", CreatedAt = 10, CreatedAtKnown = true,
+            StateValue = (int)ContainerState.Running,
+        }));
 
     private static CombinedSessionRow Row(WslcSessionInfo session, long created) =>
         CombinedSessionRow.FromContainer(new WslcCombinedInventory.Resource<ContainerInfo>(session, new ContainerInfo
