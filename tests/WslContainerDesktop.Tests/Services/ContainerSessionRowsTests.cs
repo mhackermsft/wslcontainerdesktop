@@ -101,7 +101,7 @@ public sealed class ContainerSessionRowsTests
     }
 
     [Fact]
-    public void ComposeGroupingDoesNotClaimExtraReplicasInFirstLayer()
+    public void ComposeGroupingUsesEveryAppliedReplicaWithoutClaimingUntrackedLookalikes()
     {
         var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
         var project = Project("work");
@@ -114,7 +114,26 @@ public sealed class ContainerSessionRowsTests
 
         ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
 
-        Assert.Equal(new[] { "demo", null, null, null }, rows.Select(row => row.Project));
+        Assert.Equal(new[] { "demo", "demo", "demo", null }, rows.Select(row => row.Project));
+    }
+
+    [Fact]
+    public void ComposeGroupingRejectsReplicasWithoutMatchingAppliedIdentity()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+        var other = session with { ID = 2, Name = "Work" };
+        var project = Project("work");
+        AddApplied(project, "web", 2, "aaaaaaaaaaaa");
+        AddApplied(project, "web", 3, "bbbbbbbbbbbb");
+        AddApplied(project, "web", 4, "cccccccccccc");
+        var inventory = new[] { Row(session, "demo_web_2", "dddddddddddd"),
+            Row(session, "renamed-web", "aaaaaaaaaaaa"), Row(other, "demo_web_3", "bbbbbbbbbbbb"),
+            Row(session, "demo_web_4", "cccccccccccc0001"), Row(session, "other", "cccccccccccc0002") };
+        var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+
+        Assert.All(rows, row => Assert.Null(row.Project));
     }
 
     [Fact]
@@ -274,7 +293,8 @@ public sealed class ContainerSessionRowsTests
                   {"Name":"assigned","Services":[{"Name":"web"}],
                    "SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},
                    "AppliedServices":{"web":{"ContainerId":"bbbbbbbbbbbb","Service":{"Name":"web","Options":{"Name":"custom-web"}}},
-                                      "worker#2":{"InstanceIndex":2,"ContainerId":"cccccccccccc","Service":{"Name":"worker"}}}},
+                                      "worker#2":{"InstanceIndex":2,"ContainerId":"cccccccccccc","Service":{"Name":"worker","Options":{}}},
+                                      "worker#3":{"InstanceIndex":3,"ContainerId":"111111111111","Service":{"Name":"worker"}}}},
                   {"Name":"unapplied","Services":[{"Name":"web"}],
                    "SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},"AppliedStateKnown":true},
                   {"Name":"incomplete","SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},
@@ -286,12 +306,13 @@ public sealed class ContainerSessionRowsTests
             var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
             var inventory = new[] { Row(session, "old_web", "dddddddddddd"), Row(session, "unassigned_web", "aaaaaaaaaaaa"),
                 Row(session, "custom-web", "bbbbbbbbbbbb"), Row(session, "assigned_worker_2", "cccccccccccc"),
-                Row(session, "unapplied_web", "eeeeeeeeeeee"), Row(session, "incomplete_web", "ffffffffffff") };
+                Row(session, "unapplied_web", "eeeeeeeeeeee"), Row(session, "incomplete_web", "ffffffffffff"),
+                Row(session, "assigned_worker_3", "111111111111") };
             var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
 
             ContainerSessionRows.AssignProjects(rows, inventory, projects, "engine", "default");
 
-            Assert.Equal(new[] { null, null, "assigned", null, null, null }, rows.Select(row => row.Project));
+            Assert.Equal(new[] { null, null, "assigned", "assigned", null, null, null }, rows.Select(row => row.Project));
 
             var incomplete = store.Get("incomplete")!;
             incomplete.AppliedServices["web"].Service.Options.Image = "edited-image";
