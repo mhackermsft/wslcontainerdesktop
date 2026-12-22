@@ -191,7 +191,7 @@
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                         Text="{x:Bind TimestampLabel}"
-                                        ToolTipService.ToolTip="{x:Bind Timestamp}" />
+                                        ToolTipService.ToolTip="{x:Bind TimestampLabel}" />
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>

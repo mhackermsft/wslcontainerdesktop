@@ -15,6 +15,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
 using Xunit;
@@ -97,6 +99,89 @@ public sealed class AssistantSessionResolverTests
         Assert.Empty(fixture.Calls);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SingleContainerTemplateRefusesLateStorageAttachmentOrChangedSession(bool sessionChanged)
+    {
+        var fixture = new Fixture { ProvideScope = true, VolumeNames = ["db-data"] };
+        fixture.TemplateOptions.Volumes.Add("db-data:/data");
+        var review = await fixture.Resolve("deploy_template", """{"idOrName":"sample"}""");
+        Assert.Contains("db-data:/data", review.Details);
+        Assert.True(review.RequiresExplicitApproval);
+        Assert.Contains(UiText.Get("Deployment_StorageReuse", "Existing unattached named volumes to reuse: {0}.",
+            "db-data"), review.Details);
+        fixture.VolumeAttached = true;
+        fixture.SessionChanged = sessionChanged;
+
+        if (sessionChanged)
+            Assert.Contains("no action was started", await review.ExecuteAsync(default), StringComparison.OrdinalIgnoreCase);
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(() => review.ExecuteAsync(default));
+        Assert.Empty(fixture.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SingleContainerTemplateRunsOnlyTheIsolatedStorageShownForApproval(bool volumeAppeared)
+    {
+        var fixture = new Fixture { ProvideScope = true, VolumeAttached = true, VolumeNames = ["db-data"] };
+        fixture.TemplateOptions.Volumes.Add("db-data:/data");
+        var review = await fixture.Resolve("deploy_template", """{"idOrName":"sample"}""");
+        Assert.Contains("db-data-2:/data", review.Details);
+        Assert.Contains(UiText.Get("Deployment_StorageCreate", "New named volumes: {0}.", "db-data-2"), review.Details);
+
+        if (volumeAppeared)
+        {
+            fixture.VolumeNames = ["db-data", "db-data-2"];
+            await Assert.ThrowsAsync<InvalidOperationException>(() => review.ExecuteAsync(default));
+            Assert.Empty(fixture.Calls);
+        }
+        else
+        {
+            await review.ExecuteAsync(default);
+            Assert.Equal(["second:run:db-data-2:/data"], fixture.Calls);
+            var json = review.Details[review.Details.IndexOf('\n' + "{", StringComparison.Ordinal)..];
+            Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(fixture.RunOptions), JsonNode.Parse(json)));
+        }
+    }
+
+    [Fact]
+    public async Task GeneralRunKeepsExplicitSharedStorage()
+    {
+        var fixture = new Fixture { VolumeAttached = true, VolumeNames = ["db-data"] };
+        var review = await fixture.Resolve("run_container",
+            """{"image":"example","name":"db-copy","volumes":["db-data:/data"]}""");
+
+        await review.ExecuteAsync(default);
+
+        Assert.Equal(["second:run:db-data:/data"], fixture.Calls);
+    }
+
+    [Fact]
+    public async Task ChangedTemplateRefusesApprovedRun()
+    {
+        var fixture = new Fixture { ProvideScope = true };
+        var review = await fixture.Resolve("deploy_template", """{"idOrName":"sample"}""");
+        fixture.TemplateOptions.Image = "changed";
+
+        Assert.Contains("Template changed", await review.ExecuteAsync(default));
+        Assert.Empty(fixture.Calls);
+    }
+
+    [Fact]
+    public async Task OversizedTemplateCannotBeApprovedWithTruncatedOptions()
+    {
+        var fixture = new Fixture { ProvideScope = true };
+        fixture.TemplateOptions.EnvironmentVariables.Add("LONG=" + new string('x', 13000));
+
+        var review = await fixture.Resolve("deploy_template", """{"idOrName":"sample"}""");
+
+        Assert.NotNull(review.BlockedResult);
+        Assert.Empty(fixture.Calls);
+    }
+
     private sealed class Fixture
     {
         private readonly WslcSessionInfo _first = new() { ID = 1, CreatorPid = 100, Name = "first" };
@@ -113,6 +198,10 @@ public sealed class AssistantSessionResolverTests
         public int ScopeDisposals { get; private set; }
         public string? ScopeRequested { get; private set; }
         public ComposeProject? Project { get; set; }
+        public RunContainerOptions TemplateOptions { get; } = new() { Image = "example", Name = "db-copy" };
+        public IReadOnlyList<string> VolumeNames { get; set; } = [];
+        public bool VolumeAttached { get; set; }
+        public RunContainerOptions? RunOptions { get; private set; }
 
         public Fixture()
         {
@@ -151,7 +240,7 @@ public sealed class AssistantSessionResolverTests
             var templates = NetworkTestProxy.Create<ITemplateCatalog>((method, _) =>
                 method.Name == "get_Templates"
                     ? new List<StackTemplate> { new() { Id = "sample", Name = "sample", Category = "test",
-                        Description = "test", RunOptions = new() { Image = "example" } } }
+                        Description = "test", RunOptions = TemplateOptions } }
                     : throw new InvalidOperationException(method.Name));
             _tools = new AssistantToolset(discovery, Unused<IKubernetesService>(), templates, store, null!,
                 settings, Unused<IRegistryCatalogService>(), sessionContext: Management, sessionResolver: resolver);
@@ -186,8 +275,26 @@ public sealed class AssistantSessionResolverTests
         private IWslcService Client() => NetworkTestProxy.Create<IWslcService>((method, args) => method.Name switch
         {
             nameof(IWslcService.PullImageAsync) => Pull((string)args[0]!),
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>(
+                [new() { Id = "other", Name = "other" }]),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>(
+                VolumeNames.Select(name => new VolumeInfo { Name = name }).ToArray()),
+            nameof(IWslcService.InspectContainerAsync) => Task.FromResult(new CommandResult
+            {
+                StandardOutput = VolumeAttached
+                    ? """{"Mounts":[{"Type":"volume","Name":"db-data","Destination":"/data"}]}"""
+                    : """{"Mounts":[]}""",
+            }),
+            nameof(IWslcService.RunContainerAsync) => Run((RunContainerOptions)args[0]!),
             _ => throw new InvalidOperationException(method.Name),
         });
+
+        private Task<CommandResult> Run(RunContainerOptions options)
+        {
+            RunOptions = options;
+            Calls.Add($"second:run:{string.Join(",", options.Volumes)}");
+            return Task.FromResult(new CommandResult());
+        }
 
         private Task<CommandResult> Pull(string reference)
         {

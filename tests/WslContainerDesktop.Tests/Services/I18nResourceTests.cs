@@ -80,6 +80,34 @@ public sealed class I18nResourceTests
         }
     }
 
+    [Fact]
+    public void EndpointLayoutsExposeLocalizedHttpsAction()
+    {
+        var source = SourceDirectory();
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var localization = XNamespace.Get("using:WslContainerDesktop.Helpers");
+        var page = XDocument.Load(Path.Combine(source, "Views", "EndpointsPage.xaml"));
+        var buttons = page.Descendants().Where(element =>
+            (string?)element.Attribute(xaml + "Uid") == "Resource_Endpoints_Https").ToArray();
+        Assert.Equal(2, buttons.Length);
+        Assert.All(buttons, button =>
+        {
+            Assert.Equal("Button", button.Name.LocalName);
+            Assert.Equal("Resource_Endpoints_Https", (string?)button.Attribute(localization + "Localization.Uid"));
+            Assert.Equal("OpenHttps_Click", (string?)button.Attribute("Click"));
+            Assert.Equal("{x:Bind IsHttp}", (string?)button.Attribute("IsEnabled"));
+        });
+        foreach (var locale in new[] { "en-US", "zh-Hans" })
+        {
+            var resources = XDocument.Load(Path.Combine(source, "Strings", locale, "Resources.resw"));
+            var entries = resources.Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+            foreach (var suffix in new[] { ".Content", ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
+                         ".[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" })
+                Assert.False(string.IsNullOrWhiteSpace(entries["Resource_Endpoints_Https" + suffix]));
+        }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

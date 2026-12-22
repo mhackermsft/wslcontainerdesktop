@@ -31,6 +31,9 @@ public interface IComposeProjectStore
     /// <summary>All saved projects, ordered by name.</summary>
     IReadOnlyList<ComposeProject> GetAll();
 
+    /// <summary>Detached committed projects for read-only container grouping.</summary>
+    IReadOnlyList<ComposeProject> GetGroupingSnapshot();
+
     /// <summary>The project with the given name, or null if none exists (case-insensitive).</summary>
     ComposeProject? Get(string name);
 

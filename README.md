@@ -544,7 +544,8 @@ directory. Workspaces without host initialization commands are unaffected.
   live view. New engine events and stopped-container notifications remember their session;
   for older entries without one, choose the container from the list when opening logs. Each entry shows an icon,
   title, optional detail, a category chip, and an **absolute date &amp; time**.
-- Events **persist to disk** (a rolling 500-event log) so the timeline survives restarts; **Clear** empties it.
+- Events **persist to disk** (a rolling 500-event log) so the timeline survives restarts. **Clear** resets
+  the desktop timeline across refreshes and restarts without deleting engine logs.
 
 ### Bulk actions
 - The **Containers**, **Images**, **Volumes**, and **Networks** lists have a **Select** toggle that turns on multi-select checkboxes and swaps the toolbar for a bulk-action bar showing the selected count.
@@ -580,7 +581,7 @@ directory. Workspaces without host initialization commands are unaffected.
 
 ### Templates
 - A gallery of curated **one-click stacks**, reachable from the **Templates** entry in the navigation pane, grouped into **Databases** (PostgreSQL, MySQL, MongoDB, Redis, SQL Server 2025), **Web &amp; tools** (Nginx, Adminer, MinIO, RabbitMQ), **Azure** emulators, **Developer** sandboxes, and multi-service **Stacks**.
-- **Launch** starts a template **immediately with sensible defaults — no dialog**. A template can be launched more than once: a repeat deployment takes a free name (`mysql-2`), free host ports, and its own named volumes, so it runs alongside the first rather than disturbing it. The card shows how many deployments exist, and **Remove deployment** asks which one to remove.
+- **Launch** uses sensible defaults. A repeat deployment takes a free name (`mysql-2`), free host ports, and its own named volumes, so it runs alongside the first. Single-container templates propose a new volume if the requested one is already attached, even to a stopped container with a different name. The review shows which named volumes will be created or reused; if their availability or attachment state cannot be verified before launch, nothing starts. Bind mounts are unchanged and may still be shared. The card shows how many deployments exist, and **Remove deployment** asks which one to remove.
 - A per-card **⚙️ Settings** button lets you **configure before starting**: single-container templates open the full **Run a container** dialog prefilled; Compose stacks open an editable **project name + YAML** editor. Saving both **starts the template and remembers your configuration**, so the next Launch reuses it. Saved configs persist across restarts (`template-configs.json`).
 - **Developer sandboxes** — keep-alive **Python, Node.js, .NET SDK, Java, Go, and Rust** environments (latest supported versions) with a persistent `/workspace` volume; open the container's **Terminal** action for a shell.
 - **Azure emulators** — develop against Azure services locally: **Azurite** (blob/queue/table), the **Cosmos DB** emulator with its Data Explorer, and the **Service Bus** and **Event Hubs** emulators. The two messaging emulators need a SQL Server backend (Event Hubs also needs Azurite), so they deploy as Compose stacks that wait for SQL to pass a real health check before starting. Each comes up with a default namespace and entities, so there is no configuration file to write.

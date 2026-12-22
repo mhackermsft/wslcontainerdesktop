@@ -14,7 +14,9 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using WslContainerDesktop.Models;
 
 namespace WslContainerDesktop.Services;
@@ -473,7 +475,7 @@ public static partial class ComposeImporter
             throw new ComposeConfigurationException($"{svc.Source}: a Compose service has neither image nor build. Supply one before importing.");
         }
 
-        var stopGracePeriodSeconds = ParseDurationSeconds(svc.Scalar("stop_grace_period"));
+        var stopGracePeriodSeconds = ParseStopGracePeriodSeconds(serviceName, svc.Scalar("stop_grace_period"));
         options.StopTimeoutSeconds = stopGracePeriodSeconds;
 
         var service = new ComposeService
@@ -1447,7 +1449,7 @@ public static partial class ComposeImporter
             Kind = HealthProbeKind.Command,
             Command = test.Count == 2 && test[0] == "CMD-SHELL" ? test[1] : string.Empty,
             DesiredHealth = desired,
-            IntervalSeconds = ParseDurationSeconds(desired.Interval) ?? 30,
+            IntervalSeconds = ParseLegacyHealthIntervalSeconds(desired.Interval) ?? 30,
             MaxRestarts = RestartBudget(restart, restartText),
             Enabled = true,
         };
@@ -1595,8 +1597,62 @@ public static partial class ComposeImporter
         return labels;
     }
 
-    /// <summary>Parses a compose duration (e.g. <c>30s</c>, <c>1m30s</c>, <c>90</c>) into whole seconds.</summary>
-    private static int? ParseDurationSeconds(string? value)
+    [GeneratedRegex(@"\G([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(ms|[u\u00B5\u03BC]s|ns|[hms])", RegexOptions.CultureInvariant)]
+    private static partial Regex StopGracePeriodPart();
+
+    /// <summary>Parses a nonnegative Compose duration or bare whole seconds, rounding up only after summing all parts.</summary>
+    private static int? ParseStopGracePeriodSeconds(string serviceName, string? value)
+    {
+        if (value is null)
+            return null;
+
+        var text = Unquote(value).Trim().ToLowerInvariant();
+        if (text.StartsWith('+'))
+            text = text[1..];
+        if (!text.AsSpan().ContainsAnyExceptInRange('0', '9') &&
+            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var wholeSeconds))
+            return wholeSeconds;
+
+        decimal totalSeconds = 0;
+        var end = 0;
+        for (var part = StopGracePeriodPart().Match(text); part.Success; part = part.NextMatch())
+        {
+            var number = part.Groups[1].ValueSpan;
+            var (secondsPerUnit, unitScale) = part.Groups[2].ValueSpan switch
+            {
+                "h" => (3600m, 0),
+                "m" => (60m, 0),
+                "s" => (1m, 0),
+                "ms" => (0.001m, 3),
+                "us" or "\u00B5s" or "\u03BCs" => (0.000001m, 6),
+                "ns" => (0.000000001m, 9),
+                _ => throw InvalidStopGracePeriod(serviceName),
+            };
+            // With 10 integer digits and at most 18 fractional digits of seconds, decimal sums are exact.
+            var point = number.IndexOf('.');
+            if ((point >= 0 && number[(point + 1)..].TrimEnd('0').Length > 18 - unitScale) ||
+                !decimal.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var magnitude) ||
+                magnitude > int.MaxValue / secondsPerUnit)
+                throw InvalidStopGracePeriod(serviceName);
+
+            totalSeconds += magnitude * secondsPerUnit;
+            if (totalSeconds > int.MaxValue)
+                throw InvalidStopGracePeriod(serviceName);
+            end += part.Length;
+        }
+
+        if (end == 0 || end != text.Length)
+            throw InvalidStopGracePeriod(serviceName);
+        return (int)decimal.Ceiling(totalSeconds);
+    }
+
+    private static ComposeConfigurationException InvalidStopGracePeriod(string serviceName) =>
+        new(UiText.Get("Compose_StopGracePeriodInvalid",
+            "Service '{0}': stop_grace_period must be a nonnegative duration (for example 1.5s or 2500ms) of at most 2147483647 seconds. Use a decimal point and avoid excessive fractional precision.",
+            serviceName));
+
+    /// <summary>Preserves nearest-second rounding and the existing minimum for legacy app health probes.</summary>
+    private static int? ParseLegacyHealthIntervalSeconds(string? value)
     {
         var v = Unquote(value ?? string.Empty).Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(v))

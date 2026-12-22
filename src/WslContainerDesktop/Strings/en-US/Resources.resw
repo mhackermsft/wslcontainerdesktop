@@ -3936,16 +3936,25 @@ Upgrade to {6} first instead? You can repeat the upgrade afterwards to continue 
     <value>ACTIONS</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
+  </data>
+  <data name="Resource_Endpoints_Https.Content" xml:space="preserve">
+    <value>HTTPS</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Open using HTTPS in browser</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Open using HTTPS in browser</value>
   </data>
   <data name="Resource_Endpoints_010.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Copy address</value>
@@ -3963,16 +3972,16 @@ Upgrade to {6} first instead? You can repeat the upgrade afterwards to continue 
     <value>ADDRESS</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_016.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Copy address</value>
@@ -9419,6 +9428,9 @@ Model staging contacts the official Azure model registry and pinned Azure Blob c
   <data name="Compose_ConfigSourceInvalid" xml:space="preserve">
     <value>expected a text content source without file or external</value>
   </data>
+  <data name="Compose_StopGracePeriodInvalid" xml:space="preserve">
+    <value>Service '{0}': stop_grace_period must be a nonnegative duration (for example 1.5s or 2500ms) of at most 2147483647 seconds. Use a decimal point and avoid excessive fractional precision.</value>
+  </data>
   <data name="Root_Audit_Compose_Capability" xml:space="preserve">
     <value> (capability: {0})</value>
   </data>
@@ -11064,7 +11076,18 @@ Oldest read: {1}</value>
   <data name="Automation_ObservationTimedOut" xml:space="preserve"><value>Session monitoring timed out. Automatic actions are waiting for fresh observations.</value></data>
   <data name="Automation_EngineUnavailable" xml:space="preserve"><value>The engine or its settings are unavailable.</value></data>
   <data name="Deployment_NoAvailableName" xml:space="preserve"><value>No available deployment name could be found. Nothing was started.</value></data>
+  <data name="Deployment_NoAvailableVolume" xml:space="preserve"><value>No available volume name could be found. Nothing was started.</value></data>
+  <data name="Deployment_StorageUnknown" xml:space="preserve"><value>Container storage could not be verified. Nothing was started.</value></data>
+  <data name="Deployment_StorageReviewRequired" xml:space="preserve"><value>The deployment's named storage changed or could not be verified. Nothing was started. Review the deployment again.</value></data>
+  <data name="Deployment_StorageCreate" xml:space="preserve"><value>New named volumes: {0}.</value></data>
+  <data name="Deployment_StorageReuse" xml:space="preserve"><value>Existing unattached named volumes to reuse: {0}.</value></data>
+  <data name="Deployment_StorageReviewTitle" xml:space="preserve"><value>Review deployment of {0}</value></data>
+  <data name="Deployment_StorageReviewMessage" xml:space="preserve"><value>Launch as "{0}" with this plan?&#10;&#10;{1}&#10;&#10;Bind mounts may still be shared.</value></data>
+  <data name="Deployment_StorageLaunch" xml:space="preserve"><value>Launch</value></data>
+  <data name="Deployment_ReviewMessage" xml:space="preserve"><value>Launch as "{0}" with these changes?&#10;&#10;{1}&#10;&#10;Bind mounts and other unchanged storage may still be shared.</value></data>
+  <data name="Deployment_ReviewTitle" xml:space="preserve"><value>Review changes to {0}</value></data>
   <data name="Deployment_ProjectNameTaken" xml:space="preserve"><value>A saved Compose project already uses this name. Review the deployment again.</value></data>
+  <data name="Deployment_NoAvailablePort" xml:space="preserve"><value>No available host port could be found. Nothing was started.</value></data>
   <data name="Deployment_ProjectMissing" xml:space="preserve"><value>The deployed project could not be found in saved projects. Refresh before retrying.</value></data>
   <data name="Deployment_ProjectChanged" xml:space="preserve"><value>The saved project changed during removal. Its definition was kept; refresh before retrying.</value></data>
   <data name="Deployment_OllamaIdentityMissing" xml:space="preserve"><value>The new Ollama container could not be identified. No model was downloaded.</value></data>
@@ -11793,6 +11816,7 @@ Processes: {4}</value>
   <data name="Activity_Refresh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Refresh activity across active sessions</value></data>
   <data name="Activity_EventSession" xml:space="preserve"><value>Session: {0}</value></data>
   <data name="Activity_ReadFailed" xml:space="preserve"><value>Activity could not be refreshed: {0}</value></data>
+  <data name="Activity_ClearFailed" xml:space="preserve"><value>Activity could not be cleared. Your history is unchanged; check storage access and try again.</value></data>
   <data name="Activity_EventQueryFailed" xml:space="preserve"><value>WSLC event query failed (exit code {0}).</value></data>
   <data name="Activity_PollStopped" xml:space="preserve"><value>Activity updates stopped: {0}. Select Refresh to try again.</value></data>
   <data name="Activity_LoadingSessions" xml:space="preserve"><value>Loading activity from active sessions…</value></data>
@@ -12015,6 +12039,7 @@ Processes: {4}</value>
   <data name="Shell_SessionCounts" xml:space="preserve"><value>Running containers: {0}/{1}</value></data>
   <data name="Shell_SessionCountsUnknown" xml:space="preserve"><value>Container count unavailable</value></data>
   <data name="Shell_SessionChecked" xml:space="preserve"><value>Last checked: {0}</value></data>
+  <data name="Shell_NavigationToggle" xml:space="preserve"><value>Toggle navigation</value></data>
   <data name="Shell_SessionNeverChecked" xml:space="preserve"><value>No recent observation</value></data>
   <data name="Shell_SessionDetail" xml:space="preserve"><value>{0} · {1}
 {2} · {3}</value></data>

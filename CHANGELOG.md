@@ -42,21 +42,52 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Copying an endpoint address now retains its explicit host port, including port 80.
+
+- Switching the app language now updates activity and session freshness times and the title-bar navigation button's accessible name and tooltip; the Chinese notification help no longer contains untranslated wording.
+
+- Compose shutdown durations with decimal points now import consistently across Windows
+  regional formats. Invalid or out-of-range durations are reported instead of silently
+  selecting a different timeout.
+
+- Fractional Compose shutdown grace periods now round up to whole seconds, so containers
+  receive at least the requested shutdown time.
+
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
+
+- Repeated template deployments choose unused named volumes instead of attaching to an existing
+  volume with the generated name.
+
+- Single-container templates propose independent storage when their requested named volume is
+  already attached, and stop if approved storage changes before launch.
+
+- Template and Compose deployments can keep the same host port for TCP and UDP while still
+  detecting overlapping same-protocol bindings, including equivalent IPv6 addresses.
 
 - Activity no longer labels image deletion, volume, exec, or unknown engine events as successful
   image pulls or engine startups. Activity retains exec events without recording their commands,
   supports actorless prune events, and preserves distinct nanosecond timestamps on replay. Live
   and historical events use WSLC JSON so multiline commands cannot become separate Activity rows.
   Replay replaces matching rows saved at rounded timestamps by older versions instead of duplicating them.
+- Clearing Activity keeps cleared entries from returning after restart, including known entries with
+  engine timestamps ahead of the Windows clock. If the app cannot save the clear marker, it leaves
+  the timeline intact and displays an error. A damaged marker does not discard valid history.
+- Compose containers with custom names now appear under their project when their applied
+  identity and session are known. Older projects without recorded ownership remain standalone
+  until reapplied to the original engine and session.
+- The Containers page groups all verified replicas of an applied Compose service under
+  their project, rather than showing extra replicas under Standalone.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
 - Routine status refreshes no longer repeatedly query Windows notification permissions,
   reducing notification-related background activity while preserving normal alerts.
+- HTTPS-only services can now be opened directly from Endpoints, including on nonstandard ports;
+  the existing Open action still uses HTTP.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
   with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
   unchanged, including values at its nanoCPU boundary.
+- Activity search and category filters now respect the paused timeline; new events appear on resume.
 
 ## [2.5.0] — 2026-12-01
 

@@ -34,6 +34,12 @@ public sealed partial class CombinedSessionActionsViewModel : ObservableObject, 
     private readonly IAiCapabilityService _aiCapabilities;
     private readonly ILogger<CombinedSessionActionsViewModel> _logger;
     private readonly WslcSessionContext _sessionContext;
+    internal Action<Uri> LaunchEndpoint { get; set; } = uri =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = uri.AbsoluteUri,
+            UseShellExecute = true,
+        });
 
     /// <summary>Creates the action model without starting background work.</summary>
     public CombinedSessionActionsViewModel(WslcSessionContainerActions actions, WslcSessionResourceActions resources,
@@ -207,18 +213,14 @@ public sealed partial class CombinedSessionActionsViewModel : ObservableObject, 
     });
 
     /// <summary>Opens a validated TCP endpoint in the user's browser.</summary>
-    public Task OpenEndpointAsync(CombinedSessionRow row) => RunResourceAsync(row, async () =>
+    public Task OpenEndpointAsync(CombinedSessionRow row, bool useHttps = false) => RunResourceAsync(row, async () =>
     {
-        var uri = row.GetEndpointUri() ?? throw new InvalidOperationException(UiText.Get("CombinedSession_InvalidEndpoint",
+        var uri = row.GetEndpointUri(useHttps) ?? throw new InvalidOperationException(UiText.Get("CombinedSession_InvalidEndpoint",
             "The endpoint does not have a usable TCP address."));
         var port = row.Port ?? throw new InvalidOperationException(UiText.Get("CombinedSession_InvalidEndpoint",
             "The endpoint does not have a usable TCP address."));
         await _actions.VerifyEndpointAsync(CaptureContainer(row), port);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = uri.AbsoluteUri,
-            UseShellExecute = true,
-        });
+        LaunchEndpoint(uri);
     });
 
     private static (WslcResourceActionTarget.ResourceKind Kind, string Id) Identify(CombinedSessionRow row)

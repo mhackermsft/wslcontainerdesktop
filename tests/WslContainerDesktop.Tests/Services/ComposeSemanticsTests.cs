@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
 using System.Text.Json;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
@@ -24,6 +25,113 @@ namespace WslContainerDesktop.Tests.Services;
 /// <summary>Covers compose parsing semantics such as interpolation, YAML merges, ports, GPUs, replicas, unsupported resources, and saved schema round-trips.</summary>
 public sealed class ComposeSemanticsTests
 {
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("de-DE")]
+    [InlineData("fr-FR")]
+    public void ShutdownGracePeriodUsesComposeDecimalSyntaxInEveryRegion(string region)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(region);
+            AssertImportedShutdownTimeout("1.5s", 2);
+            AssertImportedShutdownTimeout("2500ms", 3);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Theory]
+    [InlineData("2500ms", 3)]
+    [InlineData("2.001s", 3)]
+    [InlineData("100ms", 1)]
+    [InlineData("2s", 2)]
+    [InlineData("2000ms", 2)]
+    [InlineData("90", 90)]
+    [InlineData("' 1h2m3.25s '", 3724)]
+    [InlineData("1.3s700ms", 2)]
+    [InlineData("1s1ns", 2)]
+    [InlineData("1.000000000000000001s", 2)]
+    [InlineData("0s", 0)]
+    [InlineData("2147483646999ms", int.MaxValue)]
+    [InlineData("+.5s", 1)]
+    [InlineData("1000000us", 1)]
+    public void ShutdownGracePeriodRoundsUpAndPersistsTheEngineTimeout(string duration, int seconds) =>
+        AssertImportedShutdownTimeout(duration, seconds);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("    stop_grace_period: null")]
+    public void OmittedOrNullShutdownGracePeriodUsesTheEngineDefault(string field)
+    {
+        var service = Assert.Single(ShutdownProject(field).Services);
+        Assert.Null(service.StopGracePeriodSeconds);
+        Assert.Null(service.Options.StopTimeoutSeconds);
+        Assert.DoesNotContain("--stop-timeout", service.Options.ToCreateArguments());
+    }
+
+    [Theory]
+    [InlineData("'1,5s'")]
+    [InlineData("'2s-private-value'")]
+    [InlineData("'2s500'")]
+    [InlineData("''")]
+    [InlineData("-1s")]
+    [InlineData("2147483648")]
+    [InlineData("2147483647s1ns")]
+    [InlineData("999999999999999999999999999999999999h")]
+    [InlineData("1.0000000000000000001s")]
+    public void InvalidShutdownGracePeriodDoesNotSilentlyChooseAShorterTimeout(string duration)
+    {
+        var error = Assert.Throws<ComposeConfigurationException>(() =>
+            ShutdownProject($"    stop_grace_period: {duration}"));
+        Assert.Contains("stop_grace_period", error.Message);
+        Assert.DoesNotContain("private-value", error.Message);
+    }
+
+    [Theory]
+    [InlineData("      interval: 2500ms", "2500ms", 2)]
+    [InlineData("", null, 30)]
+    public void ShutdownParsingDoesNotChangeLegacyHealthInterval(
+        string intervalField, string? nativeInterval, int legacySeconds)
+    {
+        var service = Assert.Single(ComposeImporter.ParseProject($$"""
+            services:
+              web:
+                image: nginx:alpine
+                stop_grace_period: 2500ms
+                healthcheck:
+                  test: ["CMD", "true"]
+            {{intervalField}}
+            """).Services);
+        Assert.Equal(legacySeconds, service.Health?.IntervalSeconds);
+        Assert.Equal(nativeInterval, service.Options.Health?.Interval);
+    }
+
+    private static ComposeProject ShutdownProject(string field) => ComposeImporter.ParseProject($$"""
+        name: graceful-web
+        services:
+          web:
+            image: nginx:alpine
+            stop_signal: SIGQUIT
+        {{field}}
+        """);
+
+    private static void AssertImportedShutdownTimeout(string duration, int seconds)
+    {
+        var project = ShutdownProject($"    stop_grace_period: {duration}");
+        var restored = JsonSerializer.Deserialize<ComposeProject>(JsonSerializer.Serialize(project))!;
+        var service = Assert.Single(restored.Services);
+        Assert.Equal(seconds, service.StopGracePeriodSeconds);
+        Assert.Equal(seconds, service.Options.StopTimeoutSeconds);
+        var arguments = service.Options.ToCreateArguments();
+        var timeoutIndex = arguments.IndexOf("--stop-timeout");
+        Assert.True(timeoutIndex >= 0);
+        Assert.Equal(seconds.ToString(CultureInfo.InvariantCulture), arguments[timeoutIndex + 1]);
+    }
+
     [Theory]
     [InlineData("", 1)]
     [InlineData("scale: 0", 0)]

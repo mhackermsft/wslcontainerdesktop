@@ -48,6 +48,6 @@ public interface IActivityLog
     /// <summary>Records a batch of engine events with one durable write.</summary>
     void RecordEngineEvents(IReadOnlyList<EngineEvent> events);
 
-    /// <summary>Clears the entire timeline (and the persisted file).</summary>
+    /// <summary>Clears the timeline after its durable boundary is saved; throws on save failure.</summary>
     void Clear();
 }

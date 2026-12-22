@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Collections.ObjectModel;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WslContainerDesktop.Models;
@@ -33,9 +34,35 @@ namespace WslContainerDesktop.Services;
 public sealed class ActivityLog : IActivityLog
 {
     private const int MaxEvents = 500;
+    private const int MaxClearedFutureEvents = 10000;
+    private const int MaxClearFileBytes = MaxClearedFutureEvents * 1024;
 
     private readonly string _settingsDirectory;
     private readonly string _activityFile;
+    private readonly string _clearFile;
+    private readonly Func<DateTimeOffset> _utcNow;
+    private DateTimeOffset? _clearedAt;
+    private List<ClearedIdentity> _clearedFutureEvents = [];
+
+    // Retain only digests and timing/equivalence metadata, never cleared event evidence.
+    private sealed record ClearedIdentity
+    {
+        public required string IdFingerprint { get; init; }
+        public required DateTimeOffset Timestamp { get; init; }
+        public int NanosecondRemainder { get; init; }
+        public string? SourceFingerprint { get; init; }
+        public string? LegacyFingerprint { get; init; }
+        public string? StopFingerprint { get; init; }
+        public ExitPairKind StopKind { get; init; }
+    }
+
+    private enum ExitPairKind { None, Die, BareStop }
+
+    private sealed class ClearState
+    {
+        public DateTimeOffset? ClearedAt { get; set; }
+        public List<ClearedIdentity>? ClearedFutureEvents { get; set; }
+    }
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -72,7 +99,7 @@ public sealed class ActivityLog : IActivityLog
     }
 
     internal ActivityLog(StatusMonitor monitor, IEngineEventStream events, ILogger<ActivityLog> logger,
-        WslcSessionContext sessionContext, string settingsDirectory)
+        WslcSessionContext sessionContext, string settingsDirectory, Func<DateTimeOffset>? utcNow = null)
     {
         _monitor = monitor;
         _events = events;
@@ -80,6 +107,8 @@ public sealed class ActivityLog : IActivityLog
         _sessionContext = sessionContext;
         _settingsDirectory = settingsDirectory;
         _activityFile = Path.Combine(settingsDirectory, "activity.json");
+        _clearFile = Path.Combine(settingsDirectory, "activity-clear.json");
+        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
         Load();
     }
 
@@ -140,7 +169,8 @@ public sealed class ActivityLog : IActivityLog
 
     private void RecordOnDispatcher(ActivityEvent evt)
     {
-        if (ActivityEventBatch.Insert(Events, evt, MaxEvents))
+        if (IsAfterClear(evt.Timestamp, evt.NanosecondRemainder) && !WasCleared(evt) &&
+            ActivityEventBatch.Insert(Events, evt, MaxEvents))
             Persist();
     }
 
@@ -204,7 +234,8 @@ public sealed class ActivityLog : IActivityLog
 
     private void RecordEngineEventsOnDispatcher(IReadOnlyList<EngineEvent> events)
     {
-        if (ActivityEventBatch.Apply(Events, events, MaxEvents))
+        if (ActivityEventBatch.Apply(Events,
+            events.Where(evt => IsAfterClear(evt.Timestamp, evt.NanosecondRemainder) && !WasCleared(evt)).ToArray(), MaxEvents))
             Persist();
     }
 
@@ -213,9 +244,99 @@ public sealed class ActivityLog : IActivityLog
     /// </summary>
     public void Clear()
     {
+        var now = _utcNow();
+        var cutoff = _clearedAt is { } previous && previous > now ? previous : now;
+        // Keep the adjacent tick so legacy rounding cannot make a cleared event look new.
+        var oldestIdentityTicks = cutoff.UtcTicks - 1;
+        var cleared = _clearedFutureEvents.Where(evt => evt.Timestamp.UtcTicks >= oldestIdentityTicks)
+            .Concat(Events.Where(evt => evt.Timestamp.UtcTicks >= oldestIdentityTicks).Select(ClearIdentity))
+            .DistinctBy(evt => evt.IdFingerprint).Take(MaxClearedFutureEvents + 1).ToList();
+        if (cleared.Count > MaxClearedFutureEvents)
+            throw new IOException("Too many future-dated activity entries to safely clear.");
+        PersistClearBoundary(cutoff, cleared);
+        _clearedAt = cutoff;
+        _clearedFutureEvents = cleared;
         Events.Clear();
         Persist();
     }
+
+    private bool IsAfterClear(DateTimeOffset timestamp, int nanosecondRemainder) =>
+        _clearedAt is null || timestamp > _clearedAt ||
+        (timestamp == _clearedAt && nanosecondRemainder > 0);
+
+    private bool WasCleared(ActivityEvent evt)
+    {
+        if (_clearedFutureEvents.Count == 0)
+            return false;
+        var id = Fingerprint(evt.Id);
+        var source = SourceFingerprint(evt.SourceEventKey, evt.SessionOwner);
+        return _clearedFutureEvents.Any(entry => entry.IdFingerprint == id ||
+            (source is not null && entry.SourceFingerprint == source));
+    }
+
+    private bool WasCleared(EngineEvent evt)
+    {
+        if (_clearedFutureEvents.Count == 0)
+            return false;
+        var source = SourceFingerprint(evt.StableKey, evt.SessionOwner);
+        var legacy = LegacyFingerprint(evt.Type, evt.Action, evt.ActorId, evt.Attributes, evt.SessionOwner);
+        var stop = StopFingerprint(evt.Type, evt.ActorId, evt.SessionOwner);
+        var stopKind = StopKind(evt.Type, evt.Action, evt.Attributes);
+        return _clearedFutureEvents.Any(entry =>
+            (source is not null && entry.SourceFingerprint == source) ||
+            (legacy is not null && entry.LegacyFingerprint == legacy &&
+                ((entry.Timestamp == evt.Timestamp && entry.NanosecondRemainder == evt.NanosecondRemainder) ||
+                 (entry.NanosecondRemainder == 0 && entry.Timestamp.UtcTicks == ActivityEventBatch.RoundedLegacyTicks(evt)))) ||
+            (stop is not null && entry.StopFingerprint == stop &&
+                ((entry.StopKind == ExitPairKind.Die && stopKind == ExitPairKind.BareStop) ||
+                 (entry.StopKind == ExitPairKind.BareStop && stopKind == ExitPairKind.Die)) &&
+                (entry.Timestamp - evt.Timestamp).Duration() <= EngineEventActivity.StopDieWindow));
+    }
+
+    private static ClearedIdentity ClearIdentity(ActivityEvent evt)
+    {
+        var stopKind = StopKind(evt.SourceType, evt.SourceAction, evt.Attributes);
+        var stopFingerprint = stopKind == ExitPairKind.None
+            ? null : StopFingerprint(evt.SourceType, evt.ActorId, evt.SessionOwner);
+        return new()
+        {
+            IdFingerprint = Fingerprint(evt.Id),
+            Timestamp = evt.Timestamp,
+            NanosecondRemainder = evt.NanosecondRemainder,
+            SourceFingerprint = SourceFingerprint(evt.SourceEventKey, evt.SessionOwner),
+            LegacyFingerprint = evt.SourceEventKey is { Length: > 0 } key && key[0] != '{'
+                ? LegacyFingerprint(evt.SourceType, evt.SourceAction, evt.ActorId, evt.Attributes, evt.SessionOwner) : null,
+            StopFingerprint = stopFingerprint,
+            StopKind = stopFingerprint is null ? ExitPairKind.None : stopKind,
+        };
+    }
+
+    private static string Fingerprint<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+
+    private static string? OwnerIdentity(AutomationSessionOwner? owner) =>
+        owner is null ? null : Fingerprint(new { Path = owner.ExecutablePath.ToUpperInvariant(), owner.SessionName });
+
+    private static string? SourceFingerprint(string? key, AutomationSessionOwner? owner) =>
+        string.IsNullOrEmpty(key) || owner is { IsValid: false } ? null :
+            Fingerprint(new { Owner = OwnerIdentity(owner), Key = key });
+
+    private static string? LegacyFingerprint(string? type, string? action, string? actor,
+        IReadOnlyDictionary<string, string>? attributes, AutomationSessionOwner? owner) =>
+        attributes is null || owner is { IsValid: false } ? null : Fingerprint(new
+        {
+            Owner = OwnerIdentity(owner), Type = type, Action = action, Actor = actor,
+            Attributes = attributes.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+        });
+
+    private static string? StopFingerprint(string? type, string? actor, AutomationSessionOwner? owner) =>
+        !string.Equals(type, "container", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(actor) ||
+        owner is { IsValid: false } ? null : Fingerprint(new { Owner = OwnerIdentity(owner), Actor = actor });
+
+    private static ExitPairKind StopKind(string? type, string? action, IReadOnlyDictionary<string, string>? attributes) =>
+        !string.Equals(type, "container", StringComparison.OrdinalIgnoreCase) ? ExitPairKind.None :
+        string.Equals(action, "die", StringComparison.OrdinalIgnoreCase) ? ExitPairKind.Die :
+        string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase) && attributes?.ContainsKey("exitCode") != true
+            ? ExitPairKind.BareStop : ExitPairKind.None;
 
     private void OnEngineEventReceived(object? sender, EngineEvent e) => RecordEngineEvent(e);
 
@@ -435,6 +556,43 @@ public sealed class ActivityLog : IActivityLog
     {
         try
         {
+            if (File.Exists(_clearFile))
+            {
+                using var stream = new FileStream(_clearFile, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (stream.Length > MaxClearFileBytes)
+                    throw new JsonException("Activity clear state is too large.");
+                using var reader = new StreamReader(stream);
+                var json = reader.ReadToEnd();
+                using var document = JsonDocument.Parse(json);
+                if (document.RootElement.ValueKind == JsonValueKind.String)
+                    _clearedAt = document.RootElement.GetDateTimeOffset();
+                else
+                {
+                    if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                        !document.RootElement.TryGetProperty(nameof(ClearState.ClearedFutureEvents), out var identities) ||
+                        identities.ValueKind != JsonValueKind.Array ||
+                        identities.GetArrayLength() > MaxClearedFutureEvents)
+                        throw new JsonException("Invalid activity clear state.");
+                    var state = JsonSerializer.Deserialize<ClearState>(json, SerializerOptions);
+                    if (state?.ClearedAt is null || state.ClearedFutureEvents is null ||
+                        state.ClearedFutureEvents.Any(evt => evt is null || !ValidFingerprint(evt.IdFingerprint) ||
+                            evt.NanosecondRemainder is < 0 or > 99 || !Enum.IsDefined(evt.StopKind) ||
+                            !ValidOptionalFingerprint(evt.SourceFingerprint) ||
+                            !ValidOptionalFingerprint(evt.LegacyFingerprint) ||
+                            !ValidOptionalFingerprint(evt.StopFingerprint) ||
+                            (evt.StopKind != ExitPairKind.None && evt.StopFingerprint is null)))
+                        throw new JsonException("Invalid activity clear state.");
+                    _clearedAt = state.ClearedAt;
+                    _clearedFutureEvents = state.ClearedFutureEvents;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load activity clear boundary from {Path}.", _clearFile);
+        }
+        try
+        {
             if (!File.Exists(_activityFile))
             {
                 return;
@@ -449,7 +607,8 @@ public sealed class ActivityLog : IActivityLog
 
             // Stored newest-first. Sort anyway (stable, so equal times keep their order) to repair
             // files written before events were inserted by time.
-            foreach (var evt in loaded.Where(e => e is not null).OrderByDescending(e => e.Timestamp)
+            foreach (var evt in loaded.Where(e => e is not null && IsAfterClear(e.Timestamp, e.NanosecondRemainder) && !WasCleared(e))
+                .OrderByDescending(e => e.Timestamp)
                 .ThenByDescending(e => e.NanosecondRemainder).Take(MaxEvents))
             {
                 Events.Add(evt);
@@ -458,6 +617,31 @@ public sealed class ActivityLog : IActivityLog
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load activity log from {Path}; starting empty.", _activityFile);
+        }
+    }
+
+    private static bool ValidFingerprint(string? value) =>
+        value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+
+    private static bool ValidOptionalFingerprint(string? value) => value is null || ValidFingerprint(value);
+
+    private void PersistClearBoundary(DateTimeOffset cutoff, List<ClearedIdentity> cleared)
+    {
+        try
+        {
+            Directory.CreateDirectory(_settingsDirectory);
+            var temporary = _clearFile + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(new ClearState
+            {
+                ClearedAt = cutoff,
+                ClearedFutureEvents = cleared,
+            }, SerializerOptions));
+            File.Move(temporary, _clearFile, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save activity clear boundary to {Path}.", _clearFile);
+            throw new IOException("Failed to save the activity clear boundary.", ex);
         }
     }
 

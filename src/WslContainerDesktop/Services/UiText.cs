@@ -32,6 +32,10 @@ public static class UiText
     private static Dictionary<string, List<(string Property, string Key)>> _properties = new(StringComparer.Ordinal);
     internal static string LanguageTag { get; private set; } = "en-US";
 
+    /// <summary>Formats an instant in the user's local time using the effective application language.</summary>
+    public static string FormatLocalTime(DateTimeOffset value, string format) =>
+        value.ToLocalTime().ToString(format, CultureInfo.GetCultureInfo(LanguageTag));
+
     /// <summary>Raised on the UI thread after resource contexts have changed.</summary>
     public static event EventHandler? LanguageChanged;
 

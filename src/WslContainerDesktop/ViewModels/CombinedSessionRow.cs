@@ -99,8 +99,8 @@ public sealed class CombinedSessionRow : ObservableObject
     public bool CanOpenEndpoint => CanManage && Container!.State == ContainerState.Running &&
         Port is { ContainerPort: > 0 and <= 65535 } && GetEndpointUri() is not null;
 
-    /// <summary>Builds a browser URL only from a valid reported IP address and port.</summary>
-    public Uri? GetEndpointUri()
+    /// <summary>Builds an HTTP or HTTPS browser URL only from a valid reported IP address and port.</summary>
+    public Uri? GetEndpointUri(bool useHttps = false)
     {
         if (Port is not { Protocol: 6, HostPort: > 0 and <= 65535 })
             return null;
@@ -111,7 +111,7 @@ public sealed class CombinedSessionRow : ObservableObject
             return null;
         try
         {
-            return new UriBuilder(Uri.UriSchemeHttp, host, Port.HostPort).Uri;
+            return new UriBuilder(useHttps ? Uri.UriSchemeHttps : Uri.UriSchemeHttp, host, Port.HostPort).Uri;
         }
         catch (UriFormatException)
         {
