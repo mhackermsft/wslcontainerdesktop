@@ -310,6 +310,7 @@ public sealed class AssistantToolsetContractTests
         // What the user is shown, before they approve anything.
         Assert.Contains("sqlserver-2", plan.Summary);
         Assert.Contains("sqlserver-2", plan.Details);
+        Assert.Contains("sqlserver-data-2:/var/opt/mssql", plan.Details);
 
         await plan.ExecuteAsync(CancellationToken.None);
 

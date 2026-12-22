@@ -233,13 +233,27 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
     {
         if (adjustment.GeneratedVolumes.Count > 0)
         {
-            var existing = await ListVolumeNamesAsync(ct).ConfigureAwait(false);
+            HashSet<string> existing;
+            try
+            {
+                existing = await ListVolumeNamesAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException
+                or IOException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
+            {
+                throw StorageReviewRequired(ex);
+            }
+
             if (adjustment.GeneratedVolumes.Overlaps(existing))
-                throw new InvalidOperationException(UiText.Get("Deployment_StorageReviewRequired",
-                    "The proposed volume is now in use. Nothing was started. Review the deployment again."));
+                throw StorageReviewRequired();
         }
         return await wslc.RunContainerAsync(options, ct).ConfigureAwait(false);
     }
+
+    private static InvalidOperationException StorageReviewRequired(Exception? inner = null) => new(UiText.Get(
+        "Deployment_StorageReviewRequired",
+        "The deployment's named storage changed or could not be verified. Nothing was started. Review the deployment again."),
+        inner);
 
     private async Task<HashSet<string>> ListVolumeNamesAsync(CancellationToken ct) =>
         (await wslc.ListVolumesAsync(ct).ConfigureAwait(false)).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);

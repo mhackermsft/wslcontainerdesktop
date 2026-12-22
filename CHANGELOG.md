@@ -42,7 +42,6 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
-- Repeat template launches avoid existing numbered volumes and recheck proposed new volumes before starting.
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 

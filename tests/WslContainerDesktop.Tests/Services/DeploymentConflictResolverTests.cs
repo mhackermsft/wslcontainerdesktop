@@ -218,12 +218,13 @@ public class DeploymentConflictResolverTests
     {
         var reads = 0;
         var ran = false;
+        var inventoryError = new InvalidOperationException("engine down");
         var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
         {
             nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("db")]),
             nameof(IWslcService.ListVolumesAsync) => ++reads == 1
                 ? Task.FromResult<IReadOnlyList<VolumeInfo>>([])
-                : unavailable ? Task.FromException<IReadOnlyList<VolumeInfo>>(new InvalidOperationException("engine down"))
+                : unavailable ? Task.FromException<IReadOnlyList<VolumeInfo>>(inventoryError)
                 : Task.FromResult<IReadOnlyList<VolumeInfo>>([new() { Name = "data-2" }]),
             nameof(IWslcService.RunContainerAsync) => Run(),
             _ => throw new InvalidOperationException(method.Name),
@@ -232,8 +233,34 @@ public class DeploymentConflictResolverTests
         var options = new RunContainerOptions { Image = "img", Name = "db", Volumes = { "data:/data" } };
         var adjustment = await resolver.ResolveAsync(options);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.RunResolvedAsync(options, adjustment));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.RunResolvedAsync(options, adjustment));
+        Assert.Equal(UiText.Get("Deployment_StorageReviewRequired",
+            "The deployment's named storage changed or could not be verified. Nothing was started. Review the deployment again."),
+            error.Message);
+        Assert.Same(unavailable ? inventoryError : null, error.InnerException);
         Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task CancelledVolumeRecheckDoesNotRunOrTurnCancellationIntoAReviewError()
+    {
+        using var cts = new CancellationTokenSource();
+        var reads = 0;
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, args) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("db")]),
+            nameof(IWslcService.ListVolumesAsync) => ++reads == 1
+                ? Task.FromResult<IReadOnlyList<VolumeInfo>>([])
+                : Task.FromCanceled<IReadOnlyList<VolumeInfo>>((CancellationToken)args[0]!),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var options = new RunContainerOptions { Image = "img", Name = "db", Volumes = { "data:/data" } };
+        var adjustment = await resolver.ResolveAsync(options);
+        cts.Cancel();
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => resolver.RunResolvedAsync(options, adjustment, cts.Token));
+        Assert.Equal(cts.Token, error.CancellationToken);
     }
 
     /// <summary>A host path is the user's explicit decision about where data lives.</summary>
