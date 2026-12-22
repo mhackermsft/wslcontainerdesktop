@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Globalization;
+using System.Net;
 using WslContainerDesktop.Models;
 
 namespace WslContainerDesktop.Services;
@@ -166,7 +167,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
             }
         }
 
-        var takenPorts = new HashSet<int>(containers.SelectMany(PublishedHostPorts));
+        var takenPorts = containers.SelectMany(PublishedHostPorts).ToList();
         foreach (var service in project.Services)
         {
             RemapPorts(service.Options, takenPorts, notes);
@@ -187,7 +188,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
 
         var takenNames = new HashSet<string>(
             inventory.Select(c => Normalize(c.Name)).Where(n => n.Length > 0), StringComparer.OrdinalIgnoreCase);
-        var takenPorts = new HashSet<int>(inventory.SelectMany(PublishedHostPorts));
+        var takenPorts = inventory.SelectMany(PublishedHostPorts).ToList();
 
         var notes = new List<DeploymentAdjustmentNote>();
         var originalName = options.Name;
@@ -217,24 +218,29 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
     private static DeploymentAdjustment Adjustment(string? originalName, string? name, List<DeploymentAdjustmentNote> notes) =>
         new(originalName, name, notes.Select(note => note.EnglishText).ToArray()) { DisplayNotes = notes.ToArray() };
 
-    private static void RemapPorts(RunContainerOptions options, HashSet<int> takenPorts, List<DeploymentAdjustmentNote> notes)
+    private sealed record HostBinding(int Port, string Address, string Protocol);
+
+    private static void RemapPorts(RunContainerOptions options, List<HostBinding> takenPorts, List<DeploymentAdjustmentNote> notes)
     {
         for (var i = 0; i < options.PortMappings.Count; i++)
         {
             if (!TrySplitPort(options.PortMappings[i], out var prefix, out var hostPort, out var rest))
                 continue;
-            if (!takenPorts.Contains(hostPort))
+            if (hostPort == 0)
+                continue;
+            var binding = new HostBinding(hostPort, prefix.Length == 0 ? string.Empty : prefix[..^1], PortProtocol(rest));
+            if (!takenPorts.Any(other => Conflicts(binding, other)))
             {
-                // Claim it so two mappings in the same deployment cannot land on one port.
-                takenPorts.Add(hostPort);
+                takenPorts.Add(binding);
                 continue;
             }
 
-            var free = NextFreePort(hostPort, takenPorts);
+            var free = NextFreePort(binding, takenPorts);
             if (free is null)
-                continue;
+                throw new InvalidOperationException(UiText.Get("Deployment_NoAvailablePort",
+                    "No available host port could be found. Nothing was started."));
 
-            takenPorts.Add(free.Value);
+            takenPorts.Add(binding with { Port = free.Value });
             options.PortMappings[i] = $"{prefix}{free.Value.ToString(CultureInfo.InvariantCulture)}{rest}";
             notes.Add(new("Deployment_PortRemapped", "published on host port {0} instead of {1}",
                 "The host port is {0} instead of {1}.", free.Value, hostPort));
@@ -283,25 +289,52 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
             "No available deployment name could be found. Nothing was started."));
     }
 
-    private static int? NextFreePort(int start, HashSet<int> taken)
+    private static int? NextFreePort(HostBinding binding, List<HostBinding> taken)
     {
-        for (var port = start + 1; port < 65536 && port < start + MaxAttempts; port++)
+        for (var port = binding.Port + 1; port < 65536 && port < binding.Port + MaxAttempts; port++)
         {
-            if (!taken.Contains(port))
+            if (!taken.Any(other => Conflicts(binding with { Port = port }, other)))
                 return port;
         }
 
         return null;
     }
 
-    private static IEnumerable<int> PublishedHostPorts(ContainerInfo container)
+    private static bool Conflicts(HostBinding a, HostBinding b) =>
+        a.Port == b.Port &&
+        (a.Protocol == b.Protocol || a.Protocol == "unknown" || b.Protocol == "unknown") &&
+        PublishedAddressesOverlap(a.Address, b.Address);
+
+    internal static bool PublishedAddressesOverlap(string? a, string? b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
+            return true;
+        a = a.Trim().Trim('[', ']');
+        b = b.Trim().Trim('[', ']');
+        IPAddress.TryParse(a, out var ipA);
+        IPAddress.TryParse(b, out var ipB);
+        return IsWildcard(ipA) || IsWildcard(ipB) ||
+            (ipA is not null && ipB is not null ? ipA.Equals(ipB) : a.Equals(b, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsWildcard(IPAddress? address) =>
+        IPAddress.Any.Equals(address) || IPAddress.IPv6Any.Equals(address);
+
+    private static string PortProtocol(string rest)
+    {
+        var slash = rest.LastIndexOf('/');
+        return slash < 0 ? "tcp" : rest[(slash + 1)..].ToLowerInvariant();
+    }
+
+    private static IEnumerable<HostBinding> PublishedHostPorts(ContainerInfo container)
     {
         // PortsKnown false means inspect could not resolve them; treat unknown as "not proven free"
         // by simply contributing nothing, since inventing a clash would move ports needlessly.
         foreach (var mapping in container.Ports)
         {
             if (mapping.HostPort > 0)
-                yield return mapping.HostPort;
+                yield return new(mapping.HostPort, mapping.BindingAddress ?? string.Empty,
+                    mapping.Protocol switch { 6 => "tcp", 17 => "udp", _ => "unknown" });
         }
     }
 

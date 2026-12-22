@@ -11064,6 +11064,7 @@ Oldest read: {1}</value>
   <data name="Automation_ObservationTimedOut" xml:space="preserve"><value>Session monitoring timed out. Automatic actions are waiting for fresh observations.</value></data>
   <data name="Automation_EngineUnavailable" xml:space="preserve"><value>The engine or its settings are unavailable.</value></data>
   <data name="Deployment_NoAvailableName" xml:space="preserve"><value>No available deployment name could be found. Nothing was started.</value></data>
+  <data name="Deployment_NoAvailablePort" xml:space="preserve"><value>No available host port could be found. Nothing was started.</value></data>
   <data name="Deployment_ProjectNameTaken" xml:space="preserve"><value>A saved Compose project already uses this name. Review the deployment again.</value></data>
   <data name="Deployment_ProjectMissing" xml:space="preserve"><value>The deployed project could not be found in saved projects. Refresh before retrying.</value></data>
   <data name="Deployment_ProjectChanged" xml:space="preserve"><value>The saved project changed during removal. Its definition was kept; refresh before retrying.</value></data>

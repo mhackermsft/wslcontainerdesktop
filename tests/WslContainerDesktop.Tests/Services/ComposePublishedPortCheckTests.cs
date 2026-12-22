@@ -61,4 +61,18 @@ public sealed class ComposePublishedPortCheckTests
     [Fact]
     public void NewInstanceWithoutAContainer_ConflictsWithAnyUserOfThePort() =>
         Assert.NotNull(ComposeProjectSupervisor.ValidatePublishedPorts(Plan(null), [Running(FullId[..12], 8082)]));
+
+    [Theory]
+    [InlineData("0:0:0:0:0:0:0:0", "[::1]:8082:80", true)]
+    [InlineData("2001:0db8:0:0:0:0:0:1", "[2001:db8::1]:8082:80", true)]
+    [InlineData("127.0.0.2", "127.0.0.1:8082:80", false)]
+    public void ReviewUsesAddressOverlapSemantics(string occupiedAddress, string mapping, bool conflict)
+    {
+        var container = Running(FullId[..12], 8082);
+        container.Ports[0].BindingAddress = occupiedAddress;
+        var plan = Plan(null);
+        plan.Services[0].Service.Options.PortMappings[0] = mapping;
+
+        Assert.Equal(conflict, ComposeProjectSupervisor.ValidatePublishedPorts(plan, [container]) is not null);
+    }
 }

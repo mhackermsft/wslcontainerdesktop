@@ -489,8 +489,7 @@ public sealed partial class ComposeProjectSupervisor
             var port = int.Parse(match.Groups["port"].Value, System.Globalization.CultureInfo.InvariantCulture);
             var protocol = match.Groups["protocol"].Success ? match.Groups["protocol"].Value : "tcp";
             if (port == 0) continue;
-            bool Overlap(string? other) => string.IsNullOrEmpty(host) || host is "0.0.0.0" or "::" ||
-                string.IsNullOrEmpty(other) || other is "0.0.0.0" or "::" || host == other.Trim('[', ']');
+            bool Overlap(string? other) => DeploymentConflictResolver.PublishedAddressesOverlap(host, other);
             if (ports.Any(p => p.Port == port && p.Protocol == protocol && Overlap(p.Host)))
                 return "Selected instances have conflicting published host bindings.";
             // The instance's own container is not a conflict. Inventory lists 12-character short IDs
