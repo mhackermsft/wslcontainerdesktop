@@ -42,8 +42,6 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
-- Activity search and category filters now respect the paused timeline; new events appear on resume.
-
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 
@@ -57,6 +55,7 @@ where the signed MSIX and installation steps live.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
   with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
   unchanged, including values at its nanoCPU boundary.
+- Activity search and category filters now respect the paused timeline; new events appear on resume.
 
 ## [2.5.0] — 2026-12-01
 
