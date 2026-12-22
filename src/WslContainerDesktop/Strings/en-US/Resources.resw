@@ -3936,16 +3936,25 @@ Upgrade to {6} first instead? You can repeat the upgrade afterwards to continue 
     <value>ACTIONS</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
+  </data>
+  <data name="Resource_Endpoints_Https.Content" xml:space="preserve">
+    <value>HTTPS</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Open using HTTPS in browser</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Open using HTTPS in browser</value>
   </data>
   <data name="Resource_Endpoints_010.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Copy address</value>
@@ -3963,16 +3972,16 @@ Upgrade to {6} first instead? You can repeat the upgrade afterwards to continue 
     <value>ADDRESS</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open in browser</value>
+    <value>Open using HTTP in browser</value>
   </data>
   <data name="Resource_Endpoints_016.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Copy address</value>

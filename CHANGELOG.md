@@ -57,6 +57,8 @@ where the signed MSIX and installation steps live.
   the timeline intact and displays an error. A damaged marker does not discard valid history.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
+- HTTPS-only services can now be opened directly from Endpoints, including on nonstandard ports;
+  the existing Open action still uses HTTP.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
   with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
   unchanged, including values at its nanoCPU boundary.

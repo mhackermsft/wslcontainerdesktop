@@ -38,10 +38,10 @@ public sealed partial class EndpointsPage : Page
     public PortsViewModel ViewModel { get; }
 
     private void TableRoot_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ResourceGridLayout.UpdateTable(HeaderBorder, EndpointsList, e.NewSize.Width, 720);
+        ResourceGridLayout.UpdateTable(HeaderBorder, EndpointsList, e.NewSize.Width, 800);
 
     private void RowRoot_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ResourceGridLayout.UpdateRow((Grid)sender, TableRoot.ActualWidth >= 720);
+        ResourceGridLayout.UpdateRow((Grid)sender, TableRoot.ActualWidth >= 800);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -69,6 +69,15 @@ public sealed partial class EndpointsPage : Page
             ViewModel.CopyCommand.Execute(row);
         }
     }
+
+    private void OpenHttps_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row)
+        {
+            ViewModel.OpenHttpsCommand.Execute(row);
+        }
+    }
+
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         UiText.LanguageChanged -= OnUiLanguageChanged;
