@@ -51,7 +51,10 @@ public static class AiConversationContext
     /// <param name="settings">The current application settings.</param>
     /// <param name="kind">The configured assistant provider.</param>
     /// <returns>An immutable configuration that can be compared after asynchronous work.</returns>
-    public static AiChatConfiguration Capture(ISettingsService settings, AiProviderKind kind) => kind switch
+    public static AiChatConfiguration Capture(ISettingsService settings, AiProviderKind kind) =>
+        Capture(settings, kind, FindAutomaticCopilotCli);
+
+    internal static AiChatConfiguration Capture(ISettingsService settings, AiProviderKind kind, Func<string?> findAutomaticCopilotCli) => kind switch
     {
         AiProviderKind.OpenAi => new(kind, Endpoint(settings.AiOpenAiEndpoint, OpenAiProvider.DefaultEndpoint),
             settings.AiOpenAiModel.Trim()),
@@ -61,12 +64,28 @@ public static class AiConversationContext
             settings.AiAzureOpenAiDeployment.Trim()),
         AiProviderKind.Ollama => new(kind, Endpoint(settings.AiOllamaEndpoint, "http://localhost:11434"),
             settings.AiOllamaModel.Trim()),
-        AiProviderKind.GitHubCopilot => new(kind, "github-copilot", settings.AiGitHubCopilotModel.Trim())
-        {
-            CopilotCliPath = settings.AiGitHubCopilotCliPath?.Trim() ?? string.Empty,
-        },
+        AiProviderKind.GitHubCopilot => CaptureCopilot(settings, findAutomaticCopilotCli),
         _ => throw new InvalidOperationException("Choose an assistant provider before starting a conversation."),
     };
+
+    private static AiChatConfiguration CaptureCopilot(ISettingsService settings, Func<string?> findAutomaticCopilotCli)
+    {
+        var configured = settings.AiGitHubCopilotCliPath?.Trim() ?? string.Empty;
+        return new(AiProviderKind.GitHubCopilot, "github-copilot", settings.AiGitHubCopilotModel.Trim())
+        {
+            CopilotCliPath = configured.Length == 0 ? findAutomaticCopilotCli() ?? string.Empty : configured,
+        };
+    }
+
+    private static string? FindAutomaticCopilotCli()
+    {
+#if WINDOWS
+        return CopilotCliLocator.Resolve(null);
+#else
+        // The portable test target does not include the Windows-only CLI integration.
+        return null;
+#endif
+    }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<AiChatConfiguration,
         (int Bytes, DateTimeOffset Expires)> ObservedLimits = new();

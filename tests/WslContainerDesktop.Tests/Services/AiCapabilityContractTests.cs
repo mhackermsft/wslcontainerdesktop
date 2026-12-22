@@ -42,6 +42,29 @@ public sealed class AiCapabilityContractTests
         Assert.NotEqual(first, second);
     }
 
+    [Fact]
+    public async Task AutomaticCopilotRuntimeChangesDiscardOldCapabilityEvidence()
+    {
+        var h = new AiContractHarness();
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = "";
+        var first = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot, () => @"C:\first\copilot.exe");
+        var second = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot, () => @"C:\second\copilot.exe");
+        var missing = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot, () => null);
+
+        Assert.Equal(@"C:\first\copilot.exe", first.CopilotCliPath);
+        Assert.Equal(@"C:\second\copilot.exe", second.CopilotCliPath);
+        Assert.Equal("", missing.CopilotCliPath);
+        Assert.NotEqual(first, second);
+        Assert.NotEqual(second, missing);
+
+        var observer = new FakeObserver { Kind = AiProviderKind.GitHubCopilot };
+        var service = new AiCapabilityService([observer], new AiContractHarness.Credentials());
+        Assert.True((await service.GetAsync(first, true)).CanUseTools);
+        Assert.False(service.GetCached(second).CanUseTools);
+        Assert.True((await service.GetAsync(second, true)).CanUseTools);
+        Assert.Equal(2, observer.ProbeCalls);
+    }
+
     public static TheoryData<AiProviderKind> Providers => AiProviderContractTests.Providers;
     private static AiChatConfiguration Configuration(AiProviderKind kind = AiProviderKind.OpenAi) =>
         new(kind, "https://synthetic.invalid/v1", "synthetic-model");
@@ -866,7 +889,7 @@ public sealed class AiCapabilityContractTests
     /// </summary>
     private sealed class FakeObserver : IAiCapabilityObserver
     {
-        public AiProviderKind Kind => AiProviderKind.OpenAi;
+        public AiProviderKind Kind { get; init; } = AiProviderKind.OpenAi;
         public int ProbeCalls { get; private set; }
         public string RuntimeIdentity { get; set; } = "runtime-1";
         public string ModelIdentity { get; set; } = "revision-1";

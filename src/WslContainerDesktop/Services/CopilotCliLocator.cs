@@ -129,6 +129,13 @@ public static partial class CopilotCliLocator
     /// </summary>
     public static string? Resolve(string? configuredPath) => Resolve(configuredPath, CopilotCliProbeEnvironment.Current);
 
+    /// <summary>Resolves an already captured path without repeating automatic discovery.</summary>
+    internal static string? ResolveCaptured(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? null : Resolve(path, CopilotCliProbeEnvironment.Current);
+
+    internal static string? ResolveCaptured(string? path, CopilotCliProbeEnvironment env) =>
+        string.IsNullOrWhiteSpace(path) ? null : Resolve(path, env);
+
     /// <summary>Testable overload of <see cref="Resolve(string?)"/>.</summary>
     internal static string? Resolve(string? configuredPath, CopilotCliProbeEnvironment env)
     {

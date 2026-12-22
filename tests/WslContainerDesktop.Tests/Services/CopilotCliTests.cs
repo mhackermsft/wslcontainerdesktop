@@ -54,6 +54,19 @@ public sealed class CopilotCliTests : IDisposable
     }
 
     [Fact]
+    public void CapturedSelectionNeverFallsBackToANewAutomaticCandidate()
+    {
+        const string first = @"C:\first\copilot.exe";
+        const string second = @"C:\second\copilot.exe";
+        var env = Env([second], new() { [CopilotCliLocator.EnvironmentVariable] = second });
+
+        Assert.Equal(second, CopilotCliLocator.Resolve(null, env));
+        Assert.Null(CopilotCliLocator.ResolveCaptured("", env));
+        Assert.Null(CopilotCliLocator.ResolveCaptured(first, env));
+        Assert.Equal(second, CopilotCliLocator.ResolveCaptured(second, env));
+    }
+
+    [Fact]
     public void CandidatesFollowAutomaticOrderAndSkipMissingAndDuplicates()
     {
         var platform = CopilotCliInstaller.PlatformSuffix!;

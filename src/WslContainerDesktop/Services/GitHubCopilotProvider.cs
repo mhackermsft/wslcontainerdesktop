@@ -488,9 +488,8 @@ public sealed class GitHubCopilotProvider(
     }
 
     /// <summary>
-    /// Creates the Copilot SDK client for the Copilot CLI selected in settings (an empty selection means automatic
-    /// discovery). The CLI runs as a child process over stdio, as it did before SDK v2 made in-process hosting the
-    /// default, because the app does not ship the SDK's bundled runtime.
+    /// Creates the Copilot SDK client for a previously captured CLI path. The CLI runs as a child process over stdio,
+    /// as it did before SDK v2 made in-process hosting the default, because the app does not ship the SDK's bundled runtime.
     /// </summary>
     internal static CopilotClient CreateClient(ILogger logger, string? configuredCliPath)
     {
@@ -510,10 +509,9 @@ public sealed class GitHubCopilotProvider(
     }
 
     /// <summary>
-    /// Finds the Copilot CLI to start: the configured path when one is set, otherwise the first automatic candidate
-    /// (<c>COPILOT_CLI_PATH</c>, an app-installed CLI, WinGet, npm, then <c>PATH</c>).
+    /// Checks the captured CLI path without falling back to another executable if it disappeared.
     /// </summary>
-    internal static string? FindCopilotCliPath(string? configuredCliPath = null) => CopilotCliLocator.Resolve(configuredCliPath);
+    internal static string? FindCopilotCliPath(string? configuredCliPath) => CopilotCliLocator.ResolveCaptured(configuredCliPath);
 
     /// <summary>
     /// Classifies a configured model against the runtime's model list. <c>auto</c> lets Copilot choose and is never
