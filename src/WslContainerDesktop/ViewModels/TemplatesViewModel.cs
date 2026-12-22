@@ -887,16 +887,27 @@ public partial class TemplatesViewModel : ObservableObject
         // deployment to make room. Deploying something new must never cost the user what is already
         // running, so the repeat moves onto a free name, free ports and its own named volumes.
         var resolver = new DeploymentConflictResolver(client);
-        var adjustment = await resolver.ResolveAsync(options);
-        if (adjustment.Adjusted)
+        var adjustment = await resolver.ResolveAsync(options, isolateAttachedVolumes: true);
+        if (adjustment.Adjusted || adjustment.StorageApproval is not null)
         {
             var display = TemplateStatusMessage.CaptureTemplate(template);
             var deploymentName = options.Name;
-            var again = await _dialogs.ShowLocalizedConfirmAsync(() => (
-                UiText.Get("Deployment_ReviewTitle", "Review changes to {0}", display.Name),
-                UiText.Get("Deployment_ReviewMessage", "Launch as \"{0}\" with these changes?\n\n{1}\n\nBind mounts and other unchanged storage may still be shared.", deploymentName, adjustment.DisplayPlan),
-                UiText.Get("Workload_Text_Launch_another_c189f3", "Launch another"),
-                UiText.Get("Workload_Text_Cancel_19766e", "Cancel")));
+            var again = await _dialogs.ShowLocalizedConfirmAsync(() =>
+            {
+                var plan = string.Join("\n", new[] { adjustment.DisplayPlan, adjustment.StorageApproval?.DisplayPlan }
+                    .Where(text => !string.IsNullOrEmpty(text)));
+                return adjustment.StorageApproval is null
+                    ? (
+                        UiText.Get("Deployment_ReviewTitle", "Review changes to {0}", display.Name),
+                        UiText.Get("Deployment_ReviewMessage", "Launch as \"{0}\" with these changes?\n\n{1}\n\nBind mounts and other unchanged storage may still be shared.", deploymentName, plan),
+                        UiText.Get("Workload_Text_Launch_another_c189f3", "Launch another"),
+                        UiText.Get("Workload_Text_Cancel_19766e", "Cancel"))
+                    : (
+                        UiText.Get("Deployment_StorageReviewTitle", "Review deployment of {0}", display.Name),
+                        UiText.Get("Deployment_StorageReviewMessage", "Launch as \"{0}\" with this plan?\n\n{1}\n\nBind mounts may still be shared.", deploymentName, plan),
+                        UiText.Get("Deployment_StorageLaunch", "Launch"),
+                        UiText.Get("Workload_Text_Cancel_19766e", "Cancel"));
+            });
             if (!again)
             {
                 Status.Show(() => UiText.Get("Workload_Text_Launch_cancelled_c36806", "Launch cancelled."));

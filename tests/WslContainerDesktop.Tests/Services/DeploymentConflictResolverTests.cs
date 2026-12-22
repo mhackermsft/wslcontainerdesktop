@@ -45,6 +45,95 @@ public class DeploymentConflictResolverTests
                 _ => throw new InvalidOperationException($"Unexpected engine call: {method.Name}"),
             }));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TemplateStorageIsolationPreservesAliasesAndBinds(bool attached)
+    {
+        var existing = Existing("other");
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, args) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => (bool)args[0]!
+                ? Task.FromResult<IReadOnlyList<ContainerInfo>>([existing])
+                : throw new InvalidOperationException("Expected all containers"),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>(
+                [new() { Name = "data" }, new() { Name = "data-2" }]),
+            nameof(IWslcService.InspectContainerAsync) => Task.FromResult(new CommandResult
+            {
+                StandardOutput = attached
+                    ? """{"Mounts":[{"Type":"volume","Name":"data","Destination":"/data"}]}"""
+                    : """{"Mounts":[]}""",
+            }),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var options = new RunContainerOptions { Image = "img", Name = "different",
+            Volumes = { "data:/data", "data:/backup:ro", "/host:/host" },
+            Mounts = { new() { Type = "volume", Source = "data", Target = "/other" } } };
+
+        await resolver.ResolveAsync(options, isolateAttachedVolumes: true);
+
+        var expected = attached ? "data-3" : "data";
+        Assert.Equal([$"{expected}:/data", $"{expected}:/backup:ro", "/host:/host"], options.Volumes);
+        Assert.Equal(expected, options.Mounts[0].Source);
+    }
+
+    [Fact]
+    public async Task UnknownStorageRefusesTemplateWithoutChangingOptions()
+    {
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("other", 8080)]),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>([new() { Name = "data" }]),
+            nameof(IWslcService.InspectContainerAsync) => Task.FromResult(new CommandResult { StandardOutput = "{}" }),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var options = new RunContainerOptions { Image = "img", Name = "different",
+            Volumes = { "data:/data" }, PortMappings = { "8080:80" } };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.ResolveAsync(options, isolateAttachedVolumes: true));
+        Assert.Equal(["data:/data"], options.Volumes);
+        Assert.Equal(["8080:80"], options.PortMappings);
+    }
+
+    [Theory]
+    [InlineData(true, "attached")]
+    [InlineData(true, "missing")]
+    [InlineData(true, "unknown")]
+    [InlineData(false, "appeared")]
+    public async Task ChangedApprovedStorageNeverRuns(bool initiallyExists, string change)
+    {
+        var afterReview = false;
+        var runs = 0;
+        var stopped = Existing("other");
+        stopped.StateValue = (int)ContainerState.Stopped;
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, args) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => (bool)args[0]!
+                ? Task.FromResult<IReadOnlyList<ContainerInfo>>(afterReview ? [stopped] : [])
+                : throw new InvalidOperationException("Expected all containers"),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>(
+                (afterReview ? change != "missing" : initiallyExists) ? [new() { Name = "data" }] : []),
+            nameof(IWslcService.InspectContainerAsync) => Task.FromResult(new CommandResult
+            {
+                StandardOutput = change switch
+                {
+                    "attached" => """{"Mounts":[{"Type":"volume","Name":"data","Destination":"/data"}]}""",
+                    "unknown" => "{}",
+                    _ => """{"Mounts":[]}""",
+                },
+            }),
+            nameof(IWslcService.RunContainerAsync) => Run(),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        Task<CommandResult> Run() { runs++; return Task.FromResult(new CommandResult()); }
+        var options = new RunContainerOptions { Image = "img", Name = "different", Volumes = { "data:/data" } };
+        var adjustment = await resolver.ResolveAsync(options, isolateAttachedVolumes: true);
+        afterReview = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.RunResolvedAsync(options, adjustment));
+        Assert.Equal(0, runs);
+        Assert.Equal(["data:/data"], options.Volumes);
+    }
+
     [Fact]
     public async Task AFreshNameAndPortAreLeftExactlyAsRequested()
     {

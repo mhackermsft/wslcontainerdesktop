@@ -56,6 +56,15 @@ where the signed MSIX and installation steps live.
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 
+- Repeated template deployments choose unused named volumes instead of attaching to an existing
+  volume with the generated name.
+
+- Single-container templates propose independent storage when their requested named volume is
+  already attached, and stop if approved storage changes before launch.
+
+- Template and Compose deployments can keep the same host port for TCP and UDP while still
+  detecting overlapping same-protocol bindings, including equivalent IPv6 addresses.
+
 - Activity no longer labels image deletion, volume, exec, or unknown engine events as successful
   image pulls or engine startups. Activity retains exec events without recording their commands,
   supports actorless prune events, and preserves distinct nanosecond timestamps on replay. Live
