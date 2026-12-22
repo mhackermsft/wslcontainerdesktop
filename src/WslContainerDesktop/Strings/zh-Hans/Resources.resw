@@ -11065,6 +11065,7 @@ License: {2} — {3}
   <data name="Automation_EngineUnavailable" xml:space="preserve"><value>引擎或其设置不可用。</value></data>
   <data name="Deployment_NoAvailableName" xml:space="preserve"><value>找不到可用的部署名称。未启动任何内容。</value></data>
   <data name="Deployment_ProjectNameTaken" xml:space="preserve"><value>已有保存的 Compose 项目使用此名称。请重新检查部署。</value></data>
+  <data name="Deployment_NoAvailablePort" xml:space="preserve"><value>找不到可用的主机端口。未启动任何内容。</value></data>
   <data name="Deployment_ProjectMissing" xml:space="preserve"><value>在保存的项目中找不到已部署的项目。请刷新后重试。</value></data>
   <data name="Deployment_ProjectChanged" xml:space="preserve"><value>移除期间保存的项目发生了变化。其定义已保留；请刷新后重试。</value></data>
   <data name="Deployment_OllamaIdentityMissing" xml:space="preserve"><value>无法识别新建的 Ollama 容器，未下载模型。</value></data>
