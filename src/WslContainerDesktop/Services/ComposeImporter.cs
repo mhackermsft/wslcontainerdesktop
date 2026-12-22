@@ -1600,7 +1600,7 @@ public static partial class ComposeImporter
     [GeneratedRegex(@"\G([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(ms|[u\u00B5\u03BC]s|ns|[hms])", RegexOptions.CultureInvariant)]
     private static partial Regex StopGracePeriodPart();
 
-    /// <summary>Parses a nonnegative Compose duration or bare whole seconds, rounding after summing all parts.</summary>
+    /// <summary>Parses a nonnegative Compose duration or bare whole seconds, rounding up only after summing all parts.</summary>
     private static int? ParseStopGracePeriodSeconds(string serviceName, string? value)
     {
         if (value is null)
@@ -1643,7 +1643,7 @@ public static partial class ComposeImporter
 
         if (end == 0 || end != text.Length)
             throw InvalidStopGracePeriod(serviceName);
-        return totalSeconds == 0 ? 0 : Math.Max(1, (int)decimal.Round(totalSeconds, MidpointRounding.ToEven));
+        return (int)decimal.Ceiling(totalSeconds);
     }
 
     private static ComposeConfigurationException InvalidStopGracePeriod(string serviceName) =>

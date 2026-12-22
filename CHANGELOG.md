@@ -48,6 +48,9 @@ where the signed MSIX and installation steps live.
   regional formats. Invalid or out-of-range durations are reported instead of silently
   selecting a different timeout.
 
+- Fractional Compose shutdown grace periods now round up to whole seconds, so containers
+  receive at least the requested shutdown time.
+
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 
