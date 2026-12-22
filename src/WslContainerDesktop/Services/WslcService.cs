@@ -395,7 +395,7 @@ public sealed class WslcService(
             var current = await _capabilities.GetAsync(ct).ConfigureAwait(false);
             if (!string.Equals(current.ExecutablePath, pending.Value.ExecutablePath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Pending health configuration belongs to a different WSLC executable. Switch back before starting this container.");
-            if (pending.Value.Options.Name == id)
+            if (string.Equals(pending.Value.Options.Name?.TrimStart('/'), id.TrimStart('/'), StringComparison.Ordinal))
             {
                 var inspect = await InspectContainerWithRunnerAsync(scopedRunner, id, ct).ConfigureAwait(false);
                 if (!inspect.Success || NativeHealthParser.ContainerId(inspect.StandardOutput) != pending.Key.ContainerId)
@@ -403,7 +403,7 @@ public sealed class WslcService(
             }
         }
         var result = await RunContainerMutationAsync(scopedRunner, id, ["start", id],
-            releasesEndpoint: false, nonInteractive: false, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
+            releasesEndpoint: false, nonInteractive: true, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
         if (result.Success && pending.Value is not null)
         {
             RegisterHealth(pending.Value.Options);
@@ -461,7 +461,7 @@ public sealed class WslcService(
 
         args.Add(id);
         return await RunContainerMutationAsync(scopedRunner, id, args,
-            releasesEndpoint: true, nonInteractive: false, ct).ConfigureAwait(false);
+            releasesEndpoint: true, nonInteractive: true, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -496,7 +496,7 @@ public sealed class WslcService(
 
         args.Add(id);
         var result = await RunContainerMutationAsync(scopedRunner, id, args,
-            releasesEndpoint: true, nonInteractive: false, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
+            releasesEndpoint: true, nonInteractive: true, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
         if (resume is { } token)
             suppression.CompleteExplicitStart(token, result.Success);
         return result;
@@ -510,7 +510,7 @@ public sealed class WslcService(
         using var selection = sessionContext?.LockSelection();
         var scopedRunner = runner.ForSession(runner.CaptureSessionTarget(sessionContext));
         return await RunContainerMutationAsync(scopedRunner, id, ["kill", id],
-            releasesEndpoint: true, nonInteractive: false, ct).ConfigureAwait(false);
+            releasesEndpoint: true, nonInteractive: true, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -535,13 +535,56 @@ public sealed class WslcService(
         }
 
         args.Add(id);
+        if (force && aiRuntimeGuard is not null &&
+            await IsContainerAbsentAsync(scopedRunner, id, ct).ConfigureAwait(false))
+        {
+            var absentResult = new CommandResult { ExitCode = 0 };
+            foreach (var pending in _pendingHealth.Where(p =>
+                SamePendingScope(p.Key, executable, target) && MatchesPendingHealth(p.Key.ContainerId, p.Value, id)))
+                _pendingHealth.TryRemove(pending.Key, out _);
+            return absentResult;
+        }
         var result = await RunContainerMutationAsync(scopedRunner, id, args,
             releasesEndpoint: true, nonInteractive: true, ct).ConfigureAwait(false);
+        if (!result.Success && force &&
+            await IsContainerAbsentAsync(scopedRunner, id, ct).ConfigureAwait(false))
+        {
+            result = new CommandResult
+            {
+                ExitCode = 0,
+                StandardOutput = result.StandardOutput,
+                StandardError = result.StandardError,
+            };
+        }
         if (result.Success)
             foreach (var pending in _pendingHealth.Where(p =>
                 SamePendingScope(p.Key, executable, target) && MatchesPendingHealth(p.Key.ContainerId, p.Value, id)))
                 _pendingHealth.TryRemove(pending.Key, out _);
         return result;
+    }
+
+    private async Task<bool> IsContainerAbsentAsync(ProcessRunner scopedRunner, string id, CancellationToken ct)
+    {
+        try
+        {
+            var result = await scopedRunner.RunNonInteractiveAsync(
+                ["list", "--format", "json", "--all"], ct).ConfigureAwait(false);
+            if (!result.Success)
+                return false;
+            var containers = WslcJsonParser.ParseContainers(result.StandardOutput);
+            return !containers.Any(container =>
+                ContainerIdentity.ResolveId([container.Id], id) is not null ||
+                string.Equals(container.Name.TrimStart('/'), id.TrimStart('/'), StringComparison.Ordinal));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Could not verify whether container {Id} is already absent.", id);
+            return false;
+        }
     }
 
     /// <summary>
@@ -795,8 +838,14 @@ public sealed class WslcService(
         return new CommandResult { ExitCode = -1, StandardError = message };
     }
 
-    private static bool MatchesPendingHealth(string key, PendingHealth pending, string id) =>
-        key == id || pending.Options.Name == id || id.Length >= 12 && key.StartsWith(id, StringComparison.Ordinal);
+    private static bool MatchesPendingHealth(string key, PendingHealth pending, string id)
+    {
+        var normalizedId = id.TrimStart('/');
+        var pendingName = pending.Options.Name?.TrimStart('/') ?? string.Empty;
+        return key == normalizedId ||
+            string.Equals(pendingName, normalizedId, StringComparison.Ordinal) ||
+            normalizedId.Length >= 12 && key.StartsWith(normalizedId, StringComparison.Ordinal);
+    }
 
     private static bool SamePendingScope(PendingHealthKey key, string executable, WslcSessionTarget target) =>
         string.Equals(key.ExecutablePath, executable, StringComparison.OrdinalIgnoreCase) &&

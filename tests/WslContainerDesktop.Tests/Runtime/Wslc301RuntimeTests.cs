@@ -408,6 +408,32 @@ public sealed class Wslc301RuntimeTests
 
     [WslcRuntimeFact]
     [Trait("Category", "WslcRuntime")]
+    public async Task StopAndStartRaceLeavesTheContainerRunningAndRemovalIsIdempotent()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync();
+        var name = lease.Name("stop-start-race");
+        WslcRuntimeLease.Require(await lease.Service.CreateContainerAsync(
+            lease.Container(name, command: "sh -c \"sleep 300\""), lease.Ct), "create race target");
+        lease.TrackContainer(name);
+        WslcRuntimeLease.Require(await lease.Service.StartContainerAsync(name, lease.Ct), "start race target");
+
+        var stop = lease.Service.StopContainerAsync(name, lease.Ct);
+        var start = lease.Service.StartContainerAsync(name, lease.Ct, explicitStart: false);
+
+        WslcRuntimeLease.Require(await stop.WaitAsync(lease.Ct), "stop race target");
+        WslcRuntimeLease.Require(await start.WaitAsync(lease.Ct), "start race target");
+        Assert.Equal("running", StateStatus(await lease.InspectContainerJsonAsync(name)));
+
+        WslcRuntimeLease.Require(await lease.Service.RemoveContainerAsync(name, force: true, lease.Ct),
+            "remove race target");
+        WslcRuntimeLease.Require(await lease.Service.RemoveContainerAsync(name, force: true, lease.Ct),
+            "repeat remove race target");
+        lease.UntrackContainer(name);
+    }
+
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
     public async Task EngineEventStreamReconnectsWithoutDuplicateOrMissingContainerEvents()
     {
         await using var lease = new WslcRuntimeLease();

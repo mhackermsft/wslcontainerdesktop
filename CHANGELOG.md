@@ -42,6 +42,9 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
+  input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
+
 - Activity no longer labels image deletion, volume, exec, or unknown engine events as successful
   image pulls or engine startups. Activity retains exec events without recording their commands,
   supports actorless prune events, and preserves distinct nanosecond timestamps on replay. Live

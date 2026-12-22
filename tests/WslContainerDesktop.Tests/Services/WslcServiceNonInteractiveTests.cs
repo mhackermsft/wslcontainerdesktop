@@ -106,6 +106,108 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
             _stub.Invocations(_stub.Quiet));
     }
 
+    [Fact]
+    public async Task ForcedRemoveIsIdempotentWhenTheContainerIsAlreadyAbsent()
+    {
+        var executable = Path.Combine(_stub.Directory, "already-absent.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"remove\" exit /b 1\r\n" +
+            "if \"%1\"==\"list\" (echo []& exit /b 0)\r\n" +
+            "exit /b 1\r\n");
+        var service = Service(executable);
+
+        Assert.True((await service.RemoveContainerAsync("web", force: true).WaitAsync(Guard)).Success);
+        Assert.Equal(["remove --force web", "list --format json --all"], _stub.Invocations(executable));
+    }
+
+    [Fact]
+    public async Task GuardedForcedRemoveIsIdempotentWhenTheContainerIsAlreadyAbsent()
+    {
+        var executable = Path.Combine(_stub.Directory, "guarded-already-absent.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"remove\" exit /b 1\r\n" +
+            "if \"%1\"==\"list\" (echo []& exit /b 0)\r\n" +
+            "exit /b 1\r\n");
+        var service = Service(executable, withRuntimeGuard: true);
+
+        Assert.True((await service.RemoveContainerAsync("/web", force: true).WaitAsync(Guard)).Success);
+        Assert.Equal(["list --format json --all"], _stub.Invocations(executable));
+    }
+
+    [Fact]
+    public async Task LeadingSlashStartVerifiesPendingHealthByContainerName()
+    {
+        var executable = Path.Combine(_stub.Directory, "leading-slash-health.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"create\" (echo 123456789abcdef123456789abcdef123456789abcdef123456789abcdef1234& exit /b 0)\r\n" +
+            "if \"%1\"==\"inspect\" (echo {\"Id\":\"123456789abcdef123456789abcdef123456789abcdef123456789abcdef1234\",\"Name\":\"/web\"}& exit /b 0)\r\n" +
+            "exit /b 0\r\n");
+        var service = Service(executable);
+
+        var created = await service.CreateContainerAsync(new RunContainerOptions
+        {
+            Image = "ubuntu",
+            Name = "web",
+            Health = new NativeHealthOptions { Test = ["CMD-SHELL", "true"] },
+        }).WaitAsync(Guard);
+
+        Assert.True(created.Success, created.ErrorText);
+        Assert.True((await service.StartContainerAsync("/web").WaitAsync(Guard)).Success);
+        Assert.Contains(_stub.Invocations(executable), invocation =>
+            invocation.StartsWith("inspect --type container /web", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task FailedForcedRemoveIsNotNormalizedWhenTheContainerStillExists()
+    {
+        var executable = Path.Combine(_stub.Directory, "present-remove-failure.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"remove\" exit /b 1\r\n" +
+            "if \"%1\"==\"list\" (echo [{\"Id\":\"123456789abc\",\"Name\":\"/web\"}]& exit /b 0)\r\n" +
+            "exit /b 1\r\n");
+        var service = Service(executable);
+
+        Assert.False((await service.RemoveContainerAsync("/web", force: true).WaitAsync(Guard)).Success);
+        Assert.Equal(["remove --force /web", "list --format json --all"], _stub.Invocations(executable));
+    }
+
+    [Fact]
+    public async Task MutationTimeoutIsActionableAndReturnsBeforeAnIndefiniteWait()
+    {
+        var result = await ProcessRunner.RunNonInteractiveAtPathAsync(
+            _stub.Sleep, ["container", "inspect", "web"],
+            TimeSpan.FromMilliseconds(100));
+
+        Assert.False(result.Success);
+        Assert.Contains("timed out", result.StandardError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    [InlineData("kill")]
+    public async Task ContainerMutations_RunNonInteractively(string mutation)
+    {
+        var service = Service(_stub.Prompt);
+        var result = mutation switch
+        {
+            "start" => await service.StartContainerAsync("web").WaitAsync(Guard),
+            "stop" => await service.StopContainerAsync("web").WaitAsync(Guard),
+            "restart" => await service.RestartContainerAsync("web").WaitAsync(Guard),
+            "kill" => await service.KillContainerAsync("web").WaitAsync(Guard),
+            _ => throw new ArgumentOutOfRangeException(nameof(mutation)),
+        };
+
+        Assert.False(result.Success);
+        Assert.Contains("DECLINED", result.StandardOutput);
+        Assert.Equal([mutation + " web"], _stub.Invocations(_stub.Prompt));
+    }
+
     [Theory]
     [InlineData("null")]
     [InlineData("{}")]
@@ -754,7 +856,8 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Func<CancellationToken, Task>? scopeVerifier = null,
         List<RestartPolicyConfig>? restartPolicies = null,
         Action<List<RestartPolicyConfig>>? saveRestartPolicies = null,
-        Action? onCapabilityProbe = null)
+        Action? onCapabilityProbe = null,
+        bool withRuntimeGuard = false)
     {
         var snapshot = new WslcCapabilities(engine, "3.1.0.0", new Dictionary<WslcFeature, WslcCapability>
         {
@@ -771,6 +874,7 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         {
             "get_WslcPath" => pathProvider?.Invoke() ?? path,
             "get_HealthChecks" => new List<HealthCheckConfig>(),
+            "set_HealthChecks" => null,
             "get_RestartPolicies" => restartPolicies ?? [],
             "set_RestartPolicies" => SetRestartPolicies((List<RestartPolicyConfig>)methodArgs[0]!),
             nameof(ISettingsService.Save) => null,
@@ -778,9 +882,13 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
             _ => throw new NotSupportedException(method.Name),
         });
         var runner = new ProcessRunner(settings, sessionContext, fixedSession: boundTarget, scopeVerifier: scopeVerifier);
+        var runtimeGuard = withRuntimeGuard
+            ? new AiRuntimeLifecycleGuard(settings, new AiLocalEndpointGuard(), () => { },
+                action => { action(); return Task.CompletedTask; })
+            : null;
         return new WslcService(runner, NullLogger<WslcService>.Instance, capabilities, settings,
             suppression ?? new RestartSuppressionState(), policy, fileTransferStagingRoot: stagingRoot,
-            sessionContext: sessionContext, managedOwner: managedOwner);
+            sessionContext: sessionContext, managedOwner: managedOwner, aiRuntimeGuard: runtimeGuard);
 
         object? SetRestartPolicies(List<RestartPolicyConfig> policies)
         {
