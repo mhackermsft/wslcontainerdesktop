@@ -87,7 +87,7 @@ public sealed partial class StackTemplate : ObservableObject
 
     /// <summary>Built-in labels are localized; user-authored text remains unchanged.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DisplayName => LocalizeName(Source, Name);
+    public string DisplayName => LocalizeName(Source, Id, Name);
 
     /// <summary>Localized built-in category without changing its persisted identity.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -102,17 +102,21 @@ public sealed partial class StackTemplate : ObservableObject
 
     /// <summary>Localized built-in description, preserving descriptions written by the user.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DisplayDescription => Source == TemplateSource.BuiltIn ? UiText.Translate(Description) : Description;
+    public string DisplayDescription => Source == TemplateSource.BuiltIn && Id == "azuresqldb"
+        ? UiText.Get("Template_AzureSqlDb_Description", Description)
+        : Source == TemplateSource.BuiltIn ? UiText.Translate(Description) : Description;
 
     /// <summary>Localized built-in notes; credentials, commands and user notes stay intact.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string? DisplayNote => LocalizeNote(Source, Note);
+    public string? DisplayNote => LocalizeNote(Source, Id, Note);
 
-    internal static string LocalizeName(TemplateSource source, string name) =>
-        source == TemplateSource.BuiltIn ? UiText.Translate(name) : name;
+    internal static string LocalizeName(TemplateSource source, string id, string name) =>
+        source == TemplateSource.BuiltIn && id == "azuresqldb" ? UiText.Get("Template_AzureSqlDb_Name", name)
+        : source == TemplateSource.BuiltIn ? UiText.Translate(name) : name;
 
-    internal static string? LocalizeNote(TemplateSource source, string? note) =>
-        source == TemplateSource.BuiltIn && note is not null ? UiText.Translate(note) : note;
+    internal static string? LocalizeNote(TemplateSource source, string id, string? note) =>
+        source == TemplateSource.BuiltIn && id == "azuresqldb" && note is not null ? UiText.Get("Template_AzureSqlDb_Note", note)
+        : source == TemplateSource.BuiltIn && note is not null ? UiText.Translate(note) : note;
 
     /// <summary>
     /// Where this template came from. Built-ins are code-baked (hide-only); User/Imported templates

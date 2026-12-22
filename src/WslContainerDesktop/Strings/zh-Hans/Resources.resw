@@ -7946,6 +7946,15 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
   <data name="Common_Template_Note_20736" xml:space="preserve">
     <value>连接字符串：“Endpoint=sb://localhost:5674;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;". 启动后包含命名空间“emulatorns1”及事件中心“eh1”（2 个分区，使用者组为“cg1”和“$default”）。Kafka 端点：localhost:9092。模拟器会等待 SQL Server 通过健康检查，因此首次启动需要约一分钟。</value>
   </data>
+  <data name="Template_AzureSqlDb_Name" xml:space="preserve">
+    <value>Azure SQL Database</value>
+  </data>
+  <data name="Template_AzureSqlDb_Description" xml:space="preserve">
+    <value>Azure SQL Database 容器（公共预览版），默认端口为 14330。</value>
+  </data>
+  <data name="Template_AzureSqlDb_Note" xml:space="preserve">
+    <value>默认设置使用 localhost,14330、用户名“sa”和密码“Str0ng!Passw0rd”。保存的设置或部署调整可能有所不同；请检查容器的端口和配置的密码。在本地开发以外使用时，请更改密码。启动时将代表你接受 Microsoft 最终用户许可协议。</value>
+  </data>
   <data name="Common_Service0000" xml:space="preserve">
     <value>仅运行时配置会为当前 Windows 用户下载并注册固定版本的独立软件包，不会进行全系统安装。 </value>
   </data>

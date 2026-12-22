@@ -14,6 +14,12 @@ where the signed MSIX and installation steps live.
 
 ### Added
 
+- **Azure SQL Database template** in the **Azure** group. It runs Microsoft's Azure SQL Database
+  container (public preview, `mcr.microsoft.com/mssql/azure-sql-db-server`) so you can develop
+  against the Azure SQL Database engine locally. By default, connect to `localhost,14330` as `sa`;
+  the port is published on loopback only because the default password is well known, and it does not
+  collide with the SQL Server 2025 template on 1433. Saved settings and repeat launches can change
+  the connection details.
 - Run, create, saved-profile, Compose, Docker-run import, and dev-container workflows
   now support WSLC 3.1 Linux capability additions and removals through repeated
   `--cap-add` and `--cap-drop` arguments. Added names are preserved explicitly and
