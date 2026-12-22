@@ -29,6 +29,9 @@ where the signed MSIX and installation steps live.
 
 - **WSL 3.1 or later is now required.** Update with `wsl --update` before using this
   version. If you need WSL below 3.1, install an older WSL Container Desktop release.
+- Source builds no longer require a repository-pinned .NET SDK. Use a compatible .NET 10
+  or later SDK published at least seven days ago; the release workflow checks publication
+  dates before installing an SDK.
 - New containers offer a simple **Restart policy** choice: None (default), On failure
   with an optional retry limit, Always, or Unless stopped. WSLC handles exit restarts
   even with the desktop closed, while its session runs. Policies are saved in run
@@ -41,6 +44,10 @@ where the signed MSIX and installation steps live.
   requires recreation, not a stop/start.
 
 ### Fixed
+
+- Connecting a container to a network now resolves exact names, full IDs, and unique ID
+  prefixes to the network's name. Ambiguous prefixes and already-connected networks are
+  rejected with an explanation instead of passing an invalid or duplicate connection to WSLC.
 
 - Copying an endpoint address now retains its explicit host port, including port 80.
 

@@ -46,7 +46,7 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 - **Images, volumes, networks** — pull or push all tags, build, tag, inspect, prune, save/load image archives, import filesystem tarballs, manage network driver options, and opt into IPv6 on custom networks when WSLC advertises support, all from a clean Fluent UI.
 - **Templates gallery** — a catalog of curated stacks: databases, web tools, **Azure emulators** (Azurite, Cosmos DB, Service Bus, Event Hubs), developer sandboxes, and multi-service Compose projects. **Launch** uses sensible defaults; Compose stacks show a compatibility review before deployment. A template can be launched more than once — each repeat gets its own name, ports and volumes — and Remove asks which deployment to remove. A per-card **Settings** button lets you configure first, and your choices are remembered for next time.
 - **Image update badges** — **Check for updates** compares your local image digests against the registry and flags out-of-date images with an **↓ Update** badge; click it to pull the newer version.
-- **Endpoints dashboard** — every published port across all running containers in one list, with clickable `localhost` links that open in your browser or copy to the clipboard.
+- **Endpoints dashboard** — every published port across all running containers in one list, with HTTP/HTTPS browser actions for TCP endpoints and copyable host addresses and ports.
 - **Combined resource lists** — Containers, Images, Volumes, Networks, and Endpoints show active
   WSLC sessions together, with a Session column and actions targeted to each row's session.
 - **Bulk actions** — a **Select** mode on the Containers, Images, Volumes, and Networks lists lets you multi-select rows and start, stop, or remove many at once.
@@ -405,6 +405,7 @@ Existing projects using legacy app-owned policies are not silently migrated. See
 - See [reconciliation semantics](docs/COMPOSE-RECONCILIATION.md) for plans, profiles, dependency restart conditions, image policies, preserved storage, and partial-failure behavior.
 - **Compatibility review before apply** — inspect active services, replicas, dependencies, storage, ports, networks, limits, native or app-owned health checks, and native or legacy restart-policy ownership. Supported, approximated, ignored and blocked settings have explanations; blockers cannot be overridden. Cancel changes no workload or saved deployment settings. Confirmation rechecks fresh evidence and rejects stale or expired reviews. See the [review and reusable approval API](docs/COMPOSE-COMPATIBILITY.md).
 - **Local scaling** — set `scale` / `deploy.replicas` or a saved per-service UI count. Reconciliation preserves unchanged instances and applies ownership-safe scale changes. See the [supported scaling subset](docs/COMPOSE-SCALING.md), including port/name conflicts and replicated dependency behavior.
+- **Container grouping** — the Containers page groups verified service replicas and custom-named containers under their applied Compose project. Older projects without recorded ownership remain under Standalone until reapplied in their original session; names alone are not treated as proof of ownership.
 
 ### Dev containers
 
@@ -449,7 +450,8 @@ directory. Workspaces without host initialization commands are unaffected.
 
 ### Endpoints
 - A unified, at-a-glance view of **every published port across all running containers** in one place, reachable from the **Endpoints** entry in the navigation pane.
-- Each row shows the container, host port, container port/protocol, and a clickable **`localhost:<port>`** address that **opens in your browser** (for TCP endpoints) or can be **copied** to the clipboard.
+- Each row shows the container, host port, container port/protocol, and host address. For TCP endpoints, **Open** uses HTTP and **Open HTTPS** uses HTTPS, including on nonstandard ports; choose the protocol the service actually supports.
+- **Copy address** preserves the published host address and explicit port, including port 80 and bracketed IPv6 addresses.
 - The Default CLI session updates from the same engine poll as the tray; other
   sessions are read when the page opens or you refresh it.
 
@@ -541,11 +543,13 @@ directory. Workspaces without host initialization commands are unaffected.
 - The Default CLI session also has a background live event stream. Image pull/build outcomes and
   engine status changes are recorded independently of toast-notification settings.
 - **Filter** by category (All / Engine / Container / Network / Image) or free text and **Pause** the
-  live view. New engine events and stopped-container notifications remember their session;
+  live view. While paused, search and category changes filter the paused snapshot; new events appear
+  when you resume. New engine events and stopped-container notifications remember their session;
   for older entries without one, choose the container from the list when opening logs. Each entry shows an icon,
   title, optional detail, a category chip, and an **absolute date &amp; time**.
 - Events **persist to disk** (a rolling 500-event log) so the timeline survives restarts. **Clear** resets
-  the desktop timeline across refreshes and restarts without deleting engine logs.
+  the desktop timeline across refreshes and restarts without deleting engine logs. If the clear marker
+  cannot be saved, the app leaves the timeline intact and reports the failure.
 
 ### Bulk actions
 - The **Containers**, **Images**, **Volumes**, and **Networks** lists have a **Select** toggle that turns on multi-select checkboxes and swaps the toolbar for a bulk-action bar showing the selected count.
@@ -654,6 +658,7 @@ Raw approved values stay in execution memory and may be passed to workload servi
 - **Clicking a toast** activates the app and opens the relevant page.
 - **App updates** — when a newer release is available, a toast with an **Update now** button (see [Updating](#option-a-install-a-release-recommended-for-users)).
 - **User-toggleable** in Settings — a master *Show notifications* switch plus per-category switches (images, containers, engine) — and globally mutable from the tray menu.
+- **Lower idle overhead** — routine automation-status refreshes reuse the notification-permission result instead of repeatedly asking Windows. While an automation issue needs attention, permission is checked again for new issues, app notification-setting changes, or returning to the app. Normal event-driven alerts remain available.
 
 ### System tray
 - Minimizes / closes to the tray instead of exiting (configurable). When Windows signs out, shuts down, or installs an app update, the app still closes promptly instead of holding it up.
@@ -668,6 +673,7 @@ Raw approved values stay in execution memory and may be passed to workload servi
 - Auto-refresh interval.
 - **AI diagnostics** *(off by default)* — enable AI, choose a provider (GitHub Copilot / Ollama / Azure OpenAI / OpenAI-compatible), set the OpenAI-compatible base URL for a local or self-hosted server, set up or remove an app-managed local Ollama, and configure **Container AI Assistant permissions**: whether the assistant may delete things at all, whether it may act without asking, and per-tool auto-approve.
 - Light / Dark / System theme, applied instantly.
+- **Language** — choose System default, English, or Simplified Chinese. Switching language updates the interface and displayed dates without restarting the app.
 - **Updates** (About section) — *Check for updates when the app starts* (on by default) and a **Check for updates** button.
 
 ---
@@ -696,7 +702,7 @@ A large subset of the Compose spec is honored on **up**:
 - **Services** — `image`, `build` (context/dockerfile/args/target/labels/pull), `container_name`, `command`, `entrypoint`, `user`, `working_dir`, `hostname`, `labels`.
 - **Networking & storage** — `ports` (short and long form), `volumes` (short form as `-v`, long form as native `--mount`), top-level `networks:` / `volumes:` creation (including network `driver_opts`, `internal`, and `labels`), service DNS aliases, file-backed `secrets:` / `configs:` and inline `configs.content` (best-effort read-only mounts), `extra_hosts` (best-effort), `tmpfs`, `dns*`. Multi-network services are created, connected to every required network, then started; per-network aliases and static IPv4 settings are retained (one IPAM subnet configuration).
 - **Config** — `environment`, `env_file`, nested Compose interpolation (default/required/alternative operators, unset versus empty and `$$`), YAML quoting/anchors/aliases/`<<` merge keys, folded/literal block scalars and chomping, sibling override merging with `!reset` / `!override`, and strict local `include:` / `extends:` graphs within the subset below.
-- **Resources** — `deploy.resources.limits.{cpus,memory}`, `cpus`, `mem_limit`, `ulimits`, `shm_size`, `stop_signal`, `stop_grace_period` (passed to the engine as `--stop-timeout`, rounded up to whole seconds).
+- **Resources** — `deploy.resources.limits.{cpus,memory}`, `cpus`, `mem_limit`, `ulimits`, `shm_size`, `stop_signal`, `stop_grace_period` (passed to the engine as `--stop-timeout`, rounded up to whole seconds). Duration decimal points are interpreted consistently across Windows regional formats; invalid or out-of-range durations reject the import.
 - **Linux capabilities** — service-level `cap_add` and `cap_drop` lists map to one WSLC flag per name. For example, `cap_drop: [NET_RAW, MKNOD]` drops two capabilities. The compatibility review lists the requested changes before the service is created or recreated.
 - **GPU** — `deploy.resources.reservations.devices` entries requesting the `gpu` capability map to all-GPU passthrough. A narrower `count` or `device_ids` still passes all GPUs and warns, because per-device selection isn't available.
 - **Lifecycle** — `depends_on` (including `condition: service_healthy` / `service_completed_successfully`), `healthcheck`, `restart:` (`no`/`always`/`on-failure`/`unless-stopped`), `profiles:`, and project `up` / `down` / `restart` with re-adoption on relaunch.
@@ -861,9 +867,8 @@ WSL below 3.1 requires an older desktop release.
 Engine policy errors are shown in plain language wherever an operation fails. See the
 [WSL enterprise documentation](https://learn.microsoft.com/windows/wsl/enterprise) for how to configure the policies.
 
-**Not yet adopted:** the `Microsoft.WSL.Containers` programming API (NuGet) that shipped with GA. The
-app continues to drive `wslc.exe`; the API will be evaluated once the package has been published
-long enough to meet this project's dependency-age policy.
+**Engine integration:** container operations use `wslc.exe`. App-managed sessions also use the
+`Microsoft.WSL.Containers` SDK to create, start, terminate, and hold their session handles.
 
 ---
 ## ⚠️ Disclaimer & no warranty
