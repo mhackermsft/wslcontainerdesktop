@@ -218,7 +218,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
     private static DeploymentAdjustment Adjustment(string? originalName, string? name, List<DeploymentAdjustmentNote> notes) =>
         new(originalName, name, notes.Select(note => note.EnglishText).ToArray()) { DisplayNotes = notes.ToArray() };
 
-    private sealed record HostBinding(int Port, string Address, string Protocol);
+    private sealed record HostBinding(int Port, string Address, string? Protocol);
 
     private static void RemapPorts(RunContainerOptions options, List<HostBinding> takenPorts, List<DeploymentAdjustmentNote> notes)
     {
@@ -302,8 +302,14 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
 
     private static bool Conflicts(HostBinding a, HostBinding b) =>
         a.Port == b.Port &&
-        (a.Protocol == b.Protocol || a.Protocol == "unknown" || b.Protocol == "unknown") &&
+        PublishedProtocolsOverlap(a.Protocol, b.Protocol) &&
         PublishedAddressesOverlap(a.Address, b.Address);
+
+    internal static bool PublishedProtocolsOverlap(string? a, string? b) =>
+        a is null || b is null || a == b;
+
+    internal static string? PublishedInventoryProtocol(PortMapping mapping) =>
+        mapping.Protocol switch { 6 => "tcp", 17 => "udp", _ => null };
 
     internal static bool PublishedAddressesOverlap(string? a, string? b)
     {
@@ -333,8 +339,7 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
         foreach (var mapping in container.Ports)
         {
             if (mapping.HostPort > 0)
-                yield return new(mapping.HostPort, mapping.BindingAddress ?? string.Empty,
-                    mapping.Protocol switch { 6 => "tcp", 17 => "udp", _ => "unknown" });
+                yield return new(mapping.HostPort, mapping.BindingAddress ?? string.Empty, PublishedInventoryProtocol(mapping));
         }
     }
 

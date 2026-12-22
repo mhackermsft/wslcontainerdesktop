@@ -498,7 +498,9 @@ public sealed partial class ComposeProjectSupervisor
                 (entry.ContainerId is null || ContainerIdentity.ResolveId([c.Id], entry.ContainerId) != c.Id)))
             {
                 if (!container.PortsKnown) return "Published-port inventory is Unknown; bindings cannot be safely validated.";
-                if (container.Ports.Any(p => p.HostPort == port && p.ProtocolName == protocol && Overlap(p.BindingAddress)))
+                if (container.Ports.Any(p => p.HostPort == port &&
+                    DeploymentConflictResolver.PublishedProtocolsOverlap(protocol, DeploymentConflictResolver.PublishedInventoryProtocol(p)) &&
+                    Overlap(p.BindingAddress)))
                     return "Published host binding is already occupied by another running instance. Stop the conflicting instance and review again; planned removal does not guarantee release before startup.";
             }
             ports.Add((host, port, protocol, entry.InstanceKey));

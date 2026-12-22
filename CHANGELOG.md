@@ -42,9 +42,6 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
-- Template deployments retain a shared host port for TCP and UDP while still avoiding
-  conflicts with overlapping bindings. Compose review also recognizes equivalent IPv6 addresses.
-
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 
