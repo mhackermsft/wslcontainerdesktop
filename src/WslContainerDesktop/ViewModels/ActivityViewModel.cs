@@ -47,6 +47,7 @@ public partial class ActivityViewModel : ObservableObject
     private bool _batching;
     private bool _pollStopped;
     private bool _refreshingLanguage;
+    private IReadOnlyList<ActivityEvent>? _pausedEvents;
 
     /// <summary>Bindable state for selected filter used by the view.</summary>
     [ObservableProperty]
@@ -131,13 +132,20 @@ public partial class ActivityViewModel : ObservableObject
     /// <summary>Handles is paused changed changes and updates related view-model state.</summary>
     partial void OnIsPausedChanged(bool value)
     {
+        _pausedEvents = value ? _log.Events.ToArray() : null;
         OnPropertyChanged(nameof(StatusMessage));
-        if (!value) Rebuild();
+        Rebuild();
     }
 
     /// <summary>Handles log changed changes and updates related view-model state.</summary>
     private void OnLogChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (IsPaused && e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            _pausedEvents = [];
+            Rebuild();
+            return;
+        }
         if (!IsPaused && !_batching)
         {
             Rebuild();
@@ -321,7 +329,7 @@ public partial class ActivityViewModel : ObservableObject
     private void Rebuild()
     {
         Events.Clear();
-        foreach (var evt in _log.Events.Where(Matches))
+        foreach (var evt in (_pausedEvents ?? (IEnumerable<ActivityEvent>)_log.Events).Where(Matches))
         {
             Events.Add(evt);
         }
@@ -382,13 +390,6 @@ public partial class ActivityViewModel : ObservableObject
             _refreshingLanguage = false;
         }
         OnPropertyChanged(nameof(StatusMessage));
-        if (!IsPaused)
-            Rebuild();
-        else
-        {
-            var visible = Events.ToArray();
-            Events.Clear();
-            foreach (var entry in visible) Events.Add(entry);
-        }
+        Rebuild();
     }
 }
