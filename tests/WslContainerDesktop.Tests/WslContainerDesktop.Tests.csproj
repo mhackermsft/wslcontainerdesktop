@@ -194,6 +194,8 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionInventoryReader.cs" Link="Services\WslcSessionInventoryReader.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\ActivitySessionReader.cs" Link="Services\ActivitySessionReader.cs"
              Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'" />
+    <Compile Include="..\..\src\WslContainerDesktop\ViewModels\ActivityViewModel.cs" Link="ViewModels\ActivityViewModel.cs"
+             Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionInventoryErrors.cs" Link="Services\WslcSessionInventoryErrors.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionContainerActions.cs" Link="Services\WslcSessionContainerActions.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionActionGuard.cs" Link="Services\WslcSessionActionGuard.cs" />

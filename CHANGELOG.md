@@ -42,6 +42,8 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Activity search and category filters now respect the paused timeline; new events appear on resume.
+
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 
