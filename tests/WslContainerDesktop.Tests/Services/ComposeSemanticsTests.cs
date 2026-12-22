@@ -36,7 +36,7 @@ public sealed class ComposeSemanticsTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(region);
             AssertImportedShutdownTimeout("1.5s", 2);
-            AssertImportedShutdownTimeout("2500ms", 2);
+            AssertImportedShutdownTimeout("2500ms", 3);
         }
         finally
         {
@@ -45,20 +45,21 @@ public sealed class ComposeSemanticsTests
     }
 
     [Theory]
-    [InlineData("2500ms", 2)]
-    [InlineData("2.001s", 2)]
+    [InlineData("2500ms", 3)]
+    [InlineData("2.001s", 3)]
     [InlineData("100ms", 1)]
     [InlineData("2s", 2)]
+    [InlineData("2000ms", 2)]
     [InlineData("90", 90)]
-    [InlineData("' 1h2m3.25s '", 3723)]
+    [InlineData("' 1h2m3.25s '", 3724)]
     [InlineData("1.3s700ms", 2)]
-    [InlineData("1s1ns", 1)]
-    [InlineData("1.000000000000000001s", 1)]
+    [InlineData("1s1ns", 2)]
+    [InlineData("1.000000000000000001s", 2)]
     [InlineData("0s", 0)]
     [InlineData("2147483646999ms", int.MaxValue)]
     [InlineData("+.5s", 1)]
     [InlineData("1000000us", 1)]
-    public void ShutdownGracePeriodRoundsAndPersistsTheEngineTimeout(string duration, int seconds) =>
+    public void ShutdownGracePeriodRoundsUpAndPersistsTheEngineTimeout(string duration, int seconds) =>
         AssertImportedShutdownTimeout(duration, seconds);
 
     [Theory]
