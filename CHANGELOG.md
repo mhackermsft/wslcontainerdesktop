@@ -58,6 +58,8 @@ where the signed MSIX and installation steps live.
 - Compose containers with custom names now appear under their project when their applied
   identity and session are known. Older projects without recorded ownership remain standalone
   until reapplied to the original engine and session.
+- The Containers page groups all verified replicas of an applied Compose service under
+  their project, rather than showing extra replicas under Standalone.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
 - HTTPS-only services can now be opened directly from Endpoints, including on nonstandard ports;
