@@ -20,6 +20,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using WslContainerDesktop.Helpers;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
@@ -46,6 +47,7 @@ public sealed partial class MainWindow : Window
     private readonly WindowVisibility _visibility;
     private string _currentTag = "dashboard";
     private string _effectiveLanguage = string.Empty;
+    private Button? _titleBarPaneToggle;
 
     private static readonly HashSet<string> GatedTags = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -67,6 +69,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppTitleBar.LayoutUpdated += OnTitleBarLayoutUpdated;
 
         Shell = App.Current.Services.GetRequiredService<ShellViewModel>();
         Automation = App.Current.Services.GetRequiredService<AutomationReviewViewModel>();
@@ -165,6 +168,39 @@ public sealed partial class MainWindow : Window
         RefreshAssistantButtonVisibility();
         RefreshRequirementGate();
         ApplyAnimationPreference();
+    }
+
+    private void OnTitleBarLayoutUpdated(object? sender, object e)
+    {
+        if (_titleBarPaneToggle is not null && IsTitleBarDescendant(_titleBarPaneToggle)) return;
+        _titleBarPaneToggle = FindPaneToggle(AppTitleBar);
+        UpdateTitleBarPaneToggleText();
+    }
+
+    private bool IsTitleBarDescendant(DependencyObject element)
+    {
+        for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent == AppTitleBar) return true;
+        return false;
+    }
+
+    private static Button? FindPaneToggle(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is Button { Name: "PART_PaneToggleButton" } button) return button;
+            if (FindPaneToggle(child) is { } found) return found;
+        }
+        return null;
+    }
+
+    private void UpdateTitleBarPaneToggleText()
+    {
+        if (_titleBarPaneToggle is null) return;
+        var label = UiText.Get("Shell_NavigationToggle", "Toggle navigation");
+        AutomationProperties.SetName(_titleBarPaneToggle, label);
+        ToolTipService.SetToolTip(_titleBarPaneToggle, label);
     }
 
     private void RefreshAssistantButtonVisibility()
@@ -646,6 +682,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshShellText()
     {
+        UpdateTitleBarPaneToggleText();
         var text = App.Current.Services.GetRequiredService<ITextLocalizer>();
         foreach (var item in NavView.MenuItems.Concat(NavView.FooterMenuItems))
         {

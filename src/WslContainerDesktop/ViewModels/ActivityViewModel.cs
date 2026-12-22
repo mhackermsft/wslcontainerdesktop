@@ -81,7 +81,7 @@ public partial class ActivityViewModel : ObservableObject
                 var failures = _lastResults.Where(result => result.Events is null).ToArray();
                 status = failures.Length == 0
                     ? UiText.Get("Activity_AllSessionsUpdated", "Activity updated for {0} active session(s) at {1}.",
-                        _lastResults.Count, _updatedAt?.ToLocalTime().ToString("t") ?? "—")
+                        _lastResults.Count, _updatedAt is { } updated ? UiText.FormatLocalTime(updated, "t") : "—")
                     : UiText.Get("Activity_PartialSessions",
                         "Activity is incomplete for {0}: {1}",
                         string.Join(", ", failures.Select(result => result.Selection.Target.Name ??

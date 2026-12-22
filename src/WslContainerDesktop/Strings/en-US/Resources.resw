@@ -12015,6 +12015,7 @@ Processes: {4}</value>
   <data name="Shell_SessionCounts" xml:space="preserve"><value>Running containers: {0}/{1}</value></data>
   <data name="Shell_SessionCountsUnknown" xml:space="preserve"><value>Container count unavailable</value></data>
   <data name="Shell_SessionChecked" xml:space="preserve"><value>Last checked: {0}</value></data>
+  <data name="Shell_NavigationToggle" xml:space="preserve"><value>Toggle navigation</value></data>
   <data name="Shell_SessionNeverChecked" xml:space="preserve"><value>No recent observation</value></data>
   <data name="Shell_SessionDetail" xml:space="preserve"><value>{0} · {1}
 {2} · {3}</value></data>

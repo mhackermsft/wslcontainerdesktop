@@ -18,6 +18,8 @@ Use `UiText.Get(key, englishFallback, args)` for generated display text. Subscri
 `UiText.LanguageChanged` to refresh computed labels or one-time bindings, and release
 page event subscriptions when navigation leaves a page. `UiText.Translate` projects
 complete known application messages; `TranslateLines` handles known guidance lines.
+Use `UiText.FormatLocalTime` for app-owned local timestamp displays so formatting follows
+the effective app language without changing the stored instant or the process culture.
 Unknown text is retained. Format templates must include literal letters as well as
 placeholders so they cannot match and replace arbitrary external output.
 
