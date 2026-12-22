@@ -42,6 +42,7 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Copying an endpoint address now retains its explicit host port, including port 80.
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 

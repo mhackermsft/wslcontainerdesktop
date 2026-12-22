@@ -59,11 +59,37 @@ public sealed class PortEndpointRow
     public required string HostUrl { get; init; }
 
     /// <summary>The clickable/copyable host authority, e.g. <c>localhost:8080</c>.</summary>
-    public string HostAddress => Uri.TryCreate(HostUrl, UriKind.Absolute, out var uri)
-        ? uri.Authority : HostUrl;
+    public string HostAddress => TryGetAddress(out var address) ? address : HostUrl;
 
     /// <summary>Whether the reported host address can be copied as an authority.</summary>
-    public bool CanCopyAddress => Uri.TryCreate(HostUrl, UriKind.Absolute, out _);
+    public bool CanCopyAddress => TryGetAddress(out _);
+
+    private bool TryGetAddress(out string address)
+    {
+        address = string.Empty;
+        const string prefix = "http://";
+        var suffix = ":" + HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (HostPort is <= 0 or > 65535 ||
+            !HostUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            !HostUrl.EndsWith(suffix, StringComparison.Ordinal) ||
+            !Uri.TryCreate(HostUrl, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttp || uri.Port != HostPort ||
+            string.IsNullOrEmpty(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo))
+            return false;
+
+        var hostLength = HostUrl.Length - prefix.Length - suffix.Length;
+        if (hostLength <= 0)
+            return false;
+        var host = HostUrl.Substring(prefix.Length, hostLength);
+        if (host.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || "/\\?#@".Contains(c)) ||
+            (uri.HostNameType == UriHostNameType.IPv6
+                ? !host.StartsWith('[') || !host.EndsWith(']')
+                : host.Contains(':') || host.Contains('[') || host.Contains(']')))
+            return false;
+
+        address = host + suffix;
+        return true;
+    }
 
     /// <summary>TCP endpoints are assumed to be openable in a browser.</summary>
     public bool IsHttp => Source.CanOpenEndpoint;
@@ -115,6 +141,12 @@ public partial class PortsViewModel : ObservableObject
     private readonly ILogger<PortsViewModel> _logger;
     private bool _monitorUnavailable;
     private bool _identityUnavailable;
+    internal Action<string> CopyAddress { get; set; } = text =>
+    {
+        var package = new DataPackage();
+        package.SetText(text);
+        Clipboard.SetContent(package);
+    };
 
     /// <summary>Signature of the endpoints currently shown, used to skip no-op rebuilds.</summary>
     private string _signature = string.Empty;
@@ -283,9 +315,7 @@ public partial class PortsViewModel : ObservableObject
             return;
         }
 
-        var package = new DataPackage();
-        package.SetText(row.HostAddress);
-        Clipboard.SetContent(package);
+        CopyAddress(row.HostAddress);
     }
 
     /// <summary>Refreshes display projections after a UI language change.</summary>
