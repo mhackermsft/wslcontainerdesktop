@@ -17,6 +17,7 @@
 using WslContainerDesktop.Services;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Helpers;
+using System.Globalization;
 using System.Text.Json;
 using Xunit;
 
@@ -103,6 +104,37 @@ public sealed class DisplayTranslationTests : IDisposable
         ("Template_LaunchAccessibleName", "Launch {0}", "启动 {0}"),
         ("Template_LaunchingAccessibleName", "Launching {0}", "正在启动 {0}"),
     ]);
+
+    [Fact]
+    public void ActivityTimestampUsesEffectiveCultureWithoutChangingInstantOrThreadCulture()
+    {
+        var oldCulture = CultureInfo.CurrentCulture;
+        var oldUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            var entry = new ActivityEvent { Timestamp = new DateTimeOffset(2026, 12, 1, 21, 34, 56, TimeSpan.Zero) };
+            var evidence = JsonSerializer.Serialize(entry);
+            foreach (var tag in new[] { "en-US", "zh-Hans", "fr-FR" })
+            {
+                UiText.SetLanguage(tag);
+                Assert.Equal(entry.Timestamp.ToLocalTime().ToString("G", CultureInfo.GetCultureInfo(tag)),
+                    entry.TimestampLabel);
+                foreach (var format in new[] { "g", "t", "T" })
+                    Assert.Equal(entry.Timestamp.ToLocalTime().ToString(format, CultureInfo.GetCultureInfo(tag)),
+                        UiText.FormatLocalTime(entry.Timestamp, format));
+                Assert.Equal(evidence, JsonSerializer.Serialize(entry));
+                Assert.Equal("en-US", CultureInfo.CurrentCulture.Name);
+                Assert.Equal("en-US", CultureInfo.CurrentUICulture.Name);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = oldCulture;
+            CultureInfo.CurrentUICulture = oldUiCulture;
+        }
+    }
 
     [Fact]
     public void DisplayProjectionPreservesParametersAndCanSwitchBack()

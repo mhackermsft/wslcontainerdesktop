@@ -218,7 +218,7 @@
     <value>显示通知</value>
   </data>
   <data name="Settings_Notify_Master_Help.Text" xml:space="preserve">
-    <value>Toast 通知的总开关。关闭后静音所有通知。</value>
+    <value>弹出通知的总开关。关闭后静音所有通知。</value>
   </data>
   <data name="Settings_Notify_Image_Label.Text" xml:space="preserve">
     <value>镜像拉取与构建</value>
@@ -12015,6 +12015,7 @@ License: {2} — {3}
   <data name="Shell_SessionCounts" xml:space="preserve"><value>{0}/{1} 个容器正在运行</value></data>
   <data name="Shell_SessionCountsUnknown" xml:space="preserve"><value>容器数量不可用</value></data>
   <data name="Shell_SessionChecked" xml:space="preserve"><value>上次检查：{0}</value></data>
+  <data name="Shell_NavigationToggle" xml:space="preserve"><value>切换导航菜单</value></data>
   <data name="Shell_SessionNeverChecked" xml:space="preserve"><value>无近期观测记录</value></data>
   <data name="Shell_SessionDetail" xml:space="preserve"><value>{0} · {1}
 {2} · {3}</value></data>

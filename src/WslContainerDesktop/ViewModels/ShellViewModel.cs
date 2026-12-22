@@ -255,7 +255,7 @@ public partial class ShellViewModel : ObservableObject
                 ? UiText.Get("Shell_SessionCounts", "Running containers: {0}/{1}", running, total)
                 : UiText.Get("Shell_SessionCountsUnknown", "Container count unavailable");
             var checkedAt = item.ObservedAt is { } at
-                ? UiText.Get("Shell_SessionChecked", "Last checked: {0}", at.ToLocalTime().ToString("g"))
+                ? UiText.Get("Shell_SessionChecked", "Last checked: {0}", UiText.FormatLocalTime(at, "g"))
                 : UiText.Get("Shell_SessionNeverChecked", "No recent observation");
             return UiText.Get("Shell_SessionDetail", "{0} · {1}\n{2} · {3}", item.Name, state, counts, checkedAt);
         }).ToList();
