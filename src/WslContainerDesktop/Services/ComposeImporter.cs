@@ -14,7 +14,9 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using WslContainerDesktop.Models;
 
 namespace WslContainerDesktop.Services;
@@ -192,10 +194,27 @@ public static partial class ComposeImporter
         {
             foreach (var (name, node) in declaredNetworks.Map)
             {
-                if (node is MappingNode network && network.Child("ipam") is MappingNode ipam &&
-                    ipam.Child("config") is SequenceNode configurations && configurations.Items.Count > 1)
+                if (node is not MappingNode network)
+                    continue;
+
+                if (string.Equals(network.Scalar("enable_ipv6")?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
                 {
-                    project.Warnings.Add($"Network '{name}': only the first IPAM subnet is supported by WSLC.");
+                    project.Warnings.Add(UiText.Get("Compose_NetworkIpv6Unsupported",
+                        "Network '{0}': Compose 'enable_ipv6' is not supported and was ignored.", name));
+                }
+
+                if (HasIpv6Ipam(network.Child("ipam") as MappingNode))
+                {
+                    project.Warnings.Add(UiText.Get("Compose_NetworkIpv6IpamUnsupported",
+                        "Network '{0}': Compose IPv6 IPAM addressing is not supported and was ignored.", name));
+                }
+
+                if (network.Child("ipam") is MappingNode ipam &&
+                    ipam.Child("config") is SequenceNode configurations &&
+                    configurations.Items.OfType<MappingNode>().Count(IsIpv4IpamEntry) > 1)
+                {
+                    project.Warnings.Add(UiText.Get("Compose_NetworkMultipleIpv4IpamUnsupported",
+                        "Network '{0}': only the first IPv4 IPAM subnet is supported by WSLC.", name));
                 }
             }
         }
@@ -217,6 +236,7 @@ public static partial class ComposeImporter
         "depends_on", "profiles", "stop_grace_period", "secrets", "configs", "healthcheck",
         "extra_hosts", "networks", "network_mode", "tmpfs", "dns", "dns_search", "dns_opt", "ulimits",
         "shm_size", "stop_signal", "domainname", "cpus", "mem_limit", "deploy", "extends", "scale",
+        "cap_add", "cap_drop",
     };
 
     // Top-level keys the parser understands. Anything else (except `x-` extensions) is reported.
@@ -240,7 +260,6 @@ public static partial class ComposeImporter
                 warnings.Add($"Service '{name}': '{key}' is not supported and was ignored.");
             }
         }
-
         if (service.Options.Networks.Count > 1)
         {
             warnings.Add(
@@ -437,6 +456,12 @@ public static partial class ComposeImporter
         MergeEnvFiles(options, svc.Child("env_file"), baseDirectory);
         ApplyNetwork(options, svc);
         ApplyResourceLimits(options, svc);
+        try { options.ValidateCpuLimit(); }
+        catch (ArgumentException ex)
+        {
+            throw new ComposeConfigurationException(UiText.Get("CpuLimit_ComposeInvalid",
+                "Service '{0}': {1}", serviceName, ex.Message));
+        }
         ApplyRuntimeOptions(options, svc);
 
         var build = ParseBuild(svc.Child("build"), baseDirectory);
@@ -450,7 +475,7 @@ public static partial class ComposeImporter
             throw new ComposeConfigurationException($"{svc.Source}: a Compose service has neither image nor build. Supply one before importing.");
         }
 
-        var stopGracePeriodSeconds = ParseDurationSeconds(svc.Scalar("stop_grace_period"));
+        var stopGracePeriodSeconds = ParseStopGracePeriodSeconds(serviceName, svc.Scalar("stop_grace_period"));
         options.StopTimeoutSeconds = stopGracePeriodSeconds;
 
         var service = new ComposeService
@@ -469,6 +494,11 @@ public static partial class ComposeImporter
         };
 
         service.Health = ParseHealthCheck(svc.Child("healthcheck"), service.Restart, svc.Scalar("restart"));
+        var restartPolicy = Unquote(svc.Scalar("restart") ?? "no").Trim();
+        if (!RunContainerOptions.IsValidRestartPolicy(restartPolicy))
+            throw new ComposeConfigurationException(UiText.Get("RestartPolicy_Invalid",
+                "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));
+        options.RestartPolicy = restartPolicy;
         options.Health = service.Health?.DesiredHealth?.Clone();
         service.ExtraHosts = ParseExtraHosts(svc.Child("extra_hosts"));
         if (options.NetworkMode?.StartsWith("service:", StringComparison.Ordinal) == true)
@@ -574,6 +604,8 @@ public static partial class ComposeImporter
     /// </summary>
     private static void ApplyRuntimeOptions(RunContainerOptions options, MappingNode svc)
     {
+        options.AddedCapabilities = CollectStrings(svc.Child("cap_add"));
+        options.DroppedCapabilities = CollectStrings(svc.Child("cap_drop"));
         options.Tmpfs = CollectStrings(svc.Child("tmpfs"));
         options.Dns = CollectStrings(svc.Child("dns"));
         options.DnsSearch = CollectStrings(svc.Child("dns_search"));
@@ -761,14 +793,17 @@ public static partial class ComposeImporter
 
             var cfg = value as MappingNode;
             var ipam = (cfg?.Child("ipam") as MappingNode)?.Child("config") as SequenceNode;
-            var subnet = ipam?.Items.OfType<MappingNode>().FirstOrDefault();
+            var subnet = ipam?.Items.OfType<MappingNode>().FirstOrDefault(IsIpv4IpamEntry);
+            var subnetValue = subnet?.Scalar("subnet")?.Trim();
+            var gatewayValue = subnet?.Scalar("gateway")?.Trim();
+            var ipRangeValue = subnet?.Scalar("ip_range")?.Trim();
             result.Add(new ComposeNetwork
             {
                 Name = name.Trim(),
                 ExplicitName = cfg?.Scalar("name")?.Trim(),
-                Subnet = subnet?.Scalar("subnet")?.Trim(),
-                Gateway = subnet?.Scalar("gateway")?.Trim(),
-                IpRange = subnet?.Scalar("ip_range")?.Trim(),
+                Subnet = subnetValue,
+                Gateway = gatewayValue,
+                IpRange = ipRangeValue,
                 Driver = cfg?.Scalar("driver")?.Trim(),
                 DriverOpts = CollectKeyValues(cfg?.Child("driver_opts")),
                 Labels = CollectLabels(cfg?.Child("labels")),
@@ -778,6 +813,59 @@ public static partial class ComposeImporter
         }
 
         return result;
+    }
+
+    private static bool HasIpv6Ipam(MappingNode? ipam)
+    {
+        if (ipam?.Child("config") is not SequenceNode configurations)
+        {
+            return false;
+        }
+
+        foreach (var item in configurations.Items.OfType<MappingNode>())
+        {
+            if (IsIpv6Address(item.Scalar("subnet")) ||
+                IsIpv6Address(item.Scalar("gateway")) ||
+                IsIpv6Address(item.Scalar("ip_range")))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsIpv4IpamEntry(MappingNode entry)
+    {
+        var subnet = entry.Scalar("subnet")?.Trim();
+        if (string.IsNullOrWhiteSpace(subnet))
+        {
+            return false;
+        }
+
+        if (!System.Net.IPNetwork.TryParse(subnet, out var network))
+        {
+            return false;
+        }
+
+        return network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
+    }
+
+    private static bool IsIpv6Address(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var candidate = value.Trim();
+        if (candidate.Contains('/'))
+        {
+            candidate = candidate[..candidate.IndexOf('/')];
+        }
+
+        return System.Net.IPAddress.TryParse(candidate, out var address) &&
+               address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6;
     }
 
     /// <summary>Parses the top-level <c>volumes:</c> mapping into <see cref="ComposeVolume"/> definitions.</summary>
@@ -1244,7 +1332,7 @@ public static partial class ComposeImporter
     {
         var v = Unquote(value ?? string.Empty).Trim().ToLowerInvariant();
 
-        // on-failure may carry a retry count (on-failure:5); the count is honored via the health budget.
+        // The native value, including any retry count, is retained in RunContainerOptions.
         if (v.StartsWith("on-failure", StringComparison.Ordinal))
         {
             return RestartPolicyKind.OnFailure;
@@ -1361,7 +1449,7 @@ public static partial class ComposeImporter
             Kind = HealthProbeKind.Command,
             Command = test.Count == 2 && test[0] == "CMD-SHELL" ? test[1] : string.Empty,
             DesiredHealth = desired,
-            IntervalSeconds = ParseDurationSeconds(desired.Interval) ?? 30,
+            IntervalSeconds = ParseLegacyHealthIntervalSeconds(desired.Interval) ?? 30,
             MaxRestarts = RestartBudget(restart, restartText),
             Enabled = true,
         };
@@ -1509,8 +1597,62 @@ public static partial class ComposeImporter
         return labels;
     }
 
-    /// <summary>Parses a compose duration (e.g. <c>30s</c>, <c>1m30s</c>, <c>90</c>) into whole seconds.</summary>
-    private static int? ParseDurationSeconds(string? value)
+    [GeneratedRegex(@"\G([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(ms|[u\u00B5\u03BC]s|ns|[hms])", RegexOptions.CultureInvariant)]
+    private static partial Regex StopGracePeriodPart();
+
+    /// <summary>Parses a nonnegative Compose duration or bare whole seconds, rounding up only after summing all parts.</summary>
+    private static int? ParseStopGracePeriodSeconds(string serviceName, string? value)
+    {
+        if (value is null)
+            return null;
+
+        var text = Unquote(value).Trim().ToLowerInvariant();
+        if (text.StartsWith('+'))
+            text = text[1..];
+        if (!text.AsSpan().ContainsAnyExceptInRange('0', '9') &&
+            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var wholeSeconds))
+            return wholeSeconds;
+
+        decimal totalSeconds = 0;
+        var end = 0;
+        for (var part = StopGracePeriodPart().Match(text); part.Success; part = part.NextMatch())
+        {
+            var number = part.Groups[1].ValueSpan;
+            var (secondsPerUnit, unitScale) = part.Groups[2].ValueSpan switch
+            {
+                "h" => (3600m, 0),
+                "m" => (60m, 0),
+                "s" => (1m, 0),
+                "ms" => (0.001m, 3),
+                "us" or "\u00B5s" or "\u03BCs" => (0.000001m, 6),
+                "ns" => (0.000000001m, 9),
+                _ => throw InvalidStopGracePeriod(serviceName),
+            };
+            // With 10 integer digits and at most 18 fractional digits of seconds, decimal sums are exact.
+            var point = number.IndexOf('.');
+            if ((point >= 0 && number[(point + 1)..].TrimEnd('0').Length > 18 - unitScale) ||
+                !decimal.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var magnitude) ||
+                magnitude > int.MaxValue / secondsPerUnit)
+                throw InvalidStopGracePeriod(serviceName);
+
+            totalSeconds += magnitude * secondsPerUnit;
+            if (totalSeconds > int.MaxValue)
+                throw InvalidStopGracePeriod(serviceName);
+            end += part.Length;
+        }
+
+        if (end == 0 || end != text.Length)
+            throw InvalidStopGracePeriod(serviceName);
+        return (int)decimal.Ceiling(totalSeconds);
+    }
+
+    private static ComposeConfigurationException InvalidStopGracePeriod(string serviceName) =>
+        new(UiText.Get("Compose_StopGracePeriodInvalid",
+            "Service '{0}': stop_grace_period must be a nonnegative duration (for example 1.5s or 2500ms) of at most 2147483647 seconds. Use a decimal point and avoid excessive fractional precision.",
+            serviceName));
+
+    /// <summary>Preserves nearest-second rounding and the existing minimum for legacy app health probes.</summary>
+    private static int? ParseLegacyHealthIntervalSeconds(string? value)
     {
         var v = Unquote(value ?? string.Empty).Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(v))

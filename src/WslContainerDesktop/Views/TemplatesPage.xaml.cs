@@ -51,6 +51,7 @@ public sealed partial class TemplatesPage : Page
         UiText.LanguageChanged -= OnLanguageChanged;
         UiText.LanguageChanged += OnLanguageChanged;
         OnLanguageChanged(this, EventArgs.Empty);
+        UiSafe.Run(ViewModel.RefreshSessionsAsync);
     }
 
     private void OnUnloadedForLanguage(object sender, RoutedEventArgs e) =>
@@ -137,7 +138,7 @@ public sealed partial class TemplatesPage : Page
             if (file is not null)
             {
                 await FileIO.WriteTextAsync(file, ViewModel.ExportToJson(template));
-                ViewModel.StatusMessage = UiText.Get("Workload_Text_Exported_0_to_1_4d3931", "Exported \"{0}\" to {1}.", template.Name, file.Name);
+                ViewModel.Status.ShowExportedTemplate(template, file.Name);
             }
         });
     }
@@ -155,7 +156,7 @@ public sealed partial class TemplatesPage : Page
             if (file is not null)
             {
                 await FileIO.WriteTextAsync(file, ViewModel.ExportAllUserToJson());
-                ViewModel.StatusMessage = UiText.Get("Workload_Text_Exported_your_custom_templates_to_0_d8175b", "Exported your custom templates to {0}.", file.Name);
+                ViewModel.Status.ShowExportedAll(file.Name);
             }
         });
     }

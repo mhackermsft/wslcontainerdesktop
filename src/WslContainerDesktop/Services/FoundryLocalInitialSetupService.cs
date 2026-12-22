@@ -21,7 +21,8 @@ namespace WslContainerDesktop.Services;
 /// <summary>One explicit approval binds runtime installation, pinned files and the initial CPU model.</summary>
 public sealed class FoundryLocalInitialSetupService(FoundryLocalCli cli,
     FoundryLocalStandaloneRuntimeService runtime, FoundryLocalSetupService setup,
-    FoundryLocalModelArtifacts artifacts, FoundryLocalModelRegistration registration)
+    FoundryLocalModelArtifacts artifacts, FoundryLocalModelRegistration registration,
+    AiLocalEndpointGuard? endpointGuard = null)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -42,6 +43,7 @@ public sealed class FoundryLocalInitialSetupService(FoundryLocalCli cli,
         Func<string, CancellationToken, Task<bool>> confirm, Func<bool> isCurrent,
         IProgress<string>? progress, CancellationToken ct)
     {
+        var endpointGeneration = endpointGuard?.CaptureGeneration() ?? 0;
         await _gate.WaitAsync(ct);
         try
         {
@@ -94,6 +96,10 @@ public sealed class FoundryLocalInitialSetupService(FoundryLocalCli cli,
             if (!status.Running || status.Endpoints.Count != 1)
                 throw new InvalidDataException("No unambiguous running endpoint was observed. Prepared files retained; no endpoint guessed.");
             var target = original with { Endpoint = status.Endpoints[0], Model = FoundryLocalModelArtifacts.ModelId };
+            using var lease = endpointGuard is null ? null :
+                await endpointGuard.EnterAsync(target, endpointGeneration, ct);
+            ct = lease?.Token ?? ct;
+            Check();
             var expectedIdentity = FoundryLocalStandaloneRuntimeService.RuntimeIdentity(status, target.Endpoint);
             progress?.Report("Checking the live model catalog (requires network on standalone 0.10.3)...");
             var inventory = await runtime.ReadInventoryAsync(target, ct);

@@ -19,12 +19,19 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using WslContainerDesktop.Helpers;
+using WslContainerDesktop.Services;
 
 namespace WslContainerDesktop.Views.Controls;
 
 /// <summary>Reusable help button that shows short plain-language explanations for advanced CLI options.</summary>
 public sealed partial class InfoTip : UserControl
 {
+    private bool _listeningForLanguageChanges;
+
+    /// <summary>Dependency property backing a localized shared help entry.</summary>
+    public static readonly DependencyProperty HelpProperty =
+        DependencyProperty.Register(nameof(Help), typeof(FlagHelpEntry), typeof(InfoTip), new PropertyMetadata(null, OnHelpChanged));
+
     /// <summary>Dependency property backing <see cref="Title"/> for XAML binding.</summary>
     public static readonly DependencyProperty TitleProperty =
         DependencyProperty.Register(nameof(Title), typeof(string), typeof(InfoTip), new PropertyMetadata(string.Empty, OnContentChanged));
@@ -41,6 +48,8 @@ public sealed partial class InfoTip : UserControl
     public InfoTip()
     {
         InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
         UpdateContent();
     }
 
@@ -49,6 +58,13 @@ public sealed partial class InfoTip : UserControl
     {
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
+    }
+
+    /// <summary>Shared help entry whose text follows the current language.</summary>
+    public FlagHelpEntry? Help
+    {
+        get => (FlagHelpEntry?)GetValue(HelpProperty);
+        set => SetValue(HelpProperty, value);
     }
 
     /// <summary>Explanation shown in the tooltip and flyout.</summary>
@@ -75,7 +91,7 @@ public sealed partial class InfoTip : UserControl
         };
 
     /// <summary>Creates an <see cref="InfoTip"/> from a shared <see cref="FlagHelpEntry"/>.</summary>
-    public static InfoTip Create(FlagHelpEntry help) => Create(help.Title, help.Text, help.Flag);
+    public static InfoTip Create(FlagHelpEntry help) => new() { Help = help };
 
     /// <summary>Returns a horizontal panel that places a control beside its help tip.</summary>
     public static StackPanel Labeled(UIElement control, InfoTip tip) =>
@@ -101,7 +117,13 @@ public sealed partial class InfoTip : UserControl
 
     /// <summary>Returns a header label with an adjacent help tip built from shared flag help.</summary>
     public static StackPanel Header(string headerText, FlagHelpEntry help) =>
-        Header(headerText, help.Title, help.Text, help.Flag);
+        Labeled(new TextBlock { Text = headerText, VerticalAlignment = VerticalAlignment.Center }, Create(help));
+
+    private static void OnHelpChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (sender is InfoTip tip && args.NewValue is FlagHelpEntry help)
+            tip.ApplyHelp(help);
+    }
 
     private static void OnContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -111,14 +133,49 @@ public sealed partial class InfoTip : UserControl
         }
     }
 
+    private void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        if (!_listeningForLanguageChanges)
+        {
+            UiText.LanguageChanged += OnLanguageChanged;
+            _listeningForLanguageChanges = true;
+        }
+        OnLanguageChanged(this, EventArgs.Empty);
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (_listeningForLanguageChanges)
+        {
+            UiText.LanguageChanged -= OnLanguageChanged;
+            _listeningForLanguageChanges = false;
+        }
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs args)
+    {
+        if (Help is { } help && FlagHelp.All.FirstOrDefault(entry => entry.Key == help.Key) is { } localized)
+            ApplyHelp(localized);
+        else
+            UpdateContent();
+    }
+
+    private void ApplyHelp(FlagHelpEntry help)
+    {
+        Title = help.Title;
+        Flag = help.Flag;
+        Text = help.Text;
+        UpdateContent();
+    }
+
     private void UpdateContent()
     {
         var title = string.IsNullOrWhiteSpace(Title) ? null : Title.Trim();
         var flag = string.IsNullOrWhiteSpace(Flag) ? null : Flag.Trim();
         var text = Text ?? string.Empty;
-        var about = title ?? flag ?? "this option";
+        var about = title ?? flag ?? UiText.Get("InfoTip_Option", "this option");
 
-        AutomationProperties.SetName(InfoButton, $"More information about {about}");
+        AutomationProperties.SetName(InfoButton, UiText.Get("InfoTip_AccessibleName", "More information about {0}", about));
         AutomationProperties.SetHelpText(InfoButton, text);
         ToolTipService.SetToolTip(InfoButton, new ToolTip
         {

@@ -84,12 +84,40 @@ public static class FlagHelp
         "--stop-timeout",
         UiText.Get("Common_Text0289", "wslc run --stop-timeout sets how many seconds a stop waits for the container to exit after the stop signal before killing it. -1 waits indefinitely. Leave it blank to use the engine's default."));
 
+    /// <summary>Help entry for adding Linux capabilities.</summary>
+    public static FlagHelpEntry RunCapAdd => Entry(
+        "run-cap-add",
+        UiText.Get("LinuxCapability_AddLabel", "Linux capabilities to add"),
+        "--cap-add",
+        UiText.Get("LinuxCapability_AddHelp", "wslc run --cap-add grants one Linux capability to the container. Enterprise policy may reject a requested capability. Enter one capability name per line, such as NET_ADMIN or SYS_TIME."));
+
+    /// <summary>Help entry for dropping Linux capabilities.</summary>
+    public static FlagHelpEntry RunCapDrop => Entry(
+        "run-cap-drop",
+        UiText.Get("LinuxCapability_DropLabel", "Linux capabilities to drop"),
+        "--cap-drop",
+        UiText.Get("LinuxCapability_DropHelp", "wslc run --cap-drop removes one Linux capability from the container. Enter one capability name per line, such as MKNOD or NET_RAW."));
+
+    /// <summary>Help entry for engine-owned restart policies.</summary>
+    public static FlagHelpEntry RunRestart => Entry(
+        "run-restart",
+        UiText.Get("RestartPolicy_Label", "Restart policy"),
+        "--restart",
+        UiText.Get("RestartPolicy_FlagHelp", "WSLC owns exit restarts, so the desktop app can be closed while the WSLC session is running. None is the default. On failure can limit retries; blank or 0 is unlimited. A non-None policy cannot be combined with Remove when it exits (--rm). Health-check auto-heal is a separate app-owned setting."));
+
     /// <summary>Help entry for creating an internal-only network.</summary>
     public static FlagHelpEntry NetworkInternal => Entry(
         "network-internal",
         UiText.Get("Common_Text0290", "Internal network"),
         "--internal",
         UiText.Get("Common_Text0291", "wslc network create --internal restricts external and outbound access for the network. Containers attached to the network can still communicate with each other."));
+
+    /// <summary>Help entry for enabling IPv6 on a network.</summary>
+    public static FlagHelpEntry NetworkIpv6 => Entry(
+        "network-ipv6",
+        UiText.Get("NetworkIpv6_Label", "Enable IPv6"),
+        "--ipv6",
+        UiText.Get("NetworkIpv6_Help", "wslc network create --ipv6 enables IPv6 support for the network. This flag does not configure container addresses or Compose IPv6 subnet settings."));
 
     /// <summary>Help entry for network driver-specific options.</summary>
     public static FlagHelpEntry NetworkDriverOptions => Entry(
@@ -117,7 +145,7 @@ public static class FlagHelp
         "containers-size",
         UiText.Get("Common_Extra0520", "Size"),
         "-s, --size",
-        UiText.Get("Common_Text0299", "wslc list --size reports two sizes. The writable size is what the container has written itself; the virtual size also counts the read-only image layers. Image layers can be shared by several containers, so virtual sizes do not add up to disk use. Hover a size in the list to see both."));
+        UiText.Get("Common_Text0299", "Select Refresh to load current sizes; opening the page does not scan sizes. wslc list --size reports two sizes. The writable size is what the container has written itself; the virtual size also counts the read-only image layers. Image layers can be shared by several containers, so virtual sizes do not add up to disk use. Hover a size in the list to see both."));
 
     /// <summary>Help entry for showing stopped containers in the list.</summary>
     public static FlagHelpEntry ContainersShowAll => Entry(
@@ -173,7 +201,7 @@ public static class FlagHelp
         "restart-wsl-session",
         UiText.Get("Common_Text0314", "Restart WSL session"),
         "wslc [--session <name>] system session terminate",
-        UiText.Get("Common_Text0316", "wslc [--session <name>] system session terminate ends the selected WSL container session (or the default CLI session). Every running container in it stops; the session starts again automatically on the next container command, and containers must be started again."));
+        UiText.Get("Common_Text0316", "wslc [--session <name>] system session terminate ends the chosen WSL container session. Every running container in it stops. The default CLI session can restart on the next container command; named sessions may need to be started from the session list or their owning app."));
 
     /// <summary>Help entry for shutting down all WSL distributions.</summary>
     public static FlagHelpEntry ShutdownWsl => Entry(
@@ -207,7 +235,10 @@ public static class FlagHelp
         RunGpus,
         RunNetwork,
         RunStopTimeout,
+        RunCapAdd,
+        RunCapDrop,
         NetworkInternal,
+        NetworkIpv6,
         NetworkDriverOptions,
         NetworkAliases,
         ImageSave,

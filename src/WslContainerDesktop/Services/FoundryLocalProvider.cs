@@ -30,9 +30,14 @@ public sealed class FoundryLocalProvider(
     public string DisplayName => Kind.DisplayName();
 
     /// <inheritdoc/>
-    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct)
+    public Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct) =>
+        CompleteAsync(request, AiConversationContext.Capture(settings, Kind), ct);
+
+    /// <inheritdoc/>
+    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, AiChatConfiguration configuration, CancellationToken ct)
     {
-        var configuration = AiConversationContext.Capture(settings, Kind);
+        if (configuration.Kind != Kind)
+            throw new ArgumentException("The request configuration belongs to a different AI provider.", nameof(configuration));
         var proof = RequireLiveProof(configuration, false);
         await GuardAsync(configuration, false, proof, ct).ConfigureAwait(false);
         var payload = new Dictionary<string, object>

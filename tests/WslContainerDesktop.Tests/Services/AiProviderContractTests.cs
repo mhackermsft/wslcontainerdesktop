@@ -822,6 +822,34 @@ public sealed class AiProviderContractTests
 
     [Theory]
     [MemberData(nameof(Providers))]
+    public async Task DiagnosisUsesCapturedEndpointAndModelAfterSettingsChange(AiProviderKind kind)
+    {
+        var h = new AiContractHarness();
+        using var handler = new AiContractHarness.ScriptedHttpHandler();
+        using var http = new AiHttpClient(handler);
+        var captured = AiConversationContext.Capture(h.Settings, kind);
+        h.SettingsValues[nameof(ISettingsService.AiOpenAiEndpoint)] = "http://127.0.0.1:11434/v1";
+        h.SettingsValues[nameof(ISettingsService.AiAzureOpenAiEndpoint)] = "http://127.0.0.1:11434";
+        h.SettingsValues[nameof(ISettingsService.AiOllamaEndpoint)] = "http://127.0.0.1:11434";
+        h.SettingsValues[nameof(ISettingsService.AiOpenAiModel)] = "changed";
+        h.SettingsValues[nameof(ISettingsService.AiAzureOpenAiDeployment)] = "changed";
+        h.SettingsValues[nameof(ISettingsService.AiOllamaModel)] = "changed";
+        handler.Enqueue(Response(kind, """{"summary":"ok","likelyCause":"test","confidence":0.8}"""));
+
+        var provider = (IAiProvider)Create(kind, http, h.Settings);
+        await provider.CompleteAsync(new AiPromptRequest("system", "private evidence"), captured, CancellationToken.None);
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal(new Uri(captured.Endpoint).Host, sent.Uri.Host);
+        if (kind == AiProviderKind.AzureOpenAi)
+            Assert.Contains(captured.Model, sent.Uri.AbsolutePath);
+        else
+            Assert.Contains(captured.Model, sent.Body);
+        Assert.DoesNotContain("changed", sent.Uri.ToString());
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
     public async Task CancellationAfterCompletedMutationDoesNotReplayIt(AiProviderKind kind)
     {
         var h = new AiContractHarness();

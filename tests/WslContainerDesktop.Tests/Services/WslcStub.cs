@@ -59,7 +59,23 @@ internal sealed class WslcStub : IDisposable
     public string[] Invocations(string scriptPath)
     {
         var log = Path.ChangeExtension(scriptPath, ".log");
-        return File.Exists(log) ? File.ReadAllLines(log).Select(line => line.Trim()).ToArray() : [];
+        if (!File.Exists(log)) return [];
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                var text = reader.ReadToEnd();
+                var lastNewline = text.LastIndexOf('\n');
+                return lastNewline < 0 ? [] : text[..lastNewline].Split('\n').Select(line => line.Trim()).ToArray();
+            }
+            catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020) && attempt < 40)
+            {
+                Thread.Sleep(25);
+            }
+        }
     }
 
     public void Dispose()

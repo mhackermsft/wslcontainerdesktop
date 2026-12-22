@@ -33,6 +33,8 @@ public enum ActivityCategory
     Network,
     /// <summary>Represents the assistant option.</summary>
     Assistant,
+    /// <summary>An engine event without a recognized resource category.</summary>
+    Event,
 }
 
 /// <summary>The specific thing that happened, used to pick a glyph and phrasing.</summary>
@@ -70,6 +72,8 @@ public enum ActivityKind
     AssistantApprovalRejected,
     /// <summary>A container health check changed state (WSL 3.0.2+ <c>health_status</c> events).</summary>
     ContainerHealth,
+    /// <summary>A raw engine action with no app-defined success or lifecycle meaning.</summary>
+    UnrecognizedEvent,
 }
 
 /// <summary>
@@ -83,13 +87,17 @@ public sealed class ActivityEvent
     /// Returns the event title. List controls use this as each row's screen-reader name;
     /// without it Narrator announces the .NET type name instead.
     /// </summary>
-    public override string ToString() => DisplayTitle;
+    public override string ToString() => string.IsNullOrEmpty(SessionDisplay)
+        ? DisplayTitle : $"{DisplayTitle} · {SessionDisplay}";
 
     /// <summary>Gets or sets the id.</summary>
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
     /// <summary>Gets or sets the timestamp.</summary>
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.Now;
+
+    /// <summary>Nanoseconds below the timestamp's 100 ns tick precision (0-99).</summary>
+    public int NanosecondRemainder { get; init; }
 
     /// <summary>Gets or sets the category.</summary>
     public ActivityCategory Category { get; init; }
@@ -105,11 +113,35 @@ public sealed class ActivityEvent
 
     /// <summary>Localized display projection; the persisted event evidence remains unchanged.</summary>
     [JsonIgnore]
-    public string DisplayTitle => UiText.Translate(Title);
+    public string DisplayTitle
+    {
+        get
+        {
+            if (SourceType is null || SourceAction is null)
+                return UiText.Translate(Title);
+            if (Attributes is null)
+                return Title;
+
+            var source = new EngineEvent
+            {
+                Type = SourceType, Action = SourceAction, ActorId = ActorId ?? string.Empty, Attributes = Attributes,
+            };
+            return source.HealthStatus?.ToLowerInvariant() switch
+            {
+                "healthy" => UiText.Get("Activity_HealthHealthy", "{0} is healthy", source.DisplayName),
+                "unhealthy" => UiText.Get("Activity_HealthUnhealthy", "{0} is unhealthy", source.DisplayName),
+                "starting" => UiText.Get("Activity_HealthStarting", "{0} is starting", source.DisplayName),
+                { } => UiText.Get("Activity_HealthStatus", "{0} health: {1}", source.DisplayName, source.HealthStatus),
+                _ when source.DisplayName.Length == 0 =>
+                    UiText.Get("Activity_SourceEventWithoutActor", "{0} {1}", SourceType, SourceAction),
+                _ => UiText.Get("Activity_SourceEvent", "{0} {1}: {2}", SourceType, SourceAction, source.DisplayName),
+            };
+        }
+    }
 
     /// <summary>Known app-owned messages are localized; unknown external diagnostic lines are preserved.</summary>
     [JsonIgnore]
-    public string? DisplayDetail => Detail is null ? null : UiText.TranslateLines(Detail);
+    public string? DisplayDetail => SourceType is not null || Detail is null ? Detail : UiText.TranslateLines(Detail);
 
     /// <summary>Gets or sets the source event key.</summary>
     public string? SourceEventKey { get; init; }
@@ -125,6 +157,16 @@ public sealed class ActivityEvent
 
     /// <summary>Gets or sets the container id.</summary>
     public string? ContainerId { get; init; }
+
+    /// <summary>Originating engine and session for a session-qualified engine event.</summary>
+    public AutomationSessionOwner? SessionOwner { get; init; }
+
+    /// <summary>Originating session, when known, without altering persisted event evidence.</summary>
+    [JsonIgnore]
+    public string SessionDisplay => SessionOwner?.IsValid == true
+        ? UiText.Get("Activity_EventSession", "Session: {0}", SessionOwner.SessionName ??
+            UiText.Get("WslEngine_Session_Default", "Default CLI session"))
+        : string.Empty;
 
     /// <summary>Gets or sets the attributes.</summary>
     public IReadOnlyDictionary<string, string> Attributes { get; init; } =
@@ -170,17 +212,19 @@ public sealed class ActivityEvent
 
     /// <summary>Absolute local date and time shown on the row (e.g. "Jul 15, 2026 2:00:21 PM").</summary>
     [JsonIgnore]
-    public string TimestampLabel => Timestamp.ToLocalTime().ToString("G", System.Globalization.CultureInfo.CurrentUICulture);
+    public string TimestampLabel => UiText.FormatLocalTime(Timestamp, "G");
 
     /// <summary>
     /// Where an event with <paramref name="timestamp"/> belongs in a newest-first list: after every
     /// strictly newer entry, so events that arrive late (back-filled history, a replay after the
-    /// live stream reconnects) still land in time order, and equal times keep arrival order.
+    /// live stream reconnects) still land in time order. At equal times, newer arrivals go first.
     /// </summary>
-    public static int NewestFirstInsertIndex(IReadOnlyList<ActivityEvent> events, DateTimeOffset timestamp)
+    public static int NewestFirstInsertIndex(IReadOnlyList<ActivityEvent> events, DateTimeOffset timestamp,
+        int nanosecondRemainder = 0)
     {
         var index = 0;
-        while (index < events.Count && events[index].Timestamp > timestamp)
+        while (index < events.Count && (events[index].Timestamp > timestamp ||
+            (events[index].Timestamp == timestamp && events[index].NanosecondRemainder > nanosecondRemainder)))
         {
             index++;
         }

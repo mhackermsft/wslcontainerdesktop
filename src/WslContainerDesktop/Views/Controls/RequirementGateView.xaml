@@ -36,6 +36,9 @@
                         Text="{x:Bind ViewModel.Explanation, Mode=OneWay}"
                         TextWrapping="WrapWholeWords" />
                     <TextBlock
+                        Text="{x:Bind ViewModel.CompatibilityNotice, Mode=OneWay}"
+                        TextWrapping="WrapWholeWords" />
+                    <TextBlock
                         FontFamily="Consolas"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind ViewModel.FoundVersionText, Mode=OneWay}"

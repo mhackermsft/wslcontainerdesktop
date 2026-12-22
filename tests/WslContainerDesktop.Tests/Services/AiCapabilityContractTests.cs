@@ -634,7 +634,7 @@ public sealed class AiCapabilityContractTests
             NetworkTestProxy.Create<IWslcCapabilitiesService>((_, _) => throw new InvalidOperationException("No CLI probes")),
             [new OpenAiProvider(http, h.Settings, new AiContractHarness.Credentials(), observations)],
             Microsoft.Extensions.Logging.Abstractions.NullLogger<AiDiagnosticsService>.Instance,
-            observations);
+            h.EndpointGuard, observations);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             service.DiagnoseAsync(new("system", "private synthetic evidence")));
         Assert.Empty(handler.Requests);

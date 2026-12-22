@@ -14,13 +14,18 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Text.Json;
+
 namespace WslContainerDesktop.Models;
 
-/// <summary>A single text event emitted by <c>wslc events</c>.</summary>
+/// <summary>A single structured event emitted by <c>wslc events</c>.</summary>
 public sealed class EngineEvent
 {
     /// <summary>Gets or sets the timestamp.</summary>
     public DateTimeOffset Timestamp { get; init; }
+
+    /// <summary>Nanoseconds below the timestamp's 100 ns tick precision (0-99).</summary>
+    public int NanosecondRemainder { get; init; }
 
     /// <summary>Gets or sets the type.</summary>
     public string Type { get; init; } = string.Empty;
@@ -31,13 +36,19 @@ public sealed class EngineEvent
     /// <summary>Gets or sets the actor id.</summary>
     public string ActorId { get; init; } = string.Empty;
 
+    /// <summary>Engine and session captured when this event was read, if available.</summary>
+    public AutomationSessionOwner? SessionOwner { get; internal set; }
+
     /// <summary>Gets or sets the attributes.</summary>
     public IReadOnlyDictionary<string, string> Attributes { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>Gets the stable key.</summary>
-    public string StableKey =>
-        $"{Timestamp:O}|{Type}|{Action}|{ActorId}|{string.Join('\u001f', Attributes.Select(kvp => kvp.Key + "=" + kvp.Value))}";
+    public string StableKey => JsonSerializer.Serialize(new
+    {
+        Timestamp.UtcTicks, NanosecondRemainder, Type, Action, ActorId,
+        Attributes = Attributes.OrderBy(attribute => attribute.Key, StringComparer.Ordinal),
+    });
 
     /// <summary>Converts model data for to unix time seconds scenarios.</summary>
     /// <returns>The requested value for the caller.</returns>

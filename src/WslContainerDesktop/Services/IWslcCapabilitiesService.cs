@@ -30,6 +30,9 @@ public interface IWslcCapabilitiesService
     /// </summary>
     Task<WslcCapabilities> GetAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Gets optional feature evidence for a specific configured executable path.</summary>
+    Task<WslcCapabilities> GetAsync(string executablePath, CancellationToken cancellationToken = default);
+
     /// <summary>Discards cached evidence; the next request shares a fresh bounded probe.</summary>
     void Invalidate();
 }

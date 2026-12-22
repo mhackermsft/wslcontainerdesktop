@@ -1,7 +1,7 @@
 # WSL Container Desktop — Copilot instructions
 
 A native **WinUI 3 / .NET 10** desktop app (Docker-Desktop-like) that manages **WSL containers**
-via the WSL/wslc 3.0.1+ `wslc.exe` CLI, a single-node **k3s** cluster inside WSL, and container registries.
+via the WSL/wslc 3.1+ `wslc.exe` CLI, a single-node **k3s** cluster inside WSL, and container registries.
 It is a packaged (MSIX-identity) app that minimizes to the system tray.
 
 For deep design detail read `docs/ARCHITECTURE.md`; user-facing features live in `README.md`.
@@ -27,8 +27,10 @@ in its own right, independent of how reputable the publisher is or how badly a f
 
 ## Environment & build
 
-- **Requires Windows 11** with WSL/wslc 3.0.1 or later (`wslc.exe`, default
-  `C:\Program Files\WSL\wslc.exe`) and the **.NET 10 SDK**. The app cannot fully build on Linux —
+- **Requires Windows 11** with WSL/wslc 3.1 or later (`wslc.exe`, default
+  `C:\Program Files\WSL\wslc.exe`) and a compatible **.NET 10 or later SDK published at least
+  7 days ago**. There is no repository SDK version pin; verify the selected SDK's publication date
+  from Microsoft's release metadata before building. The app cannot fully build on Linux —
   the WindowsAppSDK XAML compiler step requires Windows.
 - Work from `src\WslContainerDesktop`. Always target the **x64** platform.
 - **Build:** `dotnet build -c Debug -p:Platform=x64`
@@ -142,7 +144,7 @@ Key cross-cutting services to understand before changing behavior:
   `K8sFooterProbePolicy`. Polling that only feeds visible UI waits on
   `IWindowVisibility` (hidden, minimized or display-off pauses it).
 - **`WslRequirementService` / `WslPolicyService` / `EngineEventStream` / `WslcSettingsFileService`**
-  own the 3.0.1 gate, enterprise WSL policy checks, `wslc events`, and `system info`-discovered settings file edits.
+  own the 3.1 gate, enterprise WSL policy checks, `wslc events`, and `system info`-discovered settings file edits.
 - **`KubernetesService`** is a thin facade over collaborators (`K8sInstaller`, `K8sResourceClient`,
   `PortForwardManager`, `KubernetesKeepAlive`, `K8sManifestSanitizer`). k3s status probes use sentinel
   markers (`@@STATE=`, `@@NODES`, …); never hand-write them, use the constants in `K8sStatusProtocol`.
@@ -150,7 +152,8 @@ Key cross-cutting services to understand before changing behavior:
   stays up; it ends with the app, and nothing changes WSL or Windows configuration.
 - **Compose** is "desktop-as-daemon": `ComposeImporter` parses `docker-compose.yml`;
   `ComposeProjectSupervisor` brings a project up/down/restart as a unit, and `HealthWatchdog` /
-  `RestartPolicyWatchdog` enforce app probes, auto-heal & `restart:` policies while the app is open.
+  `RestartPolicyWatchdog` enforce app probes, auto-heal and legacy restart policies while the app is open.
+  New Run/Compose containers use native WSLC `--restart`; never enroll them for app-owned exit restarts.
   Native checks are engine-owned; `StatusMonitor` owns their bounded inspect observations. Never use
   the port metadata cache for live health or duplicate engine command probes.
   See the compose feature matrix in `docs/ARCHITECTURE.md`.
@@ -170,14 +173,15 @@ Key cross-cutting services to understand before changing behavior:
   via `cmd /d /v:off`, with validated quoted environment data. Never generalize it into a shell
   command builder. Native copy uploads still use a tar archive over stdin; browsing/diff remain
   separate shell-based features.
-- **WSL/wslc 3.0.1 is the gated baseline.** Code directly against commands and flags advertised by
-  3.0.1. Use `IWslcCapabilitiesService.GetAsync` only for features beyond that baseline (currently
+- **WSL/wslc 3.1 is the gated baseline.** Code directly against commands and flags advertised by
+  3.1, including native run/create `--restart`. Use `IWslcCapabilitiesService.GetAsync` only for features beyond that baseline (currently
   run/create `--health-start-interval`); `Unknown` must surface a diagnostic. Never infer optional
   availability from version alone or retry a failed native mutation through another path.
 - **Inspect schemas vary:** use `ContainerMounts` and normalized `ContainerInfo`; missing metadata
   is unknown, not empty. List failures throw; successful empty inventory is valid.
-- **Remaining advertised gaps:** no `--add-host` (`extra_hosts` uses `exec` after start), no
-  advertised native restart policy flag, and no advertised Compose command. Do not conflate native
+- **Remaining advertised gaps:** no `--add-host` (`extra_hosts` uses `exec` after start) and no
+  advertised Compose command. Null `RunContainerOptions.RestartPolicy` preserves legacy app ownership;
+  new Compose imports retain native policy text and exact retry limits. Do not conflate native
   health checks with app-owned auto-heal.
 - Framework `async void` handlers must route work through **`Helpers/UiSafe.Run`** (awaits inside
   try/catch and logs) so a failing handler can't crash the app. Log swallowed exceptions (≥ Debug)

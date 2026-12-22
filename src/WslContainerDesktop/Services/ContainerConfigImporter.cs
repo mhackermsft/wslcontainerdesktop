@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
 using System.Text.Json;
 using WslContainerDesktop.Models;
 
@@ -97,7 +98,12 @@ public static class ContainerConfigImporter
             return null;
         }
 
-        var options = new RunContainerOptions { Image = image!.Trim() };
+        var options = new RunContainerOptions
+        {
+            Image = image!.Trim(),
+            RestartPolicy = ReadRestartPolicy(container, limitations),
+        };
+        ImportCapabilities(container, options, limitations);
 
         var name = GetString(container, "Name");
         if (!string.IsNullOrWhiteSpace(name))
@@ -192,6 +198,58 @@ public static class ContainerConfigImporter
 
         ImportMounts(container, options, limitations);
         return options;
+    }
+
+    private static string? ReadRestartPolicy(JsonElement container, List<string> warnings)
+    {
+        if (container.TryGetProperty("HostConfig", out var host) &&
+            host.ValueKind == JsonValueKind.Object &&
+            host.TryGetProperty("RestartPolicy", out var policy) &&
+            policy.ValueKind == JsonValueKind.Object)
+        {
+            var name = GetString(policy, "Name");
+            if (name is "no" or "always" or "unless-stopped")
+                return name;
+            if (name == "on-failure" &&
+                policy.TryGetProperty("MaximumRetryCount", out var count) &&
+                count.ValueKind == JsonValueKind.Number &&
+                count.TryGetInt32(out var retries) && retries >= 0)
+                return "on-failure:" + retries.ToString(CultureInfo.InvariantCulture);
+        }
+
+        warnings.Add(UiText.Get("RestartPolicy_InspectUnknown",
+            "The container's restart policy could not be recovered. Review Restart policy before running this profile."));
+        return null;
+    }
+
+    private static void ImportCapabilities(JsonElement container, RunContainerOptions options, List<string> warnings)
+    {
+        if (!container.TryGetProperty("HostConfig", out var host) || host.ValueKind != JsonValueKind.Object)
+            return;
+        ImportCapabilityArray(host, "CapAdd", options.AddedCapabilities, "--cap-add", warnings);
+        ImportCapabilityArray(host, "CapDrop", options.DroppedCapabilities, "--cap-drop", warnings);
+    }
+
+    private static void ImportCapabilityArray(
+        JsonElement host,
+        string propertyName,
+        List<string> destination,
+        string flag,
+        List<string> warnings)
+    {
+        if (!host.TryGetProperty(propertyName, out var values) || values.ValueKind != JsonValueKind.Array)
+            return;
+        foreach (var value in values.EnumerateArray())
+        {
+            if (value.ValueKind != JsonValueKind.String)
+                continue;
+            var capability = value.GetString()?.Trim();
+            if (RunContainerOptions.IsValidCapability(capability))
+                destination.Add(capability!);
+            else
+                warnings.Add(UiText.Get("LinuxCapability_InspectInvalid",
+                    "{0} contained an invalid Linux capability and it was not recovered.", flag));
+        }
     }
 
     /// <summary>Imports reusable bind and named-volume mounts while warning about ambiguous storage.</summary>

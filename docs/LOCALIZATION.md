@@ -18,6 +18,8 @@ Use `UiText.Get(key, englishFallback, args)` for generated display text. Subscri
 `UiText.LanguageChanged` to refresh computed labels or one-time bindings, and release
 page event subscriptions when navigation leaves a page. `UiText.Translate` projects
 complete known application messages; `TranslateLines` handles known guidance lines.
+Use `UiText.FormatLocalTime` for app-owned local timestamp displays so formatting follows
+the effective app language without changing the stored instant or the process culture.
 Unknown text is retained. Format templates must include literal letters as well as
 placeholders so they cannot match and replace arbitrary external output.
 
@@ -53,8 +55,9 @@ resource guards do not catch every runtime property, layout or state-retention e
 
 ### Automated checks
 
-Run from the repository root on Windows, using the x64 .NET SDK accepted by
-`global.json`:
+Run from the repository root on Windows, using a compatible x64 .NET 10 or later SDK
+published at least 7 days ago. There is no repository SDK version pin; check
+`dotnet --version` against Microsoft's release metadata before building:
 
 ```powershell
 $tests = 'tests\WslContainerDesktop.Tests\WslContainerDesktop.Tests.csproj'

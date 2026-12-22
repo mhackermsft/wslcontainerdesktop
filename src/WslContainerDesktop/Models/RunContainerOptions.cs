@@ -15,6 +15,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Text;
+using System.Globalization;
+using WslContainerDesktop.Services;
 
 namespace WslContainerDesktop.Models;
 
@@ -29,6 +31,12 @@ public sealed class RunContainerOptions
     public bool Detached { get; set; } = true;
     /// <summary>Gets or sets a value indicating whether the remove on exit flag is set.</summary>
     public bool RemoveOnExit { get; set; }
+    /// <summary>Native --restart value. Null preserves legacy app-owned Compose policies.</summary>
+    public string? RestartPolicy { get; set; }
+    /// <summary>Linux capabilities to add with repeated <c>--cap-add</c> arguments.</summary>
+    public List<string> AddedCapabilities { get; set; } = new();
+    /// <summary>Linux capabilities to drop with repeated <c>--cap-drop</c> arguments.</summary>
+    public List<string> DroppedCapabilities { get; set; } = new();
     /// <summary>Gets or sets a value indicating whether this value is interactive.</summary>
     public bool Interactive { get; set; }
 
@@ -44,6 +52,11 @@ public sealed class RunContainerOptions
     /// a property, so it is not persisted with run profiles.
     /// </summary>
     public bool WaitsForTerminalInput() => Interactive && !Detached;
+
+    internal static bool IsValidRestartPolicy(string value) =>
+        value is "no" or "always" or "unless-stopped" or "on-failure" ||
+        value.StartsWith("on-failure:", StringComparison.Ordinal) &&
+        int.TryParse(value["on-failure:".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     /// <summary>Gets or sets a value indicating whether the all gpus flag is set.</summary>
     public bool AllGpus { get; set; }
@@ -68,6 +81,27 @@ public sealed class RunContainerOptions
 
     /// <summary>CPU limit (compose <c>cpus</c> / <c>deploy.resources.limits.cpus</c>, maps to <c>--cpus</c>).</summary>
     public string? CpuLimit { get; set; }
+
+    /// <summary>Checks the WSLC 3.1 fixed-point CPU syntax and double-to-nanoCPU conversion bounds.</summary>
+    internal void ValidateCpuLimit()
+    {
+        if (string.IsNullOrWhiteSpace(CpuLimit))
+            return;
+
+        var value = CpuLimit.Trim();
+        var parsed = double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var cpus);
+        var nanoCpus = cpus * 1_000_000_000d;
+        // Match std::from_chars(chars_format::fixed), not locale-specific or exponent syntax.
+        // Keep the original text: the engine, not the app, truncates fractional nanoCPUs.
+        if (value.Any(c => c is not (>= '0' and <= '9') and not '.') ||
+            !parsed || !double.IsFinite(nanoCpus) ||
+            nanoCpus < 1d || nanoCpus >= 9_223_372_036_854_775_808d)
+        {
+            throw new ArgumentException(UiText.Get("CpuLimit_Invalid",
+                "CPU limit '{0}' is invalid. Use a decimal point without a sign or exponent (for example, 0.5), at least 0.000000001 CPUs and below 9223372036.854776 CPUs; values rounding to the upper bound are not supported. Leave it blank for the engine default.",
+                CpuLimit));
+        }
+    }
 
     /// <summary>Memory limit e.g. "512M" (compose <c>mem_limit</c> / <c>deploy.resources.limits.memory</c>, maps to <c>--memory</c>).</summary>
     public string? MemoryLimit { get; set; }
@@ -182,6 +216,33 @@ public sealed class RunContainerOptions
     /// <summary>Structured native <c>--mount</c> entries. Short-form volume specs remain in <see cref="Volumes"/>.</summary>
     public List<RunContainerMount> Mounts { get; set; } = new();
 
+    private static void ValidateCapabilities(IEnumerable<string> capabilities, string flag)
+    {
+        foreach (var capability in capabilities)
+        {
+            if (string.IsNullOrWhiteSpace(capability))
+                continue;
+            if (!IsValidCapability(capability))
+            {
+                throw new ArgumentException(UiText.Get("LinuxCapability_Invalid",
+                    "{0} expects a Linux capability name without whitespace or option prefixes.", flag));
+            }
+        }
+    }
+
+    /// <summary>Validates one Linux capability token for repeatable <c>--cap-add</c>/<c>--cap-drop</c>.</summary>
+    internal static bool IsValidCapability(string? capability)
+    {
+        if (string.IsNullOrWhiteSpace(capability))
+            return false;
+        var value = capability.Trim();
+        if (!string.Equals(capability, value, StringComparison.Ordinal))
+            return false;
+        return value.Length > 0 &&
+            !value.StartsWith("-", StringComparison.Ordinal) &&
+            !value.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch));
+    }
+
     /// <summary>Deep-copies these options so callers (e.g. templates) can hand out an editable instance
     /// without mutating a shared source.</summary>
     public RunContainerOptions Clone() => new()
@@ -190,6 +251,9 @@ public sealed class RunContainerOptions
         Name = Name,
         Detached = Detached,
         RemoveOnExit = RemoveOnExit,
+        RestartPolicy = RestartPolicy,
+        AddedCapabilities = new List<string>(AddedCapabilities),
+        DroppedCapabilities = new List<string>(DroppedCapabilities),
         Interactive = Interactive,
         AllGpus = AllGpus,
         NeverPull = NeverPull,
@@ -249,7 +313,31 @@ public sealed class RunContainerOptions
 
     private List<string> BuildArguments(bool create, IReadOnlyList<string>? healthArguments)
     {
+        ValidateCpuLimit();
+        if (RestartPolicy is not null && !IsValidRestartPolicy(RestartPolicy))
+            throw new ArgumentException(UiText.Get("RestartPolicy_Invalid",
+                "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));
+        if (RemoveOnExit && RestartPolicy is not (null or "no"))
+            throw new ArgumentException(UiText.Get("RestartPolicy_RemoveConflict",
+                "Remove on exit (--rm) cannot be combined with a restart policy other than no."));
+        ValidateCapabilities(AddedCapabilities, "--cap-add");
+        ValidateCapabilities(DroppedCapabilities, "--cap-drop");
         var args = new List<string> { create ? "create" : "run" };
+        if (RestartPolicy is not null)
+        {
+            args.Add("--restart");
+            args.Add(RestartPolicy);
+        }
+        foreach (var capability in AddedCapabilities.Where(x => !string.IsNullOrWhiteSpace(x)))
+        {
+            args.Add("--cap-add");
+            args.Add(capability.Trim());
+        }
+        foreach (var capability in DroppedCapabilities.Where(x => !string.IsNullOrWhiteSpace(x)))
+        {
+            args.Add("--cap-drop");
+            args.Add(capability.Trim());
+        }
         if (NeverPull)
         {
             args.Add("--pull");

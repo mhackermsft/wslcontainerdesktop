@@ -122,6 +122,41 @@ public sealed class FoundryLocalModelArtifactTests
     }
 
     [Fact]
+    public async Task FoundryMetadataOperationDrainsBeforeLocalRuntimeCanStop()
+    {
+        var settings = NetworkTestProxy.Create<ISettingsService>((method, _) => method.Name switch
+        {
+            "get_AiProvider" => AiProviderKind.FoundryLocal,
+            "get_AiFoundryLocalEndpoint" => "http://localhost:11434",
+            "get_AiFoundryLocalModel" => "synthetic-model",
+            _ => throw new InvalidOperationException(method.Name),
+        });
+        var started = AiContractHarness.Signal<bool>();
+        async Task<FoundryLocalInventory> ReadAsync(CancellationToken ct)
+        {
+            started.TrySetResult(true);
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            throw new InvalidOperationException("The read should be cancelled.");
+        }
+        var runtime = NetworkTestProxy.Create<IFoundryLocalRuntimeService>((method, args) =>
+            method.Name == nameof(IFoundryLocalRuntimeService.ReadInventoryAsync)
+                ? ReadAsync((CancellationToken)args[1]!)
+                : throw new InvalidOperationException(method.Name));
+        var capabilities = NetworkTestProxy.Create<IAiCapabilityService>((_, _) =>
+            throw new InvalidOperationException("No capability operation is expected."));
+        var guard = new AiLocalEndpointGuard((_, _) => Task.FromResult(new[] { IPAddress.Loopback }));
+        var vm = new FoundryLocalSettingsViewModel(settings, runtime, capabilities,
+            NullLogger<FoundryLocalSettingsViewModel>.Instance, endpointGuard: guard);
+
+        var refresh = vm.RunOperationCommand.ExecuteAsync("refresh");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var suspension = await guard.SuspendAsync(11434, TimeSpan.FromSeconds(5));
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Contains("cancelled", vm.Status, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ProductionPinsAreExactCompleteAndNotPublisherDigests()
     {
         var files = FoundryLocalModelArtifacts.PinnedFiles;

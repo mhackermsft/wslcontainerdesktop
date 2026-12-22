@@ -24,7 +24,8 @@ namespace WslContainerDesktop.Services;
 /// </summary>
 public sealed class FoundryLocalSetupService(FoundryLocalCli cli, IFoundryLocalRuntimeService runtime,
     FoundryLocalArtifactCatalog? catalog = null, FoundryLocalDownloader? downloader = null,
-    FoundryLocalInstaller? installer = null, FoundryLocalModelArtifacts? modelArtifacts = null)
+    FoundryLocalInstaller? installer = null, FoundryLocalModelArtifacts? modelArtifacts = null,
+    AiLocalEndpointGuard? endpointGuard = null)
 {
     private readonly FoundryLocalArtifactCatalog _catalog = catalog ?? new();
     private readonly SemaphoreSlim _setupGate = new(1, 1);
@@ -211,10 +212,14 @@ public sealed class FoundryLocalSetupService(FoundryLocalCli cli, IFoundryLocalR
     public async Task<FoundryLocalConnectionPlan> DiscoverAsync(AiChatConfiguration original,
         IProgress<string>? progress, CancellationToken ct)
     {
+        var endpointGeneration = endpointGuard?.CaptureGeneration() ?? 0;
         if (original.Kind != AiProviderKind.FoundryLocal)
             throw new ArgumentException("A Foundry Local configuration is required.");
         var discovery = await cli.DiscoverAsync(progress, ct).ConfigureAwait(false);
         var target = original with { Endpoint = discovery.Endpoint };
+        using var lease = endpointGuard is null ? null :
+            await endpointGuard.EnterAsync(target, endpointGeneration, ct).ConfigureAwait(false);
+        ct = lease?.Token ?? ct;
         progress?.Report("Reading catalog/cache/memory metadata from the discovered loopback endpoint only…");
         var inventory = await runtime.ReadInventoryAsync(target, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();

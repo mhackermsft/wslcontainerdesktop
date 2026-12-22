@@ -39,6 +39,13 @@ public sealed partial class AssistantToolset
             "down_compose_project" => ComposeLifecycleOperation.Down,
             _ => throw new InvalidOperationException("Unsupported project operation."),
         };
+        if (project.SessionOwner?.IsValid != true && operationDestination is not null &&
+            operation == ComposeLifecycleOperation.Up)
+        {
+            project = ComposeProjectSupervisor.SnapshotProject(project);
+            project.SessionOwner = AutomationSessionOwner.Capture(
+                operationDestination.ExecutablePath, operationDestination.Target);
+        }
         var review = await composeSupervisor.PrepareReviewAsync(project,
             new ComposeOperationRequest { Operation = operation }, ct).ConfigureAwait(false);
         return await BindComposeReviewAsync(call, review, () =>
@@ -53,36 +60,46 @@ public sealed partial class AssistantToolset
         AiToolCall call, JsonElement args, CancellationToken ct) =>
         PrepareComposeAsync(call, StringArg(args, "yaml"), OptionalStringArg(args, "projectName"), null, ct);
 
-    private Task<AssistantResolvedToolCall> ResolveDeployTemplateAsync(
+    private async Task<AssistantResolvedToolCall> ResolveDeployTemplateAsync(
         AiToolCall call, string key, CancellationToken ct)
     {
         var template = templates.Templates.FirstOrDefault(t =>
             string.Equals(t.Id, key, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(t.Name, key, StringComparison.OrdinalIgnoreCase));
         if (template is null)
-            return Task.FromResult(ComposeBlocked(call, "Template was not found. Select an existing template."));
+            return ComposeBlocked(call, "Template was not found. Select an existing template.");
 
         // Capture every template field locally, never re-read mutable run options after approval.
         var snapshot = JsonSerializer.Serialize(template);
         bool Unchanged() => templates.Templates.Any(t =>
             t.Id == template.Id && JsonSerializer.Serialize(t) == snapshot);
         if (template.Kind == StackTemplateKind.Compose)
-            return PrepareComposeAsync(call, template.ComposeYaml ?? "",
+            return await PrepareComposeAsync(call, template.ComposeYaml ?? "",
                 string.IsNullOrWhiteSpace(template.ComposeProjectName) ? template.Id : template.ComposeProjectName,
-                Unchanged, ct);
+                Unchanged, ct).ConfigureAwait(false);
 
         if (template.RunOptions is null)
-            return Task.FromResult(ComposeBlocked(call, "Template has no run options."));
+            return ComposeBlocked(call, "Template has no run options.");
         var options = template.RunOptions.Clone();
         ValidateRunOptions(options);
-        return Task.FromResult(Resolved(call, AssistantPermissionCategory.ComposeTemplate,
-            $"Deploy template {template.Name}", JsonSerializer.Serialize(options, JsonOptions),
-            token => Unchanged() ? RunContainerAsync(options, token) :
+        var adjustment = await new DeploymentConflictResolver(wslc).ResolveAsync(options, ct, isolateAttachedVolumes: true)
+            .ConfigureAwait(false);
+        var details = string.Join("\n", new[]
+        {
+            adjustment.DisplayPlan,
+            adjustment.StorageApproval?.DisplayPlan,
+            AiTextSanitizer.Redact(JsonSerializer.Serialize(options, JsonOptions)),
+        }.Where(text => !string.IsNullOrEmpty(text)));
+        if (AiTextSanitizer.Redact(details).Length > AiTextSanitizer.EvidenceLimit)
+            return ComposeBlocked(call, "The complete template options exceed the assistant approval display budget. Nothing was started; use the Templates page to review them.");
+        return Resolved(call, AssistantPermissionCategory.ComposeTemplate,
+            $"Deploy template {template.Name}", details,
+            token => Unchanged() ? RunContainerAsync(options, adjustment, token) :
                 Task.FromResult(ComposeResult(new()
                 {
                     Kind = ComposeReviewOutcomeKind.Stale,
                     Message = "Template changed. Nothing applied; select and review it again.",
-                }))));
+                }))) with { RequiresExplicitApproval = adjustment.StorageApproval is not null };
     }
 
     private async Task<AssistantResolvedToolCall> PrepareComposeAsync(AiToolCall call, string yaml,

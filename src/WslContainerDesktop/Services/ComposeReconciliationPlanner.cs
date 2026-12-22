@@ -282,7 +282,17 @@ public static class ComposeReconciliationPlanner
             var fingerprint = string.Empty;
             if (request.Operation == ComposeLifecycleOperation.Up && !excess)
             {
-                try { fingerprint = FingerprintValidated(validatedProject.Value, service); }
+                try
+                {
+                    service.Options.ValidateCpuLimit();
+                    fingerprint = FingerprintValidated(validatedProject.Value, service);
+                }
+                catch (ArgumentException ex)
+                {
+                    result.Add(new(service, name, fingerprint, ComposeServiceChange.Incompatible,
+                        ComposeServiceAction.Blocked, ex.Message, container?.Id));
+                    continue;
+                }
                 catch (InvalidOperationException)
                 {
                     result.Add(new(service, name, fingerprint, ComposeServiceChange.Incompatible,
@@ -521,14 +531,22 @@ public static class ComposeReconciliationPlanner
         var internalNetworks = project.Networks
             .Where(n => n.Internal && networkNames.Contains(n.Name))
             .Select(n => n.Name).Order(StringComparer.Ordinal).ToArray();
-        if (o.StopTimeoutSeconds is null && mounts.Length == 0 && internalNetworks.Length == 0)
-            return HashConfiguration(projection);
-
-        return HashConfiguration(new
+        var hash = o.StopTimeoutSeconds is null && mounts.Length == 0 && internalNetworks.Length == 0
+            ? HashConfiguration(projection)
+            : HashConfiguration(new
         {
             Base = projection,
             Extended = new { o.StopTimeoutSeconds, Mounts = mounts, InternalNetworks = internalNetworks },
         });
+        if (o.AddedCapabilities.Count > 0 || o.DroppedCapabilities.Count > 0)
+            hash = HashConfiguration(new
+            {
+                Base = hash,
+                AddedCapabilities = Set(o.AddedCapabilities),
+                DroppedCapabilities = Set(o.DroppedCapabilities),
+            });
+        // An absent native policy preserves the exact identity of saved legacy containers.
+        return o.RestartPolicy is null ? hash : HashConfiguration(new { Base = hash, o.RestartPolicy });
     }
 
     private static object? BuildConfiguration(ComposeBuildConfig? build) => build is null ? null : new

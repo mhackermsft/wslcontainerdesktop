@@ -39,6 +39,8 @@ public enum BindMountProbeResult
 public interface IWslcService
 {
     // Engine
+    /// <summary>Gets optional feature evidence for this service's configured executable.</summary>
+    Task<WslcCapabilities> GetCapabilitiesAsync(CancellationToken ct = default);
     /// <summary>
     /// Gets version information for callers that should not run commands directly.
     /// </summary>
@@ -75,11 +77,17 @@ public interface IWslcService
     /// <summary>
     /// Lists container service resources used by WSL Container Desktop.
     /// </summary>
-    Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(bool all = true, CancellationToken ct = default, bool includeSize = false);
+    Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(
+        bool all = true, CancellationToken ct = default, bool includeSize = false, bool resolvePorts = true);
+    /// <summary>Lists containers using a captured session and executable for the entire observation.</summary>
+    Task<IReadOnlyList<ContainerInfo>> ListContainersForSessionAsync(
+        WslcSessionTarget target, string executable, bool all = true, CancellationToken ct = default,
+        bool includeSize = false, bool resolvePorts = true);
     /// <summary>
     /// Starts container work requested by the UI or a background supervisor.
     /// </summary>
-    Task<CommandResult> StartContainerAsync(string id, CancellationToken ct = default, bool explicitStart = true);
+    Task<CommandResult> StartContainerAsync(string id, CancellationToken ct = default, bool explicitStart = true,
+        long? maximumStopVersion = null);
     /// <summary>
     /// Stops container work requested by the UI or a background supervisor.
     /// </summary>
@@ -169,15 +177,15 @@ public interface IWslcService
     /// <summary>
     /// Opens terminal for the user.
     /// </summary>
-    void OpenTerminal(string id);
+    Task OpenTerminal(string id);
     /// <summary>
     /// Starts following container logs through the service layer.
     /// </summary>
-    void FollowLogs(string id, bool details = false, bool timestamps = false);
+    Task FollowLogs(string id, bool details = false, bool timestamps = false);
     /// <summary>
     /// Attaches an interactive session to a running container.
     /// </summary>
-    void AttachContainer(string id);
+    Task AttachContainer(string id);
 
     /// <summary>Runs a shell command inside a container (`wslc exec &lt;id&gt; sh -c &lt;command&gt;`) and returns its result.</summary>
     Task<CommandResult> ExecAsync(string id, string command, CancellationToken ct = default);
@@ -317,7 +325,8 @@ public interface IWslcService
         IReadOnlyList<string>? driverOpts = null,
         IReadOnlyDictionary<string, string>? labels = null,
         CancellationToken ct = default,
-        bool internalNetwork = false);
+        bool internalNetwork = false,
+        bool ipv6 = false);
     /// <summary>
     /// Creates network values used by the service layer.
     /// </summary>
@@ -330,7 +339,8 @@ public interface IWslcService
         string? gateway,
         string? ipRange,
         CancellationToken ct = default,
-        bool internalNetwork = false);
+        bool internalNetwork = false,
+        bool ipv6 = false);
     /// <summary>
     /// Removes network from persisted state or the engine.
     /// </summary>

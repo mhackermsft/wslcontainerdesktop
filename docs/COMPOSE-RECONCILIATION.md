@@ -67,6 +67,27 @@ or recursively hashed. Use explicit rebuild after editing build-context contents
 Namespace-sharing consumers are recreated when their selected namespace provider is replaced;
 stop/start cannot move an existing container into a new provider's namespace.
 
+### Changing a native restart policy
+
+WSL/wslc 3.1 is required. Newly imported services set native `--restart` to `no` (the default),
+`always`, `unless-stopped`, or `on-failure[:max-retries]`. Blank limits and `0` mean unlimited;
+positive retry limits are preserved exactly. Native exit restart policies are separate from
+app-owned health auto-heal.
+
+A native policy or retry-limit edit changes the runtime fingerprint and requires recreation.
+Edit the Compose source, reimport with the **same project name**, select **Review and apply**,
+and confirm the reviewed recreate action. For example, changing `restart: always` to
+`restart: on-failure:3` replaces the container with that native setting. Mounted storage is
+preserved subject to the storage checks below; the writable container layer is lost.
+**Import only** saves desired edits; a later Apply performs the reviewed replacement.
+**Restart** uses the last applied configuration and does not apply the edit.
+
+An absent `Options.RestartPolicy` in an existing saved project remains a legacy app-owned marker.
+Its old fingerprint is unchanged: startup re-adoption does not migrate or replace it. Reimport
+and explicit reviewed recreation are required to adopt native policies. Editing/saving a run
+profile does not update an existing standalone container either; see the
+[standalone replacement workflow](../README.md#changing-an-existing-containers-restart-policy).
+
 Containers get configuration and image-identity labels. Labels are comparison evidence, **not**
 an authorization mechanism: exact project/service ownership and the observed ID are checked
 again before execution. Foreign containers and unusable inspect data fail closed. Owned legacy
@@ -129,7 +150,9 @@ An untouched sibling retains its old supervision after later failure/cancellatio
 replacement stop/remove restores suspended supervision. Explicit targeted stop/remove instead
 persists stop intent before issuing the engine request and leaves the target unenrolled even when
 cancellation makes the remote outcome uncertain. That intent survives app re-adoption, including
-for an `always` policy, until explicit apply/restart. A manual stop arriving after an operation began wins
+for a legacy app-owned `always` policy, until explicit apply/restart. Native exit policies follow
+WSLC's own manual-stop semantics; a native `always` policy can resume after its WSLC session restarts.
+A manual stop arriving after an operation began wins
 over that operation's earlier resume token. Failed/cancelled legacy creation is cleaned up only
 when a unique per-operation label proves ownership; cleanup failure is surfaced.
 

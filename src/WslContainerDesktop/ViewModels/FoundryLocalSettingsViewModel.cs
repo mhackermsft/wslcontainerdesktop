@@ -32,6 +32,8 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
     private readonly ILogger _logger;
     private readonly FoundryLocalSetupService _setup;
     private readonly FoundryLocalInitialSetupService? _initialSetup;
+    private readonly AiRuntimeLifecycleGuard? _aiRuntimeGuard;
+    private readonly AiLocalEndpointGuard? _endpointGuard;
     private FoundryLocalConnectionPlan? _connectionPlan;
     private FoundryLocalInventory? _lastInventory;
     private string? _lastInventoryDisplay;
@@ -120,7 +122,8 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
     public FoundryLocalSettingsViewModel(ISettingsService settings,
         IFoundryLocalRuntimeService runtime, IAiCapabilityService capabilities,
         ILogger<FoundryLocalSettingsViewModel> logger, FoundryLocalSetupService? setup = null,
-        FoundryLocalInitialSetupService? initialSetup = null)
+        FoundryLocalInitialSetupService? initialSetup = null, AiRuntimeLifecycleGuard? aiRuntimeGuard = null,
+        AiLocalEndpointGuard? endpointGuard = null)
     {
         _settings = settings;
         _runtime = runtime;
@@ -128,6 +131,8 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
         _logger = AiTextSanitizer.WrapLogger(logger);
         _setup = setup ?? new(new FoundryLocalCli(), runtime);
         _initialSetup = initialSetup;
+        _aiRuntimeGuard = aiRuntimeGuard;
+        _endpointGuard = endpointGuard;
         _endpoint = settings.AiFoundryLocalEndpoint;
         _model = settings.AiFoundryLocalModel;
         UiText.LanguageChanged += (_, _) => RefreshLocalizedText();
@@ -136,6 +141,11 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
     /// <summary>Handles endpoint changed changes and updates related view-model state.</summary>
     partial void OnEndpointChanged(string value)
     {
+        if (_aiRuntimeGuard?.IsBusy == true)
+        {
+            Endpoint = _settings.AiFoundryLocalEndpoint;
+            return;
+        }
         _settings.AiFoundryLocalEndpoint = value;
         if (!_applyingReadyConfiguration) ConfigurationChanged();
     }
@@ -233,7 +243,9 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
             || RunOperationCommand.IsRunning || _confirmingConnection) return;
         var original = AiConversationContext.Capture(_settings, AiProviderKind.FoundryLocal);
         var revision = _configurationRevision;
+        var runtimeVersion = _aiRuntimeGuard?.Version;
         bool Current() => revision == _configurationRevision && IsCurrent(original)
+            && (_aiRuntimeGuard is null || !_aiRuntimeGuard.IsBusy && _aiRuntimeGuard.Version == runtimeVersion)
             && (stop || _settings.AiFeaturesEnabled);
         if (!Current()) return;
         using var cancellation = new CancellationTokenSource();
@@ -401,6 +413,7 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
     {
         if (_confirmingConnection || _connectionPlan is not { } plan || !CanUseDiscoveredEndpoint) return;
         var revision = _configurationRevision;
+        var runtimeVersion = _aiRuntimeGuard?.Version;
         _confirmingConnection = true;
         try
         {
@@ -409,7 +422,9 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
             // The dialog may outlive edits, provider switches (including away and back), or a
             // new discovery. Approval applies only to the immutable observation it displayed.
             if (revision != _configurationRevision || !IsCurrent(plan.Original)
-                || !ReferenceEquals(plan, _connectionPlan)) return;
+                || !ReferenceEquals(plan, _connectionPlan)
+                || _aiRuntimeGuard is not null &&
+                    (_aiRuntimeGuard.IsBusy || _aiRuntimeGuard.Version != runtimeVersion)) return;
             Endpoint = plan.Discovery.Endpoint;
             _connectionPlan = null;
             CanUseDiscoveredEndpoint = false;
@@ -431,12 +446,18 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task RunOperationAsync(string operation, CancellationToken ct)
     {
+        var endpointGeneration = _endpointGuard?.CaptureGeneration() ?? 0;
         var configuration = AiConversationContext.Capture(_settings, AiProviderKind.FoundryLocal);
         try
         {
             ct.ThrowIfCancellationRequested();
             if (!IsCurrent(configuration))
                 throw new OperationCanceledException("Foundry Local is no longer the selected provider.");
+            using var lease = _endpointGuard is null ? null :
+                await _endpointGuard.EnterAsync(configuration, endpointGeneration, ct);
+            ct = lease?.Token ?? ct;
+            if (!IsCurrent(configuration))
+                throw new OperationCanceledException("Foundry Local configuration changed.");
             Status = operation == "refresh" ? UiText.Get("Common_Text0178", "Reading metadata only…") : UiText.Get("Common_Text0179", "Requesting model memory change…");
             if (operation is "load" or "unload")
             {

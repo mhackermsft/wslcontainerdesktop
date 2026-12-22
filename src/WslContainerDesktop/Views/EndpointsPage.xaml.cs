@@ -18,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using WslContainerDesktop.Helpers;
 using WslContainerDesktop.ViewModels;
 using WslContainerDesktop.Services;
 
@@ -36,12 +37,18 @@ public sealed partial class EndpointsPage : Page
     /// <summary>Endpoint/port view model bound by the page.</summary>
     public PortsViewModel ViewModel { get; }
 
+    private void TableRoot_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ResourceGridLayout.UpdateTable(HeaderBorder, EndpointsList, e.NewSize.Width, 800);
+
+    private void RowRoot_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ResourceGridLayout.UpdateRow((Grid)sender, TableRoot.ActualWidth >= 800);
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         UiText.LanguageChanged += OnUiLanguageChanged;
         ViewModel.RefreshLocalizedText();
-        ViewModel.RefreshCommand.Execute(null);
+        UiSafe.Run(ViewModel.RefreshOnNavigationAsync);
     }
 
     private static PortEndpointRow? RowOf(object sender) =>
@@ -62,6 +69,15 @@ public sealed partial class EndpointsPage : Page
             ViewModel.CopyCommand.Execute(row);
         }
     }
+
+    private void OpenHttps_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row)
+        {
+            ViewModel.OpenHttpsCommand.Execute(row);
+        }
+    }
+
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         UiText.LanguageChanged -= OnUiLanguageChanged;

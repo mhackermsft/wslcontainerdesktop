@@ -37,33 +37,39 @@ public sealed class AzureOpenAiProvider(AiHttpClient http, ISettingsService sett
     public string DisplayName => Kind.DisplayName();
 
     /// <inheritdoc/>
-    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct)
+    public Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct) =>
+        CompleteAsync(request, AiConversationContext.Capture(settings, Kind), ct);
+
+    /// <inheritdoc/>
+    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, AiChatConfiguration configuration, CancellationToken ct)
     {
-        var content = await SendAsync(request, "Diagnosis", ct).ConfigureAwait(false);
+        var content = await SendAsync(request, "Diagnosis", configuration, ct).ConfigureAwait(false);
         return AiProviderJson.ParseDiagnosis(content);
     }
 
     /// <inheritdoc/>
     public async Task<string> TestAsync(CancellationToken ct)
     {
-        _ = await SendAsync(new AiPromptRequest("Return JSON only.", "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"), "Provider test", ct).ConfigureAwait(false);
+        _ = await SendAsync(new AiPromptRequest("Return JSON only.", "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"), "Provider test", AiConversationContext.Capture(settings, Kind), ct).ConfigureAwait(false);
         return $"Azure OpenAI responded using deployment '{settings.AiAzureOpenAiDeployment}'.";
     }
 
     /// <summary>Sends a one-shot JSON-diagnosis prompt to the configured Azure deployment.</summary>
-    private async Task<string> SendAsync(AiPromptRequest request, string operation, CancellationToken ct)
+    private async Task<string> SendAsync(AiPromptRequest request, string operation, AiChatConfiguration configuration, CancellationToken ct)
     {
+        if (configuration.Kind != Kind)
+            throw new ArgumentException("The request configuration belongs to a different AI provider.", nameof(configuration));
         if (!credentials.TryReadSecret(AiProviderKind.AzureOpenAi, out var key) || string.IsNullOrWhiteSpace(key))
         {
             throw ConfigurationError(operation, "Enter and save an Azure OpenAI key in Settings first.");
         }
 
-        if (string.IsNullOrWhiteSpace(settings.AiAzureOpenAiEndpoint) || string.IsNullOrWhiteSpace(settings.AiAzureOpenAiDeployment))
+        if (string.IsNullOrWhiteSpace(configuration.Endpoint) || string.IsNullOrWhiteSpace(configuration.Model))
         {
             throw ConfigurationError(operation, "Enter an Azure OpenAI endpoint and deployment in Settings first.");
         }
 
-        var uri = CompletionUri();
+        var uri = CompletionUri(configuration.Endpoint, configuration.Model);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri);
         message.Headers.Add("api-key", key);
         var payload = new Dictionary<string, object>
@@ -75,7 +81,7 @@ public sealed class AzureOpenAiProvider(AiHttpClient http, ISettingsService sett
                 new { role = "user", content = AiTextSanitizer.Sanitize(request.UserPrompt, AiTextSanitizer.DiagnosticLimit) },
             },
         };
-        if (capabilities?.GetCached(AiConversationContext.Capture(settings, Kind)).StructuredJson.Support == AiSupport.Supported)
+        if (capabilities?.GetCached(configuration).StructuredJson.Support == AiSupport.Supported)
             payload["response_format"] = new { type = "json_object" };
         message.Content = JsonContent.Create(payload);
 
@@ -83,7 +89,7 @@ public sealed class AzureOpenAiProvider(AiHttpClient http, ISettingsService sett
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            throw AiProviderException.FromHttpFailure(Kind, operation, response.StatusCode, uri.ToString(), settings.AiAzureOpenAiDeployment, body);
+            throw AiProviderException.FromHttpFailure(Kind, operation, response.StatusCode, uri.ToString(), configuration.Model, body);
         }
 
         using var doc = JsonDocument.Parse(body);
@@ -195,9 +201,6 @@ public sealed class AzureOpenAiProvider(AiHttpClient http, ISettingsService sett
         operation,
         message,
         AiFailureKind.Configuration);
-
-    /// <summary>Builds the completion URI from the currently saved settings.</summary>
-    private Uri CompletionUri() => CompletionUri(settings.AiAzureOpenAiEndpoint!, settings.AiAzureOpenAiDeployment!);
 
     /// <summary>Validates the endpoint and appends Azure's deployment-specific chat completions path.</summary>
     private static Uri CompletionUri(string baseEndpoint, string model)

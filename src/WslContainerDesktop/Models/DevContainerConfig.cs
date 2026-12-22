@@ -22,6 +22,8 @@ namespace WslContainerDesktop.Models;
 /// <summary>Parsed representation of a <c>.devcontainer/devcontainer.json</c>.</summary>
 public sealed class DevContainerConfig
 {
+    /// <summary>Session that owns this workspace's containers, or null until explicitly assigned.</summary>
+    public AutomationSessionOwner? SessionOwner { get; set; }
     /// <summary>Gets or sets the id.</summary>
     public string Id { get; set; } = string.Empty;
     /// <summary>Gets or sets the name.</summary>
@@ -44,6 +46,10 @@ public sealed class DevContainerConfig
     public List<string> Mounts { get; set; } = new();
     /// <summary>Gets or sets the run args.</summary>
     public List<string> RunArgs { get; set; } = new();
+    /// <summary>Linux capabilities to add for the dev container.</summary>
+    public List<string> CapAdd { get; set; } = new();
+    /// <summary>Linux capabilities to drop for the dev container.</summary>
+    public List<string> CapDrop { get; set; } = new();
     /// <summary>Gets or sets the forward ports.</summary>
     public List<int> ForwardPorts { get; set; } = new();
     /// <summary>Gets or sets the ports attributes.</summary>

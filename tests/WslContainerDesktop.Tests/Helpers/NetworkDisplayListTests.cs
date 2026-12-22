@@ -26,6 +26,59 @@ namespace WslContainerDesktop.Tests.Helpers;
 public sealed class NetworkDisplayListTests
 {
     [Fact]
+    public void ResolveNameAcceptsNameFullIdAndUniquePrefix()
+    {
+        var networks = new[]
+        {
+            new NetworkInfo { Id = "abc123", Name = "app" },
+            new NetworkInfo { Id = "def456", Name = "data" },
+        };
+
+        Assert.Equal("app", NetworkInfo.ResolveName(networks, "app", out _));
+        Assert.Equal("app", NetworkInfo.ResolveName(networks, "abc123", out _));
+        Assert.Equal("data", NetworkInfo.ResolveName(networks, "def", out _));
+    }
+
+    [Fact]
+    public void ResolveNameRejectsAmbiguousPrefix()
+    {
+        var networks = new[]
+        {
+            new NetworkInfo { Id = "abc123", Name = "app" },
+            new NetworkInfo { Id = "abc456", Name = "data" },
+        };
+
+        Assert.Null(NetworkInfo.ResolveName(networks, "abc", out var ambiguity));
+        Assert.Equal("abc", ambiguity);
+    }
+
+    [Fact]
+    public void ResolveNamePrefersExactNameBeforeIdPrefix()
+    {
+        var networks = new[]
+        {
+            new NetworkInfo { Id = "app123", Name = "data" },
+            new NetworkInfo { Id = "def456", Name = "app" },
+        };
+
+        Assert.Equal("app", NetworkInfo.ResolveName(networks, "app", out var ambiguity));
+        Assert.Null(ambiguity);
+    }
+
+    [Fact]
+    public void ResolveNamePrefersExactIdBeforeUniquePrefix()
+    {
+        var networks = new[]
+        {
+            new NetworkInfo { Id = "abc", Name = "app" },
+            new NetworkInfo { Id = "abc123", Name = "data" },
+        };
+
+        Assert.Equal("app", NetworkInfo.ResolveName(networks, "abc", out var ambiguity));
+        Assert.Null(ambiguity);
+    }
+
+    [Fact]
     public void Create_WhenWslcReturnsDefaults_DoesNotDuplicateBridge()
     {
         var networks = new[]

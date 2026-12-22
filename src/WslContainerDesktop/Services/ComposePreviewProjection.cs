@@ -89,9 +89,14 @@ public sealed class ComposePreviewProjection
         var rows = new List<ComposeCompatibilitySetting>();
         void Add(string service, string key, string value, string explanation,
             ComposeSettingDisposition disposition = ComposeSettingDisposition.Supported,
-            WslcCapabilitySupport? capability = null, string? source = null) =>
+            WslcCapabilitySupport? capability = null, string? source = null, string? explanationKey = null) =>
             rows.Add(new(Redact(service), key, disposition, Redact(value), Redact(explanation),
-                Redact(source ?? $"Resolved model: services.{service}.{key}"), capability));
+                Redact(source ?? $"Resolved model: services.{service}.{key}"), capability)
+                { ExplanationResourceKey = explanationKey });
+        void AddCapability(string service, string key, IReadOnlyList<string> values, string explanation, string explanationKey) =>
+            rows.Add(new(Redact(service), key, ComposeSettingDisposition.Supported, string.Join(", ", values), Redact(explanation),
+                Redact($"Compose service: services.{service}.{key}"), null)
+                { ExplanationResourceKey = explanationKey });
 
         foreach (var group in plan.Services.GroupBy(p => p.Service.Name))
         {
@@ -177,11 +182,16 @@ public sealed class ComposePreviewProjection
                     : "Health checks come from the image or engine. Probe details are withheld.",
                 entry.HealthOwner == ComposePolicyOwner.Unknown && needsStartupSettings ? ComposeSettingDisposition.Blocked :
                 entry.HealthOwner == ComposePolicyOwner.Application ? ComposeSettingDisposition.Approximated : ComposeSettingDisposition.Supported);
-            Add(service.Name, "restart", $"{service.Restart}; owner: {(service.Restart == RestartPolicyKind.No ? "none" : "application")}",
-                service.Restart == RestartPolicyKind.No
+            var nativeRestart = options.RestartPolicy;
+            var noRestart = nativeRestart == "no" || nativeRestart is null && service.Restart == RestartPolicyKind.No;
+            Add(service.Name, "restart", $"{nativeRestart ?? service.Restart.ToString()}; owner: {(noRestart ? "none" : nativeRestart is not null ? "engine" : "application")}",
+                noRestart
                     ? "No restart policy is requested."
-                    : "The engine has no restart-policy flag, so this app restarts the container and pauses while the app is closed. Stopping it yourself is remembered.",
-                service.Restart == RestartPolicyKind.No ? ComposeSettingDisposition.Supported : ComposeSettingDisposition.Approximated);
+                    : nativeRestart is not null
+                        ? "WSLC owns exit restarts while its session runs, even when this app is closed. Manual stops follow the selected native policy. Health auto-heal remains app-owned."
+                        : "This saved project keeps its legacy app-owned restart policy, which pauses while the app is closed. Reimport and explicitly recreate to use a native policy.",
+                noRestart || nativeRestart is not null ? ComposeSettingDisposition.Supported : ComposeSettingDisposition.Approximated,
+                explanationKey: noRestart ? "RestartPolicy_PreviewNone" : nativeRestart is not null ? "RestartPolicy_PreviewNative" : "RestartPolicy_PreviewLegacy");
             if (!string.IsNullOrWhiteSpace(entry.CompatibilityWarning))
                 Add(service.Name, "compatibility", entry.CompatibilityWarning, "Backend-specific limitations.", ComposeSettingDisposition.Approximated);
             Add(service.Name, "resources", $"CPU: {options.CpuLimit ?? "engine default"}; memory: {options.MemoryLimit ?? "engine default"}; shm: {options.ShmSize ?? "engine default"}; GPU: {options.AllGpus}",
@@ -190,6 +200,14 @@ public sealed class ComposePreviewProjection
                 "Resolved environment is passed to execution, never copied to the preview or audit.");
             Add(service.Name, "process", "Command, entrypoint and user values withheld.",
                 $"Command override: {options.Command is not null}; entrypoint override: {options.Entrypoint is not null}; user override: {options.User is not null}. Working directory: {Redact(options.WorkingDir)}.");
+            if (needsStartupSettings && options.AddedCapabilities.Count > 0)
+                AddCapability(service.Name, "cap_add", options.AddedCapabilities,
+                    "These capabilities are passed to WSLC only when the service is created or recreated; keeping an existing container does not update its capabilities. Enterprise policy may reject additions.",
+                    "Compose_CapAddPreview");
+            if (needsStartupSettings && options.DroppedCapabilities.Count > 0)
+                AddCapability(service.Name, "cap_drop", options.DroppedCapabilities,
+                    "These capabilities are passed to WSLC only when the service is created or recreated; keeping an existing container does not update its capabilities. Enterprise policy may reject changes.",
+                    "Compose_CapDropPreview");
             Add(service.Name, "dns / hostname", $"DNS: {string.Join(", ", options.Dns)}; search: {string.Join(", ", options.DnsSearch)}; options: {string.Join(", ", options.DnsOptions)}; hostname: {options.Hostname}; domain: {options.Domainname}",
                 "Mapped to engine run/create settings.");
             Add(service.Name, "tmpfs / ulimits / stop", $"tmpfs: {string.Join(", ", options.Tmpfs)}; ulimits: {string.Join(", ", options.Ulimits)}; stop signal: {options.StopSignal}; grace: {service.StopGracePeriodSeconds}",
@@ -206,7 +224,9 @@ public sealed class ComposePreviewProjection
                 Add(service.Name, "build", $"Work: {entry.ImageAction}; arguments and labels withheld.",
                     "Build inputs are validated before replacement. Context contents are not recursively watched.", ComposeSettingDisposition.Approximated);
         }
-        foreach (var warning in request.Operation == ComposeLifecycleOperation.Up ? project.Warnings : [])
+        foreach (var warning in request.Operation == ComposeLifecycleOperation.Up
+            ? project.Warnings.Where(warning => !IsLegacyCapabilityRequestWarning(warning))
+            : [])
             Add("Project", "import diagnostic", warning,
                 "Preserved importer diagnostic; source breadcrumb/line is included when available.",
                 warning.Contains("is unset; using an empty string", StringComparison.Ordinal) ||
@@ -222,4 +242,10 @@ public sealed class ComposePreviewProjection
             Add("Project", "selection", "No active instances.", "No container actions are required.");
         return new(Redact(project.Name), request.Operation, rows.AsReadOnly());
     }
+
+    private static bool IsLegacyCapabilityRequestWarning(string warning) =>
+        warning.Contains("'cap_add' requests added Linux capabilities", StringComparison.Ordinal) ||
+        warning.Contains("'cap_drop' requests dropped Linux capabilities", StringComparison.Ordinal) ||
+        warning.Contains("的“cap_add”请求添加 Linux 功能", StringComparison.Ordinal) ||
+        warning.Contains("的“cap_drop”请求移除 Linux 功能", StringComparison.Ordinal);
 }

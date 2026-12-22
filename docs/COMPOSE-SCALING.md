@@ -74,8 +74,10 @@ zero; a failed or unknown result does not release a dependent. A required zero-i
 dependency cannot satisfy a startup gate. Existing unchanged running dependents are not torn
 down merely because a dependency update or a new replica fails.
 
-Each successfully adopted or applied instance is enrolled independently in health and restart
-supervision. Persisted manual-stop intent suppresses automatic restart across app re-adoption.
+Each created instance receives its own native exit restart policy. Health auto-heal and legacy
+app-owned restart supervision are enrolled independently per adopted/applied instance.
+Persisted manual-stop intent suppresses desktop-owned automatic restart across app re-adoption;
+native policies follow WSLC's stop semantics independently of the desktop.
 Explicit apply/restart resumes only its intended instances; a newer manual-stop intent wins.
 Confirmed successful instances remain managed after a later network attachment failure or
 cancellation. Cleanup is limited to confirmed owned instances; uncertain or failed cleanup is

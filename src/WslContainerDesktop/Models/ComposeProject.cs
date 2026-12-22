@@ -17,8 +17,8 @@
 namespace WslContainerDesktop.Models;
 
 /// <summary>
-/// Compose <c>restart:</c> policy. The desktop app (not <c>wslc</c>) enforces these, so they only
-/// apply while the app is running — see <see cref="Services.ComposeProjectSupervisor"/>.
+/// Compose <c>restart:</c> policy. New imports use native WSLC policies; saved legacy projects
+/// without Options.RestartPolicy retain app-owned enforcement.
 /// </summary>
 public enum RestartPolicyKind
 {
@@ -184,13 +184,50 @@ public sealed class ComposeSecret
 /// One service within a <see cref="ComposeProject"/>: the container run options plus the
 /// orchestration metadata (dependencies, restart policy, health check) the supervisor enforces.
 /// </summary>
-public sealed class ComposeService
+public sealed class ComposeService : System.Text.Json.Serialization.IJsonOnDeserializing,
+    System.Text.Json.Serialization.IJsonOnDeserialized
 {
+    private RunContainerOptions _options = new();
+    private bool _optionsPresent = true;
+    private bool _optionsMissingMarker;
+    private bool _deserializing;
+
     /// <summary>The compose service key (e.g. <c>web</c>, <c>db</c>).</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The container run options derived from the service definition.</summary>
-    public RunContainerOptions Options { get; set; } = new();
+    public RunContainerOptions Options
+    {
+        get => _options;
+        set
+        {
+            _options = value;
+            _optionsPresent = value is not null;
+            if (!_deserializing)
+                _optionsMissingMarker = false;
+        }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool OptionsKnown => _optionsPresent && !_optionsMissingMarker;
+
+    // Keep missing-options provenance even if the default object is later edited and saved.
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonPropertyName("_WcdOptionsMissing")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    private bool OptionsMissing
+    {
+        get => !OptionsKnown;
+        set => _optionsMissingMarker = value;
+    }
+
+    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing()
+    {
+        _deserializing = true;
+        _optionsPresent = false;
+    }
+
+    void System.Text.Json.Serialization.IJsonOnDeserialized.OnDeserialized() => _deserializing = false;
 
     /// <summary>Local desired count from scale or deploy.replicas; zero disables instances.</summary>
     public int Replicas { get; set; } = 1;
@@ -202,7 +239,7 @@ public sealed class ComposeService
     /// <summary>Services this one depends on, with their gating conditions.</summary>
     public List<ComposeDependency> DependsOn { get; set; } = new();
 
-    /// <summary>The service's restart policy, enforced in-app by the supervisor.</summary>
+    /// <summary>The service's restart kind, also retained for legacy app-owned policies.</summary>
     public RestartPolicyKind Restart { get; set; } = RestartPolicyKind.No;
 
     /// <summary>
@@ -253,6 +290,9 @@ public sealed class ComposeService
 /// </summary>
 public sealed class ComposeProject
 {
+    /// <summary>Session ownership for automatic reconciliation; null requires explicit review.</summary>
+    public AutomationSessionOwner? SessionOwner { get; set; }
+
     /// <summary>Label key used to tag every container the app runs as part of a project.</summary>
     public const string ProjectLabel = "com.wsldesktop.project";
 
@@ -282,6 +322,9 @@ public sealed class ComposeProject
 
     /// <summary>True when the applied snapshot is authoritative, including an explicitly empty snapshot.</summary>
     public bool AppliedStateKnown { get; set; }
+
+    /// <summary>Import-only definitions do not enroll existing containers in automatic supervision.</summary>
+    public bool ImportedOnly { get; set; }
 
     /// <summary>
     /// Profiles enabled for this project. Empty means only profile-less services start (the
@@ -445,7 +488,8 @@ public sealed class ComposeProject
 
     /// <summary>
     /// Human-readable warnings collected during import about compose keys that are not supported and
-    /// were ignored (e.g. <c>privileged</c>, <c>cap_add</c>, multi-network attach). Surfaced to the
+    /// were ignored (e.g. <c>privileged</c>, multi-network attach). Supported capability requests
+    /// are also retained and reviewed before startup. Surfaced to the
     /// user during compatibility review and persisted so import-only/save/reload cannot erase
     /// unresolved-input blockers or unsupported-setting explanations.
     /// </summary>

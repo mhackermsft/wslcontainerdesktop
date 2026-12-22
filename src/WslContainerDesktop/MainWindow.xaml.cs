@@ -18,8 +18,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using WslContainerDesktop.Helpers;
+using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
 using WslContainerDesktop.Views;
 using WslContainerDesktop.ViewModels;
@@ -44,6 +47,7 @@ public sealed partial class MainWindow : Window
     private readonly WindowVisibility _visibility;
     private string _currentTag = "dashboard";
     private string _effectiveLanguage = string.Empty;
+    private Button? _titleBarPaneToggle;
 
     private static readonly HashSet<string> GatedTags = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -65,8 +69,10 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppTitleBar.LayoutUpdated += OnTitleBarLayoutUpdated;
 
         Shell = App.Current.Services.GetRequiredService<ShellViewModel>();
+        Automation = App.Current.Services.GetRequiredService<AutomationReviewViewModel>();
         Updates = App.Current.Services.GetRequiredService<AppUpdateViewModel>();
         _settings = App.Current.Services.GetRequiredService<ISettingsService>();
         _dialogs = App.Current.Services.GetRequiredService<DialogService>();
@@ -115,12 +121,18 @@ public sealed partial class MainWindow : Window
     /// <summary>View model for status indicators and shell-level state shown outside individual pages.</summary>
     public ShellViewModel Shell { get; }
 
+    /// <summary>Automatic actions that need session assignment or other attention.</summary>
+    public AutomationReviewViewModel Automation { get; }
+
     /// <summary>View model for the in-app update banner and update actions in the shell.</summary>
     public AppUpdateViewModel Updates { get; }
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
-        if (args.WindowActivationState == WindowActivationState.Deactivated || AppLanguage.Normalize(_settings.Language) != AppLanguage.SystemDefault)
+        if (args.WindowActivationState == WindowActivationState.Deactivated)
+            return;
+        Automation.RefreshNotificationPermission();
+        if (AppLanguage.Normalize(_settings.Language) != AppLanguage.SystemDefault)
             return;
         try { ApplyLanguage(_settings.Language, refreshUi: true); }
         catch (Exception ex)
@@ -135,13 +147,63 @@ public sealed partial class MainWindow : Window
 
     private void UpdateBar_CloseButtonClick(InfoBar sender, object args) => Updates.DismissBar();
 
+    private void ReviewAutomation_Click(object sender, RoutedEventArgs e) => NavigateTo("wsl");
+
+    private void SessionStatus_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
+        Shell.RefreshSessionStatus();
+
+    private void SessionStatusFlyout_Opening(object sender, object e) => Shell.RefreshSessionStatus();
+
+    private void FooterSessionStatus_Click(object sender, RoutedEventArgs e) =>
+        SessionStatusButton.Flyout.ShowAt((FrameworkElement)sender);
+
+    private void ReviewSessions_Click(object sender, RoutedEventArgs e)
+    {
+        SessionStatusButton.Flyout.Hide();
+        NavigateTo("wsl");
+    }
+
     private void OnRootLoaded(object sender, RoutedEventArgs e)
     {
         // ContentDialogs need a XamlRoot; publish it once the tree is ready.
         _dialogs.XamlRoot = ((FrameworkElement)sender).XamlRoot;
+        RefreshShellText();
         RefreshAssistantButtonVisibility();
         RefreshRequirementGate();
         ApplyAnimationPreference();
+    }
+
+    private void OnTitleBarLayoutUpdated(object? sender, object e)
+    {
+        if (_titleBarPaneToggle is not null && IsTitleBarDescendant(_titleBarPaneToggle)) return;
+        _titleBarPaneToggle = FindPaneToggle(AppTitleBar);
+        UpdateTitleBarPaneToggleText();
+    }
+
+    private bool IsTitleBarDescendant(DependencyObject element)
+    {
+        for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent == AppTitleBar) return true;
+        return false;
+    }
+
+    private static Button? FindPaneToggle(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is Button { Name: "PART_PaneToggleButton" } button) return button;
+            if (FindPaneToggle(child) is { } found) return found;
+        }
+        return null;
+    }
+
+    private void UpdateTitleBarPaneToggleText()
+    {
+        if (_titleBarPaneToggle is null) return;
+        var label = UiText.Get("Shell_NavigationToggle", "Toggle navigation");
+        AutomationProperties.SetName(_titleBarPaneToggle, label);
+        ToolTipService.SetToolTip(_titleBarPaneToggle, label);
     }
 
     private void RefreshAssistantButtonVisibility()
@@ -422,7 +484,9 @@ public sealed partial class MainWindow : Window
     /// user clicks the "View logs" button on a container-stopped toast. Falls back to the
     /// Containers list if the container is no longer listed.
     /// </summary>
-    public void OpenContainerLogs(string containerId, string? containerName = null)
+    public void OpenContainerLogs(string containerId, string? containerName = null,
+        bool requireManualSelection = false, AutomationSessionOwner? owner = null,
+        WslcContainerActionTarget? expectedTarget = null)
     {
         // Route to the Containers page first so the detail page has a valid back stack.
         NavigateTo("containers");
@@ -432,24 +496,31 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var vm = App.Current.Services.GetRequiredService<ContainersViewModel>();
-        var row = vm.Containers.FirstOrDefault(c =>
-            !string.IsNullOrEmpty(containerId) &&
-            (c.Id.StartsWith(containerId, StringComparison.OrdinalIgnoreCase) ||
-             containerId.StartsWith(c.Id, StringComparison.OrdinalIgnoreCase)));
-        if (row is null && !string.IsNullOrWhiteSpace(containerName))
+        UiSafe.Run(async () =>
         {
-            row = vm.Containers.FirstOrDefault(c =>
-                string.Equals(c.Name, containerName.TrimStart('/'), StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (row is null)
-        {
-            return;
-        }
-
-        vm.Selected = row;
-        NavFrame.NavigateWithPreference(typeof(ContainerDetailPage));
+            if (requireManualSelection)
+            {
+                await App.Current.Services.GetRequiredService<DialogService>().ShowLocalizedMessageAsync(
+                    UiText.Get("Containers_NavigationUnavailableTitle", "Container not opened"),
+                    UiText.Get("Containers_EventSessionUnknown",
+                        "This event does not identify a session. Choose the container from the list to view its logs."));
+                return;
+            }
+            var vm = App.Current.Services.GetRequiredService<ContainersViewModel>();
+            var row = await vm.FindContainerForNavigationAsync(containerId, containerName, owner, expectedTarget);
+            if (_currentTag != "containers")
+                return;
+            if (row is null)
+            {
+                await App.Current.Services.GetRequiredService<DialogService>().ShowLocalizedMessageAsync(
+                    UiText.Get("Containers_NavigationUnavailableTitle", "Container not opened"),
+                    UiText.Get("Containers_NavigationUnavailable",
+                        "The container could not be identified uniquely in its expected session. Choose it from the list."));
+                return;
+            }
+            vm.Selected = row;
+            NavFrame.NavigateWithPreference(typeof(ContainerDetailPage));
+        });
     }
 
     /// <summary>Restores and foregrounds the window after the user opens the tray icon.</summary>
@@ -614,6 +685,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshShellText()
     {
+        UpdateTitleBarPaneToggleText();
         var text = App.Current.Services.GetRequiredService<ITextLocalizer>();
         foreach (var item in NavView.MenuItems.Concat(NavView.FooterMenuItems))
         {
@@ -632,7 +704,9 @@ public sealed partial class MainWindow : Window
 
         if (NavView.SettingsItem is NavigationViewItem settingsItem)
         {
-            settingsItem.Content = text.Get("Nav_Settings.Content");
+            var settingsLabel = text.Get("Nav_Settings.Content");
+            settingsItem.Content = settingsLabel;
+            AutomationProperties.SetName(settingsItem, settingsLabel);
         }
 
         AssistantLabel.Text = text.Get("Nav_Assistant.Text");

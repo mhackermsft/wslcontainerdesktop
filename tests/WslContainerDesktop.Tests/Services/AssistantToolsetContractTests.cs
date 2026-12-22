@@ -310,6 +310,7 @@ public sealed class AssistantToolsetContractTests
         // What the user is shown, before they approve anything.
         Assert.Contains("sqlserver-2", plan.Summary);
         Assert.Contains("sqlserver-2", plan.Details);
+        Assert.Contains("sqlserver-data-2:/var/opt/mssql", plan.Details);
 
         await plan.ExecuteAsync(CancellationToken.None);
 
@@ -317,6 +318,17 @@ public sealed class AssistantToolsetContractTests
         Assert.Equal("sqlserver-2", options.Name);
         Assert.Equal(["1434:1433"], options.PortMappings);
         Assert.Equal(["sqlserver-data-2:/var/opt/mssql"], options.Volumes);
+    }
+
+    [Fact]
+    public async Task ApprovalDoesNotRunIfGeneratedVolumeAppearsAfterReview()
+    {
+        var h = new Fixture { Inventory = [Container("existing", "db")] };
+        var plan = await h.Resolve("run_container", """{"image":"img","name":"db","volumes":["data:/data"]}""");
+        h.Volumes = [new() { Name = "data-2" }];
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => plan.ExecuteAsync(CancellationToken.None));
+        Assert.Null(h.RunOptions);
     }
 
     [Theory]
@@ -427,6 +439,68 @@ public sealed class AssistantToolsetContractTests
         var plan = await h.Resolve("restart_container", """{"id":"immutable-one"}""");
         AssertStatus(await plan.ExecuteAsync(CancellationToken.None), "succeeded");
         Assert.Equal(["list", "list", "restart_container:immutable-one"], h.Calls);
+    }
+
+    [Fact]
+    public async Task SessionChangeAfterAssistantApprovalPreventsExecution()
+    {
+        var fixture = new Fixture();
+        var context = new WslcSessionContext();
+        context.Select("first");
+        var tools = fixture.CreateTools(NetworkTestProxy.Create<ISettingsService>((method, _) =>
+            method.Name == "get_WslcPath" ? "engine" : throw new InvalidOperationException(method.Name)), context);
+        var plan = await tools.ResolveAsync(AiContractHarness.Call("restart_container", """{"id":"immutable-one"}"""), default);
+        Assert.Contains("first", plan.Summary);
+        context.Select("second");
+        context.Select("first");
+
+        var result = await plan.ExecuteAsync(default);
+
+        Assert.False(string.IsNullOrWhiteSpace(result));
+        Assert.Equal(["list"], fixture.Calls);
+    }
+
+    [Fact]
+    public async Task AssistantActionKeepsTheApprovedSessionUntilExecutionFinishes()
+    {
+        var fixture = new Fixture();
+        var context = new WslcSessionContext();
+        context.Select("first");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Mutate = async (_, ct) =>
+        {
+            started.TrySetResult();
+            await release.Task.WaitAsync(ct);
+            return new CommandResult();
+        };
+        var tools = fixture.CreateTools(NetworkTestProxy.Create<ISettingsService>((method, _) =>
+            method.Name == "get_WslcPath" ? "engine" : throw new InvalidOperationException(method.Name)), context);
+        var plan = await tools.ResolveAsync(AiContractHarness.Call("restart_container", """{"id":"immutable-one"}"""), default);
+
+        var execution = plan.ExecuteAsync(default);
+        await started.Task;
+        Assert.False(context.TrySelect("second"));
+        release.SetResult();
+        await execution;
+        Assert.True(context.TrySelect("second"));
+    }
+
+    [Fact]
+    public async Task ExecutableChangeAfterAssistantApprovalPreventsExecution()
+    {
+        var fixture = new Fixture();
+        var context = new WslcSessionContext();
+        var path = "engine-a";
+        var tools = fixture.CreateTools(NetworkTestProxy.Create<ISettingsService>((method, _) =>
+            method.Name == "get_WslcPath" ? path : throw new InvalidOperationException(method.Name)), context);
+        var plan = await tools.ResolveAsync(AiContractHarness.Call("restart_container", """{"id":"immutable-one"}"""), default);
+        path = "engine-b";
+
+        var result = await plan.ExecuteAsync(default);
+
+        Assert.False(string.IsNullOrWhiteSpace(result));
+        Assert.Equal(["list"], fixture.Calls);
     }
 
     [Fact]
@@ -843,6 +917,7 @@ public sealed class AssistantToolsetContractTests
     private sealed class Fixture
     {
         public IReadOnlyList<ContainerInfo> Inventory { get; set; } = [Container("immutable-one", "app-one")];
+        public IReadOnlyList<VolumeInfo> Volumes { get; set; } = [];
         public List<string> Calls { get; } = [];
         public Action<int>? BeforeList { get; set; }
         public Func<string, CancellationToken, Task<CommandResult>> Mutate { get; set; } =
@@ -857,7 +932,9 @@ public sealed class AssistantToolsetContractTests
         public Task<AssistantResolvedToolCall> Resolve(string name, string arguments) =>
             (tools ??= CreateTools(Strict<ISettingsService>())).ResolveAsync(AiContractHarness.Call(name, arguments), CancellationToken.None);
 
-        public AssistantToolset CreateTools(ISettingsService settings)
+        public AssistantToolset CreateTools(ISettingsService settings) => CreateTools(settings, null);
+
+        public AssistantToolset CreateTools(ISettingsService settings, WslcSessionContext? sessionContext)
         {
             var wslc = NetworkTestProxy.Create<IWslcService>((method, args) =>
             {
@@ -875,6 +952,8 @@ public sealed class AssistantToolsetContractTests
                     RunOptions = (RunContainerOptions)args[0]!;
                     return Task.FromResult(new CommandResult());
                 }
+                if (method.Name == nameof(IWslcService.ListVolumesAsync))
+                    return Task.FromResult(Volumes);
                 if (method.Name is nameof(IWslcService.InspectContainerAsync) or nameof(IWslcService.GetLogsAsync))
                 {
                     Calls.Add(method.Name);
@@ -901,7 +980,7 @@ public sealed class AssistantToolsetContractTests
                 method.Name == "get_Templates" ? Array.Empty<StackTemplate>()
                     : throw new InvalidOperationException($"Unexpected template call: {method.Name}"));
             return new(wslc, kubernetes, templates, Strict<IComposeProjectStore>(), null!, settings,
-                Strict<IRegistryCatalogService>());
+                Strict<IRegistryCatalogService>(), sessionContext: sessionContext);
         }
 
         private static T Strict<T>() where T : class => NetworkTestProxy.Create<T>((method, _) =>

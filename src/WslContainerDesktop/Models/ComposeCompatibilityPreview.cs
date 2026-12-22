@@ -31,6 +31,10 @@ public sealed record ComposeCompatibilitySetting(
     string EffectiveValue, string Explanation, string Source,
     WslcCapabilitySupport? Capability = null)
 {
+    /// <summary>Resource identity for newly authored guidance; raw evidence stays language-neutral.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExplanationResourceKey { get; init; }
+
     /// <summary>Returns the one-line summary so list rows announce it to screen readers instead of the type.</summary>
     public override string ToString() => Summary;
 
@@ -50,14 +54,15 @@ public sealed record ComposeCompatibilitySetting(
     /// <summary>Localized application guidance; execution evidence stays in the raw properties.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string DisplayDetail => string.Join("\n", DisplayEffectiveValue,
-        UiText.TranslateLines(Explanation), UiText.Get("Root_Audit_Compose_Source", "Source: {0}", UiText.Translate(Source)));
+        ExplanationResourceKey is { } key ? UiText.Get(key, Explanation) : UiText.TranslateLines(Explanation),
+        UiText.Get("Root_Audit_Compose_Source", "Source: {0}", UiText.Translate(Source)));
 
     private string DisplayEffectiveValue
     {
         get
         {
             // These values are supplied by the user or are literal execution settings.
-            if (Setting is "image" or "replicas" or "profiles" or "ports" or "volumes" or "network_mode" or "depends_on" or "extra_hosts")
+            if (Setting is "image" or "replicas" or "profiles" or "ports" or "volumes" or "network_mode" or "depends_on" or "extra_hosts" or "cap_add" or "cap_drop")
                 return EffectiveValue;
             if (Setting == "instances")
                 return string.Join("\n", EffectiveValue.Split('\n').Select(line =>
@@ -74,7 +79,12 @@ public sealed record ComposeCompatibilitySetting(
                     UiText.Translate(EffectiveValue["Probe owner: ".Length..^"; auto-heal owner: application".Length]));
             if (Setting == "restart" && EffectiveValue.Split("; owner: ", 2, StringSplitOptions.None) is { Length: 2 } owners)
                 return UiText.Get("Root_Audit_Compose_RestartOwner", "{0}; owner: {1}",
-                    UiText.Translate(owners[0]), UiText.Translate(owners[1]));
+                    owners[0], owners[1] switch
+                    {
+                        "engine" => UiText.Get("RestartPolicy_OwnerEngine", "engine"),
+                        "application" => UiText.Get("RestartPolicy_OwnerApplication", "application"),
+                        _ => UiText.Get("RestartPolicy_OwnerNone", "none"),
+                    });
             return UiText.TranslateLines(EffectiveValue);
         }
     }
@@ -85,6 +95,12 @@ public sealed record ComposeCompatibilityPreview(
     string Project, ComposeLifecycleOperation Operation,
     IReadOnlyList<ComposeCompatibilitySetting> Settings)
 {
+    /// <summary>Whether this review has an explicitly captured session.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasSessionScope { get; init; }
+    /// <summary>Named target, or null for the default CLI session.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SessionName { get; init; }
     /// <summary>Gets a value indicating whether this value can apply.</summary>
     public bool CanApply => Settings.All(s => s.Disposition != ComposeSettingDisposition.Blocked);
     /// <summary>Gets a value indicating whether this value has warnings.</summary>

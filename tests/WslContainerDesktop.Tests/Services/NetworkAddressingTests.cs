@@ -22,6 +22,7 @@ namespace WslContainerDesktop.Tests.Services;
 /// <summary>
 /// Checks Compose network subnet, gateway and IP-range validation before settings become engine arguments.
 /// </summary>
+[Collection("UiText")]
 public sealed class NetworkAddressingTests
 {
     [Theory]
@@ -45,4 +46,12 @@ public sealed class NetworkAddressingTests
     [InlineData("172.28.0.0/16", null, "fd00::/64", "must be inside the subnet")]
     public void RejectsInvalidCombinations(string? subnet, string? gateway, string? ipRange, string expected) =>
         Assert.Contains(expected, NetworkAddressing.Validate(subnet, gateway, ipRange));
+
+    [Fact]
+    public void RejectsIpv6AddressingWhenIpv6IsNotEnabled()
+    {
+        var error = NetworkAddressing.Validate("fd00:1::/64", "fd00:1::1", null, ipv6Enabled: false);
+
+        Assert.Contains("Enable IPv6", error);
+    }
 }

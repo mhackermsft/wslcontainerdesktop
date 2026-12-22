@@ -20,6 +20,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
 using WslContainerDesktop.Tests.Services;
+using Xunit.Sdk;
 using SdkContainer = Microsoft.WSL.Containers.Container;
 using SdkContainerSettings = Microsoft.WSL.Containers.ContainerSettings;
 using SdkDeleteContainerOption = Microsoft.WSL.Containers.DeleteContainerOption;
@@ -34,6 +35,50 @@ namespace WslContainerDesktop.Tests.Runtime;
 /// </summary>
 public sealed class Wslc301RuntimeTests
 {
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
+    public async Task NativeRestartPoliciesHonorExitCodesBudgetsAndManualStopsWithoutDesktopWatchdogs()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync(requireNginxImage: false);
+        foreach (var (policy, exitCode, expectedAttempts) in new[]
+        {
+            ("no", 7, 1), ("on-failure:2", 7, 3), ("on-failure", 0, 1),
+            ("always", 0, 2), ("unless-stopped", 0, 2), ("on-failure:0", 7, 2),
+        })
+        {
+            var name = lease.Name("restart-" + policy.Replace(':', '-'));
+            var options = lease.Container(name, $"sh -c \"echo wslcd-native-attempt; sleep 1; exit {exitCode}\"");
+            options.Image = "busybox:1.36"; // Cached test image only; NeverPull prevents downloads.
+            options.RestartPolicy = policy;
+            lease.TrackContainer(name);
+            WslcRuntimeLease.Require(await lease.Service.RunContainerAsync(options, lease.Ct), "run native restart target");
+            var inspected = await lease.InspectContainerJsonAsync(name);
+            var captured = ContainerConfigImporter.FromInspect(inspected.GetRawText());
+            Assert.NotNull(captured);
+            Assert.Equal(policy == "on-failure" ? "on-failure:0" : policy, captured.RestartPolicy);
+            async Task<int> AttemptsAsync()
+            {
+                var logs = await lease.Service.GetLogsAsync(name, tail: 100, lease.Ct);
+                WslcRuntimeLease.Require(logs, "read native restart attempts");
+                return logs.StandardOutput.Split('\n').Count(line => line.Trim() == "wslcd-native-attempt");
+            }
+            await SpinUntilAsync(async () => await AttemptsAsync() >= expectedAttempts, lease.Ct);
+            if (policy is "always" or "unless-stopped" or "on-failure:0")
+            {
+                await lease.WaitForContainerStateAsync(name, "running");
+                WslcRuntimeLease.Require(await lease.Service.StopContainerAsync(name, lease.Ct), "manual stop");
+            }
+            await lease.WaitForContainerStateAsync(name, "stopped");
+            var stoppedAttempts = await AttemptsAsync();
+            await Task.Delay(TimeSpan.FromSeconds(4), lease.Ct);
+            Assert.Equal(stoppedAttempts, await AttemptsAsync());
+            if (policy is "no" or "on-failure:2" or "on-failure")
+                Assert.Equal(expectedAttempts, stoppedAttempts);
+            Assert.Equal("stopped", StateStatus(await lease.InspectContainerJsonAsync(name)));
+        }
+    }
+
     [WslcRuntimeFact]
     [Trait("Category", "WslcRuntime")]
     public async Task InlineComposeConfigDeliversExactReadonlyBytesAndRecreatesWithoutChangingOldFiles()
@@ -258,6 +303,31 @@ public sealed class Wslc301RuntimeTests
 
     [WslcRuntimeFact]
     [Trait("Category", "WslcRuntime")]
+    public async Task ShortVolumeSpecsPreserveBindNamedAnonymousAndReadonlyTargets()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync();
+        var host = lease.CreateDirectory("short-bind");
+        var named = lease.Name("short-named");
+        lease.TrackVolume(named);
+        var name = lease.Name("short-mounts");
+        var options = lease.Container(name, command: "sh -c \"sleep 300\"");
+        options.Volumes.AddRange([
+            $"{host}:/mnt/bind:ro",
+            $"{named}:/mnt/named",
+            "/mnt/anonymous",
+        ]);
+
+        WslcRuntimeLease.Require(await lease.Service.RunContainerAsync(options, lease.Ct), "run short volume target");
+        lease.TrackContainer(name);
+        var mounts = (await lease.InspectContainerJsonAsync(name)).GetProperty("Mounts").EnumerateArray().ToArray();
+        Assert.Contains(mounts, m => HasMount(m, "bind", "/mnt/bind", readOnly: true));
+        Assert.Contains(mounts, m => HasMount(m, "volume", "/mnt/named", nameOrSource: named));
+        Assert.Contains(mounts, m => HasMount(m, "volume", "/mnt/anonymous"));
+    }
+
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
     public async Task NetworkCreateConnectDisconnectPersistsAliasesStaticIpLabelsAndOptions()
     {
         await using var lease = new WslcRuntimeLease();
@@ -285,6 +355,8 @@ public sealed class Wslc301RuntimeTests
         WslcRuntimeLease.Require(await lease.Service.RunContainerAsync(lease.Container(container, command: "sh -c \"sleep 300\""), lease.Ct),
             "run network target");
         lease.TrackContainer(container);
+        WslcRuntimeLease.Require(await lease.Service.StopContainerAsync(container, lease.Ct), "stop network target");
+        Assert.Equal("stopped", StateStatus(await lease.InspectContainerJsonAsync(container)));
         var endpoint = new NetworkAttachment
         {
             Network = network,
@@ -293,13 +365,71 @@ public sealed class Wslc301RuntimeTests
         };
         WslcRuntimeLease.Require(await lease.Service.ConnectNetworkAsync(endpoint, container, lease.Ct), "connect network");
         var connected = await lease.InspectContainerJsonAsync(container);
+        Assert.Equal("stopped", StateStatus(connected));
         var attachment = connected.GetProperty("NetworkSettings").GetProperty("Networks").GetProperty(network);
         Assert.Equal(endpoint.Ipv4Address, attachment.GetProperty("IPAddress").GetString());
         Assert.True(JsonContainsString(attachment, endpoint.Aliases[0]));
 
         WslcRuntimeLease.Require(await lease.Service.DisconnectNetworkAsync(network, container, lease.Ct), "disconnect network");
         var disconnected = await lease.InspectContainerJsonAsync(container);
+        Assert.Equal("stopped", StateStatus(disconnected));
         Assert.False(disconnected.GetProperty("NetworkSettings").GetProperty("Networks").TryGetProperty(network, out _));
+
+        WslcRuntimeLease.Require(await lease.Service.ConnectNetworkAsync(endpoint, container, lease.Ct), "reconnect network");
+        WslcRuntimeLease.Require(await lease.Service.StartContainerAsync(container, lease.Ct), "start network target");
+        var restarted = await lease.InspectContainerJsonAsync(container);
+        Assert.Equal("running", StateStatus(restarted));
+        var restartedAttachment = restarted.GetProperty("NetworkSettings").GetProperty("Networks").GetProperty(network);
+        Assert.Equal(endpoint.Ipv4Address, restartedAttachment.GetProperty("IPAddress").GetString());
+        Assert.True(JsonContainsString(restartedAttachment, endpoint.Aliases[0]));
+    }
+
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
+    public async Task NetworkCreateIpv6IsEnabledWhenAdvertised()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync(requireNginxImage: false);
+
+        var capabilities = await lease.Capabilities.GetAsync(lease.Ct);
+        if (!capabilities.IsSupported(WslcFeature.NetworkCreateIpv6))
+        {
+            throw SkipException.ForSkip("The installed wslc does not advertise network create --ipv6.");
+        }
+
+        var network = lease.Name("ipv6-net");
+        lease.TrackNetwork(network);
+        WslcRuntimeLease.Require(await lease.Service.CreateNetworkAsync(network, ct: lease.Ct, ipv6: true),
+            "create IPv6 network");
+
+        var inspect = await lease.InspectNetworkJsonAsync(network);
+        Assert.True(inspect.GetProperty("EnableIPv6").GetBoolean());
+    }
+
+    [WslcRuntimeFact]
+    [Trait("Category", "WslcRuntime")]
+    public async Task StopAndStartRaceLeavesTheContainerRunningAndRemovalIsIdempotent()
+    {
+        await using var lease = new WslcRuntimeLease();
+        await lease.InitializeAsync();
+        var name = lease.Name("stop-start-race");
+        WslcRuntimeLease.Require(await lease.Service.CreateContainerAsync(
+            lease.Container(name, command: "sh -c \"sleep 300\""), lease.Ct), "create race target");
+        lease.TrackContainer(name);
+        WslcRuntimeLease.Require(await lease.Service.StartContainerAsync(name, lease.Ct), "start race target");
+
+        var stop = lease.Service.StopContainerAsync(name, lease.Ct);
+        var start = lease.Service.StartContainerAsync(name, lease.Ct, explicitStart: false);
+
+        WslcRuntimeLease.Require(await stop.WaitAsync(lease.Ct), "stop race target");
+        WslcRuntimeLease.Require(await start.WaitAsync(lease.Ct), "start race target");
+        Assert.Equal("running", StateStatus(await lease.InspectContainerJsonAsync(name)));
+
+        WslcRuntimeLease.Require(await lease.Service.RemoveContainerAsync(name, force: true, lease.Ct),
+            "remove race target");
+        WslcRuntimeLease.Require(await lease.Service.RemoveContainerAsync(name, force: true, lease.Ct),
+            "repeat remove race target");
+        lease.UntrackContainer(name);
     }
 
     [WslcRuntimeFact]
@@ -348,14 +478,27 @@ public sealed class Wslc301RuntimeTests
         await using var lease = new WslcRuntimeLease();
         await lease.InitializeAsync();
         var name = lease.Name("copy");
-        WslcRuntimeLease.Require(await lease.Service.CreateContainerAsync(lease.Container(name, command: "sh -c \"sleep 300\""), lease.Ct),
-            "create copy target");
+        var bind = lease.CreateDirectory("copy-bind");
+        var volume = lease.Name("copy-volume");
+        lease.TrackVolume(volume);
+        var options = lease.Container(name, command: "sh -c \"sleep 300\"");
+        options.Mounts.AddRange([
+            new RunContainerMount { Type = "bind", Source = bind, Target = "/mnt/bind" },
+            new RunContainerMount { Type = "volume", Source = volume, Target = "/mnt/volume" },
+        ]);
+        WslcRuntimeLease.Require(await lease.Service.CreateContainerAsync(options, lease.Ct), "create copy target");
         lease.TrackContainer(name);
         var sourceDir = lease.CreateDirectory("copy-source");
         var sourceFile = Path.Combine(sourceDir, lease.Name("payload") + ".txt");
         await File.WriteAllTextAsync(sourceFile, "copy-content", new UTF8Encoding(false), lease.Ct);
 
         WslcRuntimeLease.Require(await lease.Service.CopyToContainerAsync(name, sourceFile, "/tmp", lease.Ct), "copy into stopped container");
+        var bindFile = Path.Combine(sourceDir, "bind.txt");
+        var volumeFile = Path.Combine(sourceDir, "volume.txt");
+        await File.WriteAllTextAsync(bindFile, "bind-content", new UTF8Encoding(false), lease.Ct);
+        await File.WriteAllTextAsync(volumeFile, "volume-content", new UTF8Encoding(false), lease.Ct);
+        WslcRuntimeLease.Require(await lease.Service.CopyToContainerAsync(name, bindFile, "/mnt/bind", lease.Ct), "copy bind file into stopped container");
+        WslcRuntimeLease.Require(await lease.Service.CopyToContainerAsync(name, volumeFile, "/mnt/volume", lease.Ct), "copy volume file into stopped container");
         WslcRuntimeLease.Require(await lease.Service.StartContainerAsync(name, lease.Ct), "start copy target");
         var verifyCopy = await lease.Service.ExecAsync(name, $"test \"$(cat /tmp/{Path.GetFileName(sourceFile)})\" = copy-content", lease.Ct);
         if (!verifyCopy.Success)
@@ -363,6 +506,10 @@ public sealed class Wslc301RuntimeTests
             var listing = await lease.Service.ExecAsync(name, "find /tmp -maxdepth 3 -type f -print -exec cat {} \\;", lease.Ct);
             Assert.Fail(verifyCopy.ErrorText + Environment.NewLine + listing.StandardOutput + listing.StandardError);
         }
+        WslcRuntimeLease.Require(await lease.Service.ExecAsync(name, "test \"$(cat /mnt/bind/bind.txt)\" = bind-content", lease.Ct),
+            "verify stopped bind copy");
+        WslcRuntimeLease.Require(await lease.Service.ExecAsync(name, "test \"$(cat /mnt/volume/volume.txt)\" = volume-content", lease.Ct),
+            "verify stopped volume copy");
         var linkName = lease.Name("payload-link");
         WslcRuntimeLease.Require(await lease.Service.ExecAsync(name, $"ln -sf /tmp/{Path.GetFileName(sourceFile)} /tmp/{linkName}", lease.Ct),
             "create symlink");
@@ -745,8 +892,8 @@ public sealed class Wslc301RuntimeTests
             var versionOutput = version.StandardOutput + version.StandardError;
             Assert.True(WslcVersionParser.TryParseOutput(versionOutput, out _, out var parsedVersion),
                 $"Could not parse wslc version output: {versionOutput}");
-            Assert.True(parsedVersion >= new Version(3, 0, 1, 0),
-                $"wslc 3.0.1 or later is required, but found {parsedVersion}.");
+            Assert.True(parsedVersion >= WslcRequirements.MinimumVersion,
+                $"wslc {WslcRequirements.MinimumVersionDisplay} or later is required, but found {parsedVersion}.");
             var images = await Service.ListImagesAsync(Ct, showAll: true);
             if (requireNginxImage)
             {

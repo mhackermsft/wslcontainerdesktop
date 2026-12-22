@@ -94,9 +94,7 @@
                              />
                         <controls:InfoTip
                             VerticalAlignment="Center"
-                            Title="{x:Bind helpers:FlagHelp.KubernetesLifetime.Title}"
-                            Flag="{x:Bind helpers:FlagHelp.KubernetesLifetime.Flag}"
-                            Text="{x:Bind helpers:FlagHelp.KubernetesLifetime.Text}" />
+                            Help="{x:Bind helpers:FlagHelp.KubernetesLifetime}" />
                         <Border
                             Padding="10,2"
                             VerticalAlignment="Center"
@@ -168,45 +166,50 @@
                         IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                     <Button
+                        AutomationProperties.Name="{x:Bind InstallKubernetesLabel.Text, Mode=OneWay}"
                         Command="{x:Bind ViewModel.InstallCommand}"
                         Style="{ThemeResource AccentButtonStyle}"
                         Visibility="{x:Bind ViewModel.IsNotInstalled, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE896;" />
-                            <TextBlock x:Uid="Workload_KubernetesPage_011" i18n:Localization.Uid="Workload_KubernetesPage_011"  />
+                            <TextBlock x:Name="InstallKubernetesLabel" x:Uid="Workload_KubernetesPage_011" i18n:Localization.Uid="Workload_KubernetesPage_011"  />
                         </StackPanel>
                     </Button>
                     <Button
+                        AutomationProperties.Name="{x:Bind StartKubernetesLabel.Text, Mode=OneWay}"
                         Command="{x:Bind ViewModel.StartCommand}"
                         Style="{ThemeResource AccentButtonStyle}"
                         Visibility="{x:Bind ViewModel.IsStopped, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE768;" />
-                            <TextBlock x:Uid="Workload_KubernetesPage_012" i18n:Localization.Uid="Workload_KubernetesPage_012"  />
+                            <TextBlock x:Name="StartKubernetesLabel" x:Uid="Workload_KubernetesPage_012" i18n:Localization.Uid="Workload_KubernetesPage_012"  />
                         </StackPanel>
                     </Button>
                     <Button
+                        AutomationProperties.Name="{x:Bind StopKubernetesLabel.Text, Mode=OneWay}"
                         Command="{x:Bind ViewModel.StopCommand}"
                         Visibility="{x:Bind ViewModel.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE71A;" />
-                            <TextBlock x:Uid="Workload_KubernetesPage_013" i18n:Localization.Uid="Workload_KubernetesPage_013"  />
+                            <TextBlock x:Name="StopKubernetesLabel" x:Uid="Workload_KubernetesPage_013" i18n:Localization.Uid="Workload_KubernetesPage_013"  />
                         </StackPanel>
                     </Button>
                     <Button
+                        AutomationProperties.Name="{x:Bind UpgradeKubernetesLabel.Text, Mode=OneWay}"
                         Command="{x:Bind ViewModel.UpgradeCommand}"
                         Visibility="{x:Bind ViewModel.IsInstalled, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE896;" />
-                            <TextBlock x:Uid="Workload_KubernetesPage_014" i18n:Localization.Uid="Workload_KubernetesPage_014"  />
+                            <TextBlock x:Name="UpgradeKubernetesLabel" x:Uid="Workload_KubernetesPage_014" i18n:Localization.Uid="Workload_KubernetesPage_014"  />
                         </StackPanel>
                     </Button>
                     <Button
+                        AutomationProperties.Name="{x:Bind UninstallKubernetesLabel.Text, Mode=OneWay}"
                         Command="{x:Bind ViewModel.UninstallCommand}"
                         Visibility="{x:Bind ViewModel.IsInstalled, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                            <TextBlock x:Uid="Workload_KubernetesPage_015" i18n:Localization.Uid="Workload_KubernetesPage_015"  />
+                            <TextBlock x:Name="UninstallKubernetesLabel" x:Uid="Workload_KubernetesPage_015" i18n:Localization.Uid="Workload_KubernetesPage_015"  />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -239,11 +242,12 @@
                     TextWrapping="Wrap" />
                 <Button
                     HorizontalAlignment="Center"
+                    AutomationProperties.Name="{x:Bind InstallKubernetesHeroLabel.Text, Mode=OneWay}"
                     Command="{x:Bind ViewModel.InstallCommand}"
                     Style="{ThemeResource AccentButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE896;" />
-                        <TextBlock x:Uid="Workload_KubernetesPage_018" i18n:Localization.Uid="Workload_KubernetesPage_018"  />
+                        <TextBlock x:Name="InstallKubernetesHeroLabel" x:Uid="Workload_KubernetesPage_018" i18n:Localization.Uid="Workload_KubernetesPage_018"  />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -281,10 +285,11 @@
                         Command="{x:Bind ViewModel.UseDefaultDistributionCommand}"
 
                         Visibility="{x:Bind ViewModel.CanUseDefaultDistribution, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                    <Button Command="{x:Bind ViewModel.RefreshStatusCommand}">
+                    <Button Command="{x:Bind ViewModel.RefreshStatusCommand}"
+                        AutomationProperties.Name="{x:Bind RefreshKubernetesLabel.Text, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                            <TextBlock x:Uid="Workload_KubernetesPage_021" i18n:Localization.Uid="Workload_KubernetesPage_021"  />
+                            <TextBlock x:Name="RefreshKubernetesLabel" x:Uid="Workload_KubernetesPage_021" i18n:Localization.Uid="Workload_KubernetesPage_021"  />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -360,22 +365,24 @@
 
                 <!--  Sub-nav  -->
                 <Border Grid.Column="0" Style="{StaticResource ListCard}">
-                    <ListView
+                    <ListView x:Uid="KubernetesSectionList" i18n:Localization.Uid="KubernetesSectionList"
+                        AutomationProperties.AutomationId="KubernetesSections"
                         Padding="4,6"
-                        SelectedItem="{x:Bind ViewModel.SelectedSection, Mode=TwoWay}"
+                        SelectedValuePath="Tag"
+                        SelectedValue="{x:Bind ViewModel.SelectedSection, Mode=TwoWay}"
                         SelectionMode="Single">
-                        <x:String>Dashboard</x:String>
-                        <x:String>Nodes</x:String>
-                        <x:String>Deployments</x:String>
-                        <x:String>Pods</x:String>
-                        <x:String>Services</x:String>
-                        <x:String>Ingresses</x:String>
-                        <x:String>Persistent Volume Claims</x:String>
-                        <x:String>ConfigMaps</x:String>
-                        <x:String>Secrets</x:String>
-                        <x:String>Jobs</x:String>
-                        <x:String>CronJobs</x:String>
-                        <x:String>Port Forwarding</x:String>
+                        <ListViewItem Tag="Dashboard" x:Uid="KubernetesSection_Dashboard" i18n:Localization.Uid="KubernetesSection_Dashboard" />
+                        <ListViewItem Tag="Nodes" x:Uid="KubernetesSection_Nodes" i18n:Localization.Uid="KubernetesSection_Nodes" />
+                        <ListViewItem Tag="Deployments" x:Uid="KubernetesSection_Deployments" i18n:Localization.Uid="KubernetesSection_Deployments" />
+                        <ListViewItem Tag="Pods" x:Uid="KubernetesSection_Pods" i18n:Localization.Uid="KubernetesSection_Pods" />
+                        <ListViewItem Tag="Services" x:Uid="KubernetesSection_Services" i18n:Localization.Uid="KubernetesSection_Services" />
+                        <ListViewItem Tag="Ingresses" x:Uid="KubernetesSection_Ingresses" i18n:Localization.Uid="KubernetesSection_Ingresses" />
+                        <ListViewItem Tag="Persistent Volume Claims" x:Uid="KubernetesSection_PersistentVolumeClaims" i18n:Localization.Uid="KubernetesSection_PersistentVolumeClaims" />
+                        <ListViewItem Tag="ConfigMaps" x:Uid="KubernetesSection_ConfigMaps" i18n:Localization.Uid="KubernetesSection_ConfigMaps" />
+                        <ListViewItem Tag="Secrets" x:Uid="KubernetesSection_Secrets" i18n:Localization.Uid="KubernetesSection_Secrets" />
+                        <ListViewItem Tag="Jobs" x:Uid="KubernetesSection_Jobs" i18n:Localization.Uid="KubernetesSection_Jobs" />
+                        <ListViewItem Tag="CronJobs" x:Uid="KubernetesSection_CronJobs" i18n:Localization.Uid="KubernetesSection_CronJobs" />
+                        <ListViewItem Tag="Port Forwarding" x:Uid="KubernetesSection_PortForwarding" i18n:Localization.Uid="KubernetesSection_PortForwarding" />
                     </ListView>
                 </Border>
 
@@ -409,12 +416,13 @@
                                 Orientation="Horizontal"
                                 Spacing="8"
                                 Visibility="{x:Bind ViewModel.SelectedSection, Mode=OneWay, Converter={StaticResource SectionVisInverse}, ConverterParameter=Port Forwarding}">
-                                <TextBlock x:Uid="Workload_KubernetesPage_025" i18n:Localization.Uid="Workload_KubernetesPage_025"
+                                <TextBlock x:Name="KubernetesNamespaceLabel" x:Uid="Workload_KubernetesPage_025" i18n:Localization.Uid="Workload_KubernetesPage_025"
                                     VerticalAlignment="Center"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                      />
                                 <ComboBox
                                     MinWidth="180"
+                                    AutomationProperties.Name="{x:Bind KubernetesNamespaceLabel.Text, Mode=OneWay}"
                                     ItemsSource="{x:Bind ViewModel.NamespaceOptions, Mode=OneWay}"
                                     SelectedValuePath="Value"
                                     SelectedValue="{x:Bind ViewModel.SelectedNamespace, Mode=TwoWay}">
@@ -1057,11 +1065,12 @@
                             <Button
                                 Grid.Row="0"
                                 Margin="0,0,0,10"
+                                AutomationProperties.Name="{x:Bind ForwardKubernetesPortLabel.Text, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.AddPortForwardCommand}"
                                 Style="{ThemeResource AccentButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon FontSize="14" Glyph="&#xE71B;" />
-                                    <TextBlock x:Uid="Workload_KubernetesPage_086" i18n:Localization.Uid="Workload_KubernetesPage_086"  />
+                                    <TextBlock x:Name="ForwardKubernetesPortLabel" x:Uid="Workload_KubernetesPage_086" i18n:Localization.Uid="Workload_KubernetesPage_086"  />
                                 </StackPanel>
                             </Button>
 

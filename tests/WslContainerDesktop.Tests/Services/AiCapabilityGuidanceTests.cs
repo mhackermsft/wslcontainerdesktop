@@ -39,7 +39,8 @@ public sealed class AiCapabilityGuidanceTests
         var activity = NetworkTestProxy.Create<IActivityLog>((_, _) =>
             new System.Collections.ObjectModel.ObservableCollection<ActivityEvent>());
         var service = new AiDiagnosticsService(engine, activity, new AiContractHarness().Settings,
-            capabilities, [], Microsoft.Extensions.Logging.Abstractions.NullLogger<AiDiagnosticsService>.Instance);
+            capabilities, [], Microsoft.Extensions.Logging.Abstractions.NullLogger<AiDiagnosticsService>.Instance,
+            new AiLocalEndpointGuard());
         var preview = await service.BuildPreviewAsync(new ContainerInfo
             { Name = "fixture", Id = "fixture", StateValue = (int)ContainerState.Stopped });
         Assert.Contains(await AiCapabilityGuidance.GetAsync(capabilities, default), preview.Request.SystemPrompt);
@@ -86,6 +87,7 @@ public sealed class AiCapabilityGuidanceTests
 
         Assert.Contains("\nHealthStartInterval: Supported", guidance);
         Assert.Contains("\nCreateHealthStartInterval: Unknown", guidance);
-        Assert.Contains("3.0.1 baseline", guidance);
+        Assert.Contains("3.1 baseline", guidance);
+        Assert.Contains("Native run/create --restart", guidance);
     }
 }
