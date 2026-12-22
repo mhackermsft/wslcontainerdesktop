@@ -14,8 +14,10 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 > **WSL containers are generally available.** Microsoft announced general availability on
 > September 29, 2026 — read [**WSL containers is now generally available**](https://blogs.windows.com/windowsdeveloper/2026/09/29/wsl-containers-now-generally-available/)
 > on the Windows Developer Blog, and the [WSL containers architecture deep dive](https://devblogs.microsoft.com/commandline/wslc-architecture-deep-dive/).
-> **WSL Container Desktop now requires WSL 3.1 or later.** Run `wsl --update` before using this release.
-> To keep using WSL below 3.1, install an older release of WSL Container Desktop. See [Getting started](#getting-started).
+> **This README describes `main`, including changes not yet in the signed release.**
+> To run this version, update to **WSL 3.1 or later** with `wsl --update`.
+> If you're staying on WSL 3.0.1, use [WSL Container Desktop 2.5.0](https://github.com/mhackermsft/wslcontainerdesktop/releases/tag/v2.5.0).
+> See the [changelog](CHANGELOG.md#unreleased) for changes since that release.
 
 > [!IMPORTANT]
 > **This is an independent, community project. It is not a Microsoft product**, and it is not affiliated with, endorsed by, or supported by Microsoft. See the [Disclaimer](#-disclaimer--no-warranty) below before you build or run it.
@@ -48,7 +50,7 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 - **Combined resource lists** — Containers, Images, Volumes, Networks, and Endpoints show active
   WSLC sessions together, with a Session column and actions targeted to each row's session.
 - **Bulk actions** — a **Select** mode on the Containers, Images, Volumes, and Networks lists lets you multi-select rows and start, stop, or remove many at once.
-- **Activity feed** — a persisted, filterable timeline of engine, container, network, and image events, fed live by `wslc events` (start/stop/create/destroy, network connect/disconnect, pull/build, engine up/down) so you can see what happened and when. Live events also refresh the UI immediately instead of waiting for the next poll.
+- **Activity feed** — a saved, searchable timeline of engine, container, network, volume, and image events. Live events also refresh the UI immediately instead of waiting for the next poll.
 - **Built-in Kubernetes** — install a single-node **k3s** cluster into WSL and manage nodes, deployments, pods, services, and more, with port-forwarding and "Apply YAML".
 - **WSL engine control** — restart the WSL session or shut it down, check for and install WSL updates (stable channel by default, with optional early-access builds), choose where container storage lives, and see your kernel, `.wslconfig` limits, and installed distributions.
 - **Enterprise-policy aware** — honors the Intune / Group Policy controls for WSL containers: explains when your organization has turned WSL containers off, shows the approved-registry allow list, and stops pulls or pushes to registries outside it with a clear message.
@@ -177,8 +179,8 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 ## Getting started
 
 > [!IMPORTANT]
-> **WSL Container Desktop requires WSL 3.1 or later**, including native container restart policies.
-> **If you cannot upgrade WSL, use an older release of WSL Container Desktop.**
+> **The current source build requires WSL 3.1 or later** for native container restart policies.
+> For a signed package, check the requirements in that release's notes.
 > Check the installed version:
 >
 > ```powershell
@@ -201,7 +203,7 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 
 Prebuilt, signed packages are published on the [**Releases**](https://github.com/mhackermsft/wslcontainerdesktop/releases) page.
 
-**Installer helper (automatic downloads starting with the next release).** Download only
+**Installer helper (automatic downloads).** Download only
 [**Install.ps1 from the latest stable release**](https://github.com/mhackermsft/wslcontainerdesktop/releases/latest/download/Install.ps1)
 into a writable folder, open PowerShell there, and run:
 
@@ -256,7 +258,7 @@ check by hand, under **Settings → About**. You can also still update manually 
 above with a newer release — it updates in place.
 
 > [!NOTE]
-> The package is **self-signed**. The steps above trust the included certificate so Windows will accept it; you can inspect the `.cer` first (right-click → Open). You still need **WSL 3.1 or later** (below) installed.
+> The package is **self-signed**. The steps above trust the included certificate so Windows will accept it; you can inspect the `.cer` first (right-click → Open). The installer does not update WSL.
 
 ### Option B: Build from source
 
@@ -350,6 +352,9 @@ Or open `WslContainerDesktop.slnx` in Visual Studio 2022/2026, select the **x64*
 - Live list with color-coded state (green = running) and inline row actions.
 - **Run a container** from a rich dialog: image, name, ports, environment variables, volumes, network, `--rm`, `-d`, `-i`, `--gpus all`, a **stop timeout** (`--stop-timeout`, `-1` = wait indefinitely), and a custom command. A **registry selector** qualifies bare image names. Long-form mounts imported from `docker run --mount …` are passed to the engine as native `--mount` options.
 - **Restart policy at creation** — choose **None** (default), **On failure**, **Always**, or **Unless stopped** in the Run dialog. On failure optionally limits retries; blank or `0` is unlimited. WSLC owns exit restarts while its session runs, even with the desktop closed. Restart policies other than None cannot use **Remove when it exits (--rm)**. Saved profiles and pasted `docker run --restart` commands retain the choice.
+- **Linux capabilities** — enter one name per line under **Linux capabilities to add** or **Linux capabilities to drop**. For example, drop `NET_RAW` if the workload doesn't need raw sockets. Leave both fields blank to keep the engine defaults. Saved profiles and pasted `docker run` commands preserve repeated `--cap-add` and `--cap-drop` options. Enterprise policy may reject additions.
+- **CPU limit** — leave it blank for the engine default or enter a positive number such as `0.5` for half a CPU. Use a decimal point, not a comma, sign, or exponent. Run and Compose reject invalid limits before creating containers.
+- **Starting after a stop** — if a stop is still in progress, the app waits for it before starting the container. The app limits how long it waits for lifecycle commands, even if the engine's stop timeout is `-1`. Repeating a forced removal succeeds when the app confirms the container is already gone.
 - Start, Stop, Restart (native `wslc restart`, which also starts a stopped container), Kill, Remove, and Prune stopped. The terminal button opens a new shell in the container. Less common actions are in the **⋯** menu (on the container's page and on each row): **Export filesystem…** to a tar file, and — while the container is running — **Attach to main process…**, which connects a terminal to the container's main process instead of a new shell. Attach is confirmed first, because Ctrl+C there usually stops the container. Actions that can't work right now (for example **Kill** on a stopped container, or opening a port that isn't published) are hidden.
 - A **Size** column shows each container's writable layer; hover it to see the virtual size, which also counts the image layers.
 - **Health &amp; auto-heal** — observe native engine health, configure an app-owned command or host-side **TCP** probe, and choose an independent restart budget. Compose shell checks use native run/create health flags; exec-form `CMD` checks, TCP probes, and unsupported or unknown `start_interval` use app probes. Health-check failure does not trigger a native exit restart: health auto-heal remains app-owned. Health appears in badges and the tray; desired settings persist, and editing an existing container never silently recreates it.
@@ -403,6 +408,10 @@ Existing projects using legacy app-owned policies are not silently migrated. See
 
 ### Dev containers
 
+For a single-container workspace, use `capAdd` and `capDrop` in `devcontainer.json` or pass
+`--cap-add` and `--cap-drop` in `runArgs`. Review the requested Linux capabilities before starting
+or rebuilding the environment.
+
 Starting or rebuilding a single-container dev environment with `initializeCommand` requires a
 separate confirmation showing the workspace and exact commands. These commands run **on Windows
 with your user permissions, not inside the container**. Approval applies only to that operation;
@@ -416,7 +425,7 @@ directory. Workspaces without host initialization commands are unaffected.
 
 ### Images
 - List with repository, tag, ID, size, and age. **Copy digest** is in each row's **⋯** menu.
-- **Pull** (optionally **all tags** of a repository), **Build** (from a Dockerfile + context), **Tag**, **Push** (optionally **all tags**), **Inspect**, **Remove**, and **Prune**.
+- **Pull** (optionally **all tags** of a repository), **Build**, **Tag**, **Push** (optionally **all tags**), **Inspect**, **Remove**, and **Prune**. For **Build**, select a Dockerfile and a build context folder. The app can't read a build context from standard input (`-`).
 - **Save to file…** exports selected images to a `.tar` file, for example to move them to another PC or keep a backup. The **Import** menu brings images back in; each option describes what it does and which action makes its file, and after a save or export the status line says which option restores it:
   - **Restore saved images…** (`wslc load`) restores a file made with **Save to file…** (or `docker save`) exactly as it was — same names, tags, layers and start command.
   - **Create image from exported files…** (`wslc import`) makes a new image from a `.tar` of files, usually one made with a container's **Export filesystem…**. Only the files are kept: the new image has no start command, environment variables or ports, so give it a command when you run it. You can name the new image; without a name it is listed as `<none>`.
@@ -435,7 +444,8 @@ directory. Workspaces without host initialization commands are unaffected.
 - List, Create, Inspect, Remove, and Prune, including the default `bridge` network.
 - A **Used by** column lists the containers attached to each network, including stopped ones that rejoin it when they start. It shows **Not in use** only when every container could be checked, and **Unknown** otherwise.
 - **Create network** supports **internal** (no external access) networks, and under **Advanced options** a subnet, gateway, and IP range, **driver options** (`-o key=value`), and labels. Networks use the `bridge` driver, the only one WSL provides.
-- Attach or detach individual containers from the **Networks** section of a container's **Summary** tab.
+- **Enable IPv6** is off by default and available only when `wslc network create --help` lists `--ipv6`. Turn it on before entering an IPv6 subnet, gateway, or IP range. This option doesn't assign a static IPv6 address to a container.
+- In **Summary → Networks → Connect to network…**, select a network or enter its exact name, full ID, or a unique ID prefix. If several IDs match, enter the full ID or name. You can connect or disconnect a stopped container without starting it.
 
 ### Endpoints
 - A unified, at-a-glance view of **every published port across all running containers** in one place, reachable from the **Endpoints** entry in the navigation pane.
@@ -523,8 +533,8 @@ directory. Workspaces without host initialization commands are unaffected.
   WSL does not support renaming sessions. Session names are visible to other users of the PC.
 
 ### Activity
-- A persisted **timeline of engine, container, network, and image events**, reachable from the **Activity** entry in the navigation pane.
-- Recent **container, network, image, and engine events** are read from all active sessions when
+- Open **Activity** to see engine, container, network, volume, and image events. Use **All** to see volume and other events without a dedicated filter. Activity records `exec` events without saving the commands.
+- Recent events are read from all active sessions when
   the page is visible and refreshed approximately every 30 seconds; each event identifies its
   session when known. The first read covers up to one hour. Inactive sessions and older gaps may
   not appear. Partial failures are shown, and reads may wake idle sessions.
@@ -686,6 +696,7 @@ A large subset of the Compose spec is honored on **up**:
 - **Networking & storage** — `ports` (short and long form), `volumes` (short form as `-v`, long form as native `--mount`), top-level `networks:` / `volumes:` creation (including network `driver_opts`, `internal`, and `labels`), service DNS aliases, file-backed `secrets:` / `configs:` and inline `configs.content` (best-effort read-only mounts), `extra_hosts` (best-effort), `tmpfs`, `dns*`. Multi-network services are created, connected to every required network, then started; per-network aliases and static IPv4 settings are retained (one IPAM subnet configuration).
 - **Config** — `environment`, `env_file`, nested Compose interpolation (default/required/alternative operators, unset versus empty and `$$`), YAML quoting/anchors/aliases/`<<` merge keys, folded/literal block scalars and chomping, sibling override merging with `!reset` / `!override`, and strict local `include:` / `extends:` graphs within the subset below.
 - **Resources** — `deploy.resources.limits.{cpus,memory}`, `cpus`, `mem_limit`, `ulimits`, `shm_size`, `stop_signal`, `stop_grace_period` (passed to the engine as `--stop-timeout`, rounded up to whole seconds).
+- **Linux capabilities** — service-level `cap_add` and `cap_drop` lists map to one WSLC flag per name. For example, `cap_drop: [NET_RAW, MKNOD]` drops two capabilities. The compatibility review lists the requested changes before the service is created or recreated.
 - **GPU** — `deploy.resources.reservations.devices` entries requesting the `gpu` capability map to all-GPU passthrough. A narrower `count` or `device_ids` still passes all GPUs and warns, because per-device selection isn't available.
 - **Lifecycle** — `depends_on` (including `condition: service_healthy` / `service_completed_successfully`), `healthcheck`, `restart:` (`no`/`always`/`on-failure`/`unless-stopped`), `profiles:`, and project `up` / `down` / `restart` with re-adoption on relaunch.
 
@@ -766,7 +777,8 @@ Unimplemented Compose options are **skipped** with import warnings; invalid conf
 unsupported YAML syntax are **rejected**, not treated as a runnable partial project. CLI limitations below describe
 advertised help, not proof that hidden functionality is impossible:
 
-- **Low-level container options** — `cap_add` / `cap_drop`, arbitrary `devices`, `sysctls`, `privileged`, root-filesystem `read_only`, `init`, `pid` / `ipc`, `mac_address`, and `logging` drivers are not exposed by the app. GPU support and read-only volume mounts are separate supported options.
+- **Compose IPv6** — importing `enable_ipv6: true` or IPv6 IPAM settings produces a warning and skips those settings. Static per-container IPv6 addresses aren't supported. The [Networks](#networks) page's IPv6 option applies only to networks you create there.
+- **Low-level container options** — arbitrary `devices`, `sysctls`, `privileged`, root-filesystem `read_only`, `init`, `pid` / `ipc`, `mac_address`, and `logging` drivers are not exposed by the app. GPU support and read-only volume mounts are separate supported options.
 - **Long-form volume sub-options** — `bind.create_host_path`, `volume.nocopy`, and `tmpfs.size` are not forwarded to the engine: they are ignored with an import warning; the rest of a long-form volume entry is passed through as a native `--mount`.
 - **Swarm** — local `scale` / `deploy.replicas` is supported, not Swarm scheduling, placement, replicated jobs, rolling updates or ingress/VIP routing. Only `deploy.mode: replicated` is accepted. Fixed host ports, explicit container names and unsafe network configurations cannot be multiplied; see [scaling limits](docs/COMPOSE-SCALING.md).
 - **In-place restart-policy edits** — a native policy change requires container recreation, not stop/start. See [changing an existing container's policy](#changing-an-existing-containers-restart-policy). Native exit restarts do work with the desktop closed while the WSLC session runs; health auto-heal still requires the app.
@@ -832,7 +844,7 @@ WSL below 3.1 requires an older desktop release.
 - Inventory reports a container's image as a bare **image ID** as often as a name, and `images` reports **12-character short IDs** rather than full digests. Mount sources may be a volume *name* or a host path. The app matches on all of these rather than assuming one shape.
 - `prune` subcommands ask for confirmation unless given `--force`. The app has already asked you, so it always passes `--force`. `volume prune` needs `--all` to include named volumes.
 - The app never waits on the engine for input: prunes and deletes run with standard input closed, so an unexpected confirmation prompt fails with an explanation instead of leaving the page busy forever. **Keep STDIN open (-i)** therefore requires **Run in background (-d)**, and a Dockerfile path of `-` (read from stdin) is refused.
-- `wslc events` has no JSON output; the app parses its Docker-style text lines and skips any it can't read. Events speed up refreshes and feed the Activity page, but are never treated as proof of health.
+- Live and historical Activity entries use `wslc events --format json` so multiline commands can't create extra rows. Replay preserves nanosecond timestamps and replaces matching entries saved with rounded timestamps by older versions. Events trigger refreshes but are never treated as proof of health.
 - `--health-start-interval` (Compose `start_interval`) is optional beyond the WSL 3.1 baseline. The app checks the engine's help before using it natively; unsupported or unknown support selects app probes, and unknown support is diagnosed.
 - `wslc` has no `--add-host` or Compose command: `extra_hosts` is applied after start and Compose orchestration is app-owned. Exit restarts use native `--restart` for newly imported projects; saved legacy projects retain app ownership until explicitly replaced (see [Docker Compose compatibility](#docker-compose-compatibility)).
 - There is no `pause` command; **Kill** serves as a force-stop.
