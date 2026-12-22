@@ -27,6 +27,33 @@ namespace WslContainerDesktop.Tests.Services;
 /// </summary>
 public sealed class ComposeReconciliationSupervisorTests
 {
+    [Theory]
+    [InlineData("2500ms", 3)]
+    [InlineData("2s", 2)]
+    public async Task ImportedShutdownGracePeriodReachesCreationAndStopAfterReload(string duration, int seconds)
+    {
+        var fixture = new Fixture(persisted: ComposeImporter.ParseProject($$"""
+            name: demo
+            services:
+              web:
+                image: fixture
+                stop_grace_period: {{duration}}
+            """));
+        await UpSuccessfullyAsync(fixture);
+
+        Assert.Equal(seconds, fixture.Engine.Containers["demo_web"].StopTimeoutSeconds);
+        Assert.Equal(seconds, fixture.SavedProject!.AppliedServices["web"].Service.StopGracePeriodSeconds);
+
+        var relaunched = new Fixture(engine: fixture.Engine, persisted: fixture.SavedProject);
+        var result = await relaunched.Supervisor.OperateAsync("demo",
+            new() { Operation = ComposeLifecycleOperation.Stop, Services = ["web"] });
+
+        Assert.True(result.AllSucceeded);
+        var stop = Assert.Single(fixture.Engine.StopRequests);
+        Assert.Equal("demo_web", stop.Name);
+        Assert.Equal(seconds, stop.TimeoutSeconds);
+    }
+
     [Fact]
     public async Task NativeRestartHasOneExitOwnerAndKeepsIndependentHealthAutoheal()
     {

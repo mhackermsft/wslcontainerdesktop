@@ -85,6 +85,8 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\AssistantActionGate.cs" Link="Services\AssistantActionGate.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IAssistantActionGate.cs" Link="Services\IAssistantActionGate.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IActivityLog.cs" Link="Services\IActivityLog.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\Services\ActivityLog.cs" Link="Services\ActivityLog.cs"
+             Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IEngineEventStream.cs" Link="Services\IEngineEventStream.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IAiChatProvider.cs" Link="Services\IAiChatProvider.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\AiConversationContext.cs" Link="Services\AiConversationContext.cs" />
@@ -193,6 +195,8 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionTarget.cs" Link="Services\WslcSessionTarget.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionInventoryReader.cs" Link="Services\WslcSessionInventoryReader.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\ActivitySessionReader.cs" Link="Services\ActivitySessionReader.cs"
+             Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'" />
+    <Compile Include="..\..\src\WslContainerDesktop\ViewModels\ActivityViewModel.cs" Link="ViewModels\ActivityViewModel.cs"
              Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionInventoryErrors.cs" Link="Services\WslcSessionInventoryErrors.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\WslcSessionContainerActions.cs" Link="Services\WslcSessionContainerActions.cs" />

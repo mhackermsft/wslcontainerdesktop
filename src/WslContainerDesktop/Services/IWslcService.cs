@@ -39,6 +39,8 @@ public enum BindMountProbeResult
 public interface IWslcService
 {
     // Engine
+    /// <summary>Gets optional feature evidence for this service's configured executable.</summary>
+    Task<WslcCapabilities> GetCapabilitiesAsync(CancellationToken ct = default);
     /// <summary>
     /// Gets version information for callers that should not run commands directly.
     /// </summary>
@@ -323,7 +325,8 @@ public interface IWslcService
         IReadOnlyList<string>? driverOpts = null,
         IReadOnlyDictionary<string, string>? labels = null,
         CancellationToken ct = default,
-        bool internalNetwork = false);
+        bool internalNetwork = false,
+        bool ipv6 = false);
     /// <summary>
     /// Creates network values used by the service layer.
     /// </summary>
@@ -336,7 +339,8 @@ public interface IWslcService
         string? gateway,
         string? ipRange,
         CancellationToken ct = default,
-        bool internalNetwork = false);
+        bool internalNetwork = false,
+        bool ipv6 = false);
     /// <summary>
     /// Removes network from persisted state or the engine.
     /// </summary>

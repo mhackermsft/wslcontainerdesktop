@@ -369,12 +369,34 @@ public static class DockerRunParser
                     warnings.Add(UiText.Get("RestartPolicy_Invalid",
                         "Restart policy must be no, always, unless-stopped, or on-failure[:max-retries] with a nonnegative integer retry count."));
                 break;
+            case "--cap-add":
+                if (RunContainerOptions.IsValidCapability(value))
+                {
+                    options.AddedCapabilities.Add(value);
+                    warnings.Add(UiText.Get("LinuxCapability_ImportReview",
+                        "Imported {0} requests Linux capability '{1}'. Review it before running.",
+                        "--cap-add", value));
+                }
+                else
+                    warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                        "--cap-add expects a Linux capability name without whitespace or option prefixes."));
+                break;
+            case "--cap-drop":
+                if (RunContainerOptions.IsValidCapability(value))
+                {
+                    options.DroppedCapabilities.Add(value);
+                    warnings.Add(UiText.Get("LinuxCapability_ImportReview",
+                        "Imported {0} requests Linux capability '{1}'. Review it before running.",
+                        "--cap-drop", value));
+                }
+                else
+                    warnings.Add(UiText.Get("LinuxCapability_Invalid",
+                        "--cap-drop expects a Linux capability name without whitespace or option prefixes."));
+                break;
             case "--memory-swap":
             case "--platform":
             case "--pull":
             case "--add-host":
-            case "--cap-add":
-            case "--cap-drop":
             case "--device":
             case "--expose":
             case "--health-cmd":

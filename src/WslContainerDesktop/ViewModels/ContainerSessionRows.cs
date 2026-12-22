@@ -15,12 +15,58 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using WslContainerDesktop.Models;
+using WslContainerDesktop.Services;
 
 namespace WslContainerDesktop.ViewModels;
 
 /// <summary>Reconciles displayed container rows without merging identities across sessions.</summary>
 internal static class ContainerSessionRows
 {
+    internal static void AssignProjects(IReadOnlyList<ContainerRowViewModel> rows,
+        IReadOnlyList<CombinedSessionRow> inventory, IReadOnlyList<ComposeProject> projects,
+        string executable, string? defaultSessionName)
+    {
+        var owners = new Dictionary<CombinedSessionRow, string?>();
+        foreach (var session in inventory.Where(item => item.Container is not null)
+                     .GroupBy(item => item.Session.Name, StringComparer.Ordinal))
+        {
+            if (string.IsNullOrWhiteSpace(session.Key) ||
+                session.Select(item => item.Session).Distinct().Take(2).Count() != 1 ||
+                session.Any(item => item.Session.ID <= 0 || item.Session.CreatorPid <= 0) ||
+                defaultSessionName is null &&
+                session.Key.StartsWith("wslc-cli-", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var target = string.Equals(session.Key, defaultSessionName, StringComparison.Ordinal)
+                ? WslcSessionTarget.Default : new WslcSessionTarget(session.Key);
+            var candidates = session.ToArray();
+            foreach (var project in projects.Where(project => !project.ImportedOnly &&
+                         project.SessionOwner?.Matches(executable, target) == true))
+            {
+                foreach (var applied in project.AppliedServices.Values.Where(applied =>
+                             applied is { InstanceIndex: > 0, Service.OptionsKnown: true } &&
+                             !string.IsNullOrWhiteSpace(applied.Service.Name)))
+                {
+                    var matches = candidates.Where(candidate =>
+                        ContainerIdentity.ResolveId([candidate.Container!.Id], applied.ContainerId) is not null)
+                        .Take(2).ToArray();
+                    if (matches.Length != 1 ||
+                        !string.Equals(matches[0].Container!.Name.TrimStart('/'),
+                            ComposeReconciliationPlanner.ContainerName(project, applied.Service, applied.InstanceIndex),
+                            StringComparison.Ordinal))
+                        continue;
+                    if (!owners.TryAdd(matches[0], project.Name))
+                        owners[matches[0]] = null;
+                }
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            row.Project = row.SessionSource is { } source && owners.TryGetValue(source, out var owner)
+                ? owner : null;
+        }
+    }
+
     internal static bool MatchesCapturedIdentity(ContainerRowViewModel row, WslcContainerActionTarget target) =>
         row.SessionSource?.Session == target.Session && target.Matches(row.Model);
 

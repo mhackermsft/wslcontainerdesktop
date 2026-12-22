@@ -218,7 +218,7 @@
     <value>显示通知</value>
   </data>
   <data name="Settings_Notify_Master_Help.Text" xml:space="preserve">
-    <value>Toast 通知的总开关。关闭后静音所有通知。</value>
+    <value>弹出通知的总开关。关闭后静音所有通知。</value>
   </data>
   <data name="Settings_Notify_Image_Label.Text" xml:space="preserve">
     <value>镜像拉取与构建</value>
@@ -2680,6 +2680,15 @@
   <data name="Workload_Text_Select_or_enter_a_network_name_6b4aae" xml:space="preserve">
     <value>请选择或输入网络名称。</value>
   </data>
+  <data name="Workload_Text_Network_ID_prefix_is_ambiguous_d9c51e" xml:space="preserve">
+    <value>网络 ID 前缀“{0}”匹配多个网络。请输入完整 ID 或网络名称。</value>
+  </data>
+  <data name="Workload_Text_Network_name_or_ID_not_found_8e4fd4" xml:space="preserve">
+    <value>未找到网络名称或 ID。</value>
+  </data>
+  <data name="Workload_Text_Container_already_connected_a42b10" xml:space="preserve">
+    <value>容器已连接到网络“{0}”。</value>
+  </data>
   <data name="Workload_Text_Select_services_aeef2c" xml:space="preserve">
     <value>选择服务</value>
   </data>
@@ -3927,16 +3936,25 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>操作</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
+  </data>
+  <data name="Resource_Endpoints_Https.Content" xml:space="preserve">
+    <value>HTTPS</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>在浏览器中使用 HTTPS 打开</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>在浏览器中使用 HTTPS 打开</value>
   </data>
   <data name="Resource_Endpoints_010.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>复制地址</value>
@@ -3954,16 +3972,16 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>地址</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_016.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>复制地址</value>
@@ -6943,6 +6961,18 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
   <data name="Common_Text0294" xml:space="preserve">
     <value>wslc network create --opt 向网络驱动传递专用的 key=value 选项。请仅使用所选驱动支持的选项。</value>
   </data>
+  <data name="NetworkIpv6_Label" xml:space="preserve">
+    <value>启用 IPv6</value>
+  </data>
+  <data name="NetworkIpv6_Help" xml:space="preserve">
+    <value>wslc network create --ipv6 为网络启用 IPv6 支持。此标志不会配置容器地址或 Compose IPv6 子网设置。</value>
+  </data>
+  <data name="NetworkAddressing_Ipv6RequiresFlag" xml:space="preserve">
+    <value>使用 IPv6 子网、网关或 IP 范围之前，请先为网络启用 IPv6。</value>
+  </data>
+  <data name="NetworkCreate_Ipv6Unsupported" xml:space="preserve">
+    <value>已配置的 wslc 引擎未提供 network create --ipv6 功能。</value>
+  </data>
   <data name="Common_Text0295" xml:space="preserve">
     <value>wslc network connect --network-alias 为容器在该网络中添加额外的 DNS 名称。同一网络中的其他容器可以通过这些名称访问它。</value>
   </data>
@@ -7920,10 +7950,10 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>Azure SQL Database</value>
   </data>
   <data name="Template_AzureSqlDb_Description" xml:space="preserve">
-    <value>Azure SQL Database 容器（公共预览版），使用端口 14330。</value>
+    <value>Azure SQL Database 容器（公共预览版），默认端口为 14330。</value>
   </data>
   <data name="Template_AzureSqlDb_Note" xml:space="preserve">
-    <value>连接到 localhost,14330，并使用用户名“sa”和密码“Str0ng!Passw0rd”登录。在本地运行 Azure SQL Database 引擎，用于开发和测试；在本地开发以外使用时，请更改密码。启动时将代表你接受 Microsoft 最终用户许可协议。</value>
+    <value>默认设置使用 localhost,14330、用户名“sa”和密码“Str0ng!Passw0rd”。保存的设置或部署调整可能有所不同；请检查容器的端口和配置的密码。在本地开发以外使用时，请更改密码。启动时将代表你接受 Microsoft 最终用户许可协议。</value>
   </data>
   <data name="Common_Service0000" xml:space="preserve">
     <value>仅运行时配置会为当前 Windows 用户下载并注册固定版本的独立软件包，不会进行全系统安装。 </value>
@@ -9406,6 +9436,9 @@ License: {2} — {3}
   </data>
   <data name="Compose_ConfigSourceInvalid" xml:space="preserve">
     <value>应提供文本 content 源，且不能同时指定 file 或 external</value>
+  </data>
+  <data name="Compose_StopGracePeriodInvalid" xml:space="preserve">
+    <value>服务“{0}”：stop_grace_period 必须为非负时长（例如 1.5s 或 2500ms），且不得超过 2147483647 秒。请使用英文句点作为小数点，并避免使用过多的小数位。</value>
   </data>
   <data name="Root_Audit_Compose_Capability" xml:space="preserve">
     <value>（功能支持：{0}）</value>
@@ -11052,7 +11085,18 @@ License: {2} — {3}
   <data name="Automation_ObservationTimedOut" xml:space="preserve"><value>会话监测超时。自动操作正在等待最新状态。</value></data>
   <data name="Automation_EngineUnavailable" xml:space="preserve"><value>引擎或其设置不可用。</value></data>
   <data name="Deployment_NoAvailableName" xml:space="preserve"><value>找不到可用的部署名称。未启动任何内容。</value></data>
+  <data name="Deployment_NoAvailableVolume" xml:space="preserve"><value>找不到可用的数据卷名称。未启动任何内容。</value></data>
+  <data name="Deployment_StorageUnknown" xml:space="preserve"><value>无法验证容器存储。未启动任何内容。</value></data>
+  <data name="Deployment_StorageReviewRequired" xml:space="preserve"><value>此部署使用的命名数据卷已发生更改或无法验证。未启动任何内容。请重新检查部署。</value></data>
+  <data name="Deployment_StorageCreate" xml:space="preserve"><value>新建的命名数据卷：{0}。</value></data>
+  <data name="Deployment_StorageReuse" xml:space="preserve"><value>将复用的现有未挂载命名数据卷：{0}。</value></data>
+  <data name="Deployment_StorageReviewTitle" xml:space="preserve"><value>检查 {0} 的部署</value></data>
+  <data name="Deployment_StorageReviewMessage" xml:space="preserve"><value>按此方案以“{0}”启动吗？&#10;&#10;{1}&#10;&#10;绑定挂载仍可能被共享。</value></data>
+  <data name="Deployment_StorageLaunch" xml:space="preserve"><value>启动</value></data>
+  <data name="Deployment_ReviewMessage" xml:space="preserve"><value>使用这些更改以“{0}”启动吗？&#10;&#10;{1}&#10;&#10;绑定挂载和其他未更改的存储仍可能被共享。</value></data>
+  <data name="Deployment_ReviewTitle" xml:space="preserve"><value>检查对 {0} 的更改</value></data>
   <data name="Deployment_ProjectNameTaken" xml:space="preserve"><value>已有保存的 Compose 项目使用此名称。请重新检查部署。</value></data>
+  <data name="Deployment_NoAvailablePort" xml:space="preserve"><value>找不到可用的主机端口。未启动任何内容。</value></data>
   <data name="Deployment_ProjectMissing" xml:space="preserve"><value>在保存的项目中找不到已部署的项目。请刷新后重试。</value></data>
   <data name="Deployment_ProjectChanged" xml:space="preserve"><value>移除期间保存的项目发生了变化。其定义已保留；请刷新后重试。</value></data>
   <data name="Deployment_OllamaIdentityMissing" xml:space="preserve"><value>无法识别新建的 Ollama 容器，未下载模型。</value></data>
@@ -11781,6 +11825,7 @@ License: {2} — {3}
   <data name="Activity_Refresh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>刷新所有活动会话的活动记录</value></data>
   <data name="Activity_EventSession" xml:space="preserve"><value>会话：{0}</value></data>
   <data name="Activity_ReadFailed" xml:space="preserve"><value>无法刷新活动记录：{0}</value></data>
+  <data name="Activity_ClearFailed" xml:space="preserve"><value>无法清除活动记录。历史记录未更改；请检查存储访问权限并重试。</value></data>
   <data name="Activity_EventQueryFailed" xml:space="preserve"><value>WSLC 事件查询失败（退出代码 {0}）。</value></data>
   <data name="Activity_PollStopped" xml:space="preserve"><value>活动记录更新已停止：{0}。请选择“刷新”重试。</value></data>
   <data name="Activity_LoadingSessions" xml:space="preserve"><value>正在加载活动会话的活动记录…</value></data>
@@ -12003,6 +12048,7 @@ License: {2} — {3}
   <data name="Shell_SessionCounts" xml:space="preserve"><value>{0}/{1} 个容器正在运行</value></data>
   <data name="Shell_SessionCountsUnknown" xml:space="preserve"><value>容器数量不可用</value></data>
   <data name="Shell_SessionChecked" xml:space="preserve"><value>上次检查：{0}</value></data>
+  <data name="Shell_NavigationToggle" xml:space="preserve"><value>切换导航菜单</value></data>
   <data name="Shell_SessionNeverChecked" xml:space="preserve"><value>无近期观测记录</value></data>
   <data name="Shell_SessionDetail" xml:space="preserve"><value>{0} · {1}
 {2} · {3}</value></data>
@@ -12033,6 +12079,15 @@ License: {2} — {3}
   <data name="Compose_StatusContainerUnavailable" xml:space="preserve"><value>容器状态不可用：{0}</value></data>
   <data name="Compose_StatusSessionsUnavailable" xml:space="preserve"><value>无法读取部分项目会话，相关状态不可用。</value></data>
   <data name="Compose_StatusNetworkAttention" xml:space="preserve"><value>网络需要注意：{0}</value></data>
+  <data name="Compose_NetworkIpv6Unsupported" xml:space="preserve">
+    <value>网络“{0}”：尚不支持 Compose“enable_ipv6”设置，已忽略。</value>
+  </data>
+  <data name="Compose_NetworkIpv6IpamUnsupported" xml:space="preserve">
+    <value>网络“{0}”：尚不支持 Compose IPv6 IPAM 地址设置，已忽略。</value>
+  </data>
+  <data name="Compose_NetworkMultipleIpv4IpamUnsupported" xml:space="preserve">
+    <value>网络“{0}”：WSLC 仅支持第一个 IPv4 IPAM 子网。</value>
+  </data>
   <data name="Compose_ServiceProgressUp" xml:space="preserve"><value>正在应用“{0}”中选定的服务…</value></data>
   <data name="Compose_ServiceProgressRestart" xml:space="preserve"><value>正在重新启动“{0}”中选定的服务…</value></data>
   <data name="Compose_ServiceProgressStop" xml:space="preserve"><value>正在停止“{0}”中选定的服务…</value></data>
@@ -12108,4 +12163,64 @@ License: {2} — {3}
   <data name="Activity_HealthUnhealthy" xml:space="preserve"><value>{0} 状态异常</value></data>
   <data name="Activity_HealthStarting" xml:space="preserve"><value>{0} 正在启动</value></data>
   <data name="Activity_HealthStatus" xml:space="preserve"><value>{0} 健康状态：{1}</value></data>
+  <data name="LinuxCapability_AddLabel" xml:space="preserve">
+    <value>要添加的 Linux 功能</value>
+  </data>
+  <data name="LinuxCapability_AddHelp" xml:space="preserve">
+    <value>wslc run --cap-add 会授予容器一个 Linux 功能。企业策略可能拒绝所请求的功能。每行输入一个功能名称，例如 NET_ADMIN 或 SYS_TIME。</value>
+  </data>
+  <data name="LinuxCapability_DropLabel" xml:space="preserve">
+    <value>要移除的 Linux 功能</value>
+  </data>
+  <data name="LinuxCapability_DropHelp" xml:space="preserve">
+    <value>wslc run --cap-drop 会移除容器的一个 Linux 功能。每行输入一个功能名称，例如 MKNOD 或 NET_RAW。</value>
+  </data>
+  <data name="LinuxCapability_Invalid" xml:space="preserve">
+    <value>{0} 需要不含空白或选项前缀的 Linux 功能名称。</value>
+  </data>
+  <data name="LinuxCapability_InspectInvalid" xml:space="preserve">
+    <value>{0} 包含无效的 Linux 功能，因此未恢复该设置。</value>
+  </data>
+  <data name="LinuxCapability_ImportReview" xml:space="preserve">
+    <value>导入的 {0} 请求 Linux 功能“{1}”，创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝此请求。</value>
+  </data>
+  <data name="LinuxCapability_RunUnsupported" xml:space="preserve">
+    <value>WSL 容器引擎未声明支持 {0}。未发送 Linux 功能参数。</value>
+  </data>
+  <data name="LinuxCapability_CreateUnsupported" xml:space="preserve">
+    <value>WSL 容器引擎未声明支持 {0}。未发送 Linux 功能参数。</value>
+  </data>
+  <data name="LinuxCapability_ProbeUnknown" xml:space="preserve">
+    <value>WSLC 功能支持状态未知：{0}。未发送 Linux 功能参数。</value>
+  </data>
+  <data name="Compose_CapabilityImportAdd" xml:space="preserve">
+    <value>服务“{0}”请求添加 Linux 功能 [{1}]。创建或重新创建服务时会将其传递给 WSLC；企业策略可能会拒绝添加请求。</value>
+  </data>
+  <data name="Compose_CapabilityImportDrop" xml:space="preserve">
+    <value>服务“{0}”请求移除 Linux 功能 [{1}]。创建或重新创建服务时会将其传递给 WSLC；企业策略可能会拒绝更改请求。</value>
+  </data>
+  <data name="Compose_CapAddPreview" xml:space="preserve">
+    <value>仅在创建或重新创建服务时才会将这些功能传递给 WSLC；保留现有容器不会更新其功能。企业策略可能会拒绝添加请求。</value>
+  </data>
+  <data name="Compose_CapDropPreview" xml:space="preserve">
+    <value>仅在创建或重新创建服务时才会将这些功能传递给 WSLC；保留现有容器不会更新其功能。企业策略可能会拒绝更改请求。</value>
+  </data>
+  <data name="Compose_ImportReviewInstructions" xml:space="preserve">
+    <value>导入前请检查这些会应用的功能请求，以及不受支持或依赖引擎的设置：&#xA;&#xA;</value>
+  </data>
+  <data name="DevContainer_CapabilityReview" xml:space="preserve">
+    <value>开发容器请求 {0} Linux 功能 [{1}]，创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝此请求。</value>
+  </data>
+  <data name="DevContainer_CapabilityPreviewAdd" xml:space="preserve">
+    <value>{0}“{1}”请求添加 Linux 功能 [{2}]。创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝添加请求。</value>
+  </data>
+  <data name="DevContainer_CapabilityPreviewDrop" xml:space="preserve">
+    <value>{0}“{1}”请求移除 Linux 功能 [{2}]。创建或重新创建容器时会将其传递给 WSLC；企业策略可能会拒绝更改请求。</value>
+  </data>
+  <data name="DevContainer_CapabilitySource" xml:space="preserve">
+    <value>开发容器</value>
+  </data>
+  <data name="Compose_CapabilityServiceSource" xml:space="preserve">
+    <value>服务</value>
+  </data>
 </root>

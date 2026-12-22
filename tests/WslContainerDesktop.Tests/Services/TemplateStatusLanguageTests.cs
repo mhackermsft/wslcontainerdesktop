@@ -81,6 +81,53 @@ public sealed class TemplateStatusLanguageTests : IDisposable
     }
 
     [Theory]
+    [InlineData("en-US", "zh-Hans")]
+    [InlineData("zh-Hans", "en-US")]
+    public void AzureSqlCardAndLaunchStatusUseKeysAndPreserveDeploymentName(string first, string second)
+    {
+        var catalog = new TemplateCatalog(NetworkTestProxy.Create<IUserTemplateStore>((method, _) => method.Name switch
+        {
+            "get_Templates" => new List<StackTemplate>(),
+            "add_Changed" or "remove_Changed" => null,
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var template = Assert.Single(catalog.Templates, item => item.Id == "azuresqldb");
+        template.IsLaunching = true;
+        var status = new TemplateStatusMessage();
+        UiText.SetLanguage(first);
+        status.ShowContainerStarted(template, "azuresqldb-2");
+
+        void AssertLanguage(string language)
+        {
+            var resources = language == "en-US" ? _english : _chinese;
+            Assert.Equal(resources["Template_AzureSqlDb_Name"], template.DisplayName);
+            Assert.Equal(resources["Template_AzureSqlDb_Description"], template.DisplayDescription);
+            Assert.Equal(resources["Template_AzureSqlDb_Note"], template.DisplayNote);
+            Assert.Contains(resources["Template_AzureSqlDb_Note"], status.Text);
+            Assert.Contains("azuresqldb-2", status.Text);
+            Assert.True(template.IsLaunching);
+        }
+
+        AssertLanguage(first);
+        UiText.SetLanguage(second);
+        template.RefreshLanguage();
+        status.RefreshLanguage();
+        AssertLanguage(second);
+        UiText.SetLanguage(first);
+        template.RefreshLanguage();
+        status.RefreshLanguage();
+        AssertLanguage(first);
+
+        template.Source = TemplateSource.User;
+        template.Name = "User name";
+        template.Description = "User description";
+        template.Note = "User note";
+        Assert.Equal("User name", template.DisplayName);
+        Assert.Equal("User description", template.DisplayDescription);
+        Assert.Equal("User note", template.DisplayNote);
+    }
+
+    [Theory]
     [InlineData(TemplateSource.User)]
     [InlineData(TemplateSource.Imported)]
     public void UserAuthoredNameNoteAndDeploymentNameAreNeverTranslatedOrTrimmed(TemplateSource source)

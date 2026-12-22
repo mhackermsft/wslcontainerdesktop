@@ -37,7 +37,7 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
     private readonly TimeSpan _probeTimeout;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ISettingsService? _settings;
-    private CacheEntry? _entry;
+    private readonly Dictionary<string, CacheEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     /// <summary>
@@ -73,35 +73,48 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
     /// <summary>
     /// Gets  information for callers in the service or view-model layer.
     /// </summary>
-    public async Task<WslcCapabilities> GetAsync(CancellationToken cancellationToken = default)
+    public Task<WslcCapabilities> GetAsync(CancellationToken cancellationToken = default) =>
+        GetForPathAsync(_getPath, cancellationToken);
+
+    /// <summary>Gets independently probed optional features for the specified executable path.</summary>
+    public Task<WslcCapabilities> GetAsync(string executablePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
+        return GetForPathAsync(() => executablePath, cancellationToken);
+    }
+
+    private async Task<WslcCapabilities> GetForPathAsync(
+        Func<string> getConfiguredPath,
+        CancellationToken cancellationToken = default)
     {
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var identity = _readIdentity(_getPath());
+            var identity = _readIdentity(getConfiguredPath());
             CacheEntry entry;
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                if (_entry is null || _entry.Identity != identity || IsExpired(_entry))
+                if (!_entries.TryGetValue(identity.ConfiguredPath, out entry!) ||
+                    entry.Identity != identity || IsExpired(entry))
                 {
                     var lifetimeToken = _lifetime.Token;
-                    _entry = new(identity, Task.Run(async () =>
+                    entry = new(identity, Task.Run(async () =>
                     {
                         var capabilities = await ProbeAsync(identity, lifetimeToken).ConfigureAwait(false);
                         return new ProbeResult(capabilities, _clock.GetUtcNow());
                     }));
+                    _entries[identity.ConfiguredPath] = entry;
                 }
-
-                entry = _entry;
             }
 
             var result = await entry.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-            var currentIdentity = _readIdentity(_getPath());
+            var currentIdentity = _readIdentity(getConfiguredPath());
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                if (ReferenceEquals(entry, _entry) && currentIdentity == entry.Identity)
+                if (_entries.TryGetValue(identity.ConfiguredPath, out var currentEntry) &&
+                    ReferenceEquals(entry, currentEntry) && currentIdentity == entry.Identity)
                 {
                     return result.Capabilities;
                 }
@@ -117,7 +130,7 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
     {
         lock (_gate)
         {
-            _entry = null;
+            _entries.Clear();
         }
     }
 
@@ -125,10 +138,10 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
     {
         lock (_gate)
         {
-            if (_entry is not null && _entry.Identity.ConfiguredPath != _getPath())
-            {
-                _entry = null;
-            }
+            var configuredPath = _getPath();
+            foreach (var path in _entries.Keys.Where(path =>
+                         !string.Equals(path, configuredPath, StringComparison.OrdinalIgnoreCase)).ToArray())
+                _entries.Remove(path);
         }
     }
 
@@ -170,10 +183,18 @@ public sealed class WslcCapabilitiesService : IWslcCapabilitiesService, IDisposa
         await ProbeHelpAsync("run", true,
         [
             (WslcFeature.HealthStartInterval, "--health-start-interval"),
+            (WslcFeature.RunCapAdd, "--cap-add"),
+            (WslcFeature.RunCapDrop, "--cap-drop"),
         ]).ConfigureAwait(false);
         await ProbeHelpAsync("create", true,
         [
             (WslcFeature.CreateHealthStartInterval, "--health-start-interval"),
+            (WslcFeature.CreateCapAdd, "--cap-add"),
+            (WslcFeature.CreateCapDrop, "--cap-drop"),
+        ]).ConfigureAwait(false);
+        await ProbeHelpAsync("network create", true,
+        [
+            (WslcFeature.NetworkCreateIpv6, "--ipv6"),
         ]).ConfigureAwait(false);
         return new(identity.ExecutablePath, version, features, versionDiagnostic);
 

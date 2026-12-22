@@ -184,13 +184,50 @@ public sealed class ComposeSecret
 /// One service within a <see cref="ComposeProject"/>: the container run options plus the
 /// orchestration metadata (dependencies, restart policy, health check) the supervisor enforces.
 /// </summary>
-public sealed class ComposeService
+public sealed class ComposeService : System.Text.Json.Serialization.IJsonOnDeserializing,
+    System.Text.Json.Serialization.IJsonOnDeserialized
 {
+    private RunContainerOptions _options = new();
+    private bool _optionsPresent = true;
+    private bool _optionsMissingMarker;
+    private bool _deserializing;
+
     /// <summary>The compose service key (e.g. <c>web</c>, <c>db</c>).</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The container run options derived from the service definition.</summary>
-    public RunContainerOptions Options { get; set; } = new();
+    public RunContainerOptions Options
+    {
+        get => _options;
+        set
+        {
+            _options = value;
+            _optionsPresent = value is not null;
+            if (!_deserializing)
+                _optionsMissingMarker = false;
+        }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool OptionsKnown => _optionsPresent && !_optionsMissingMarker;
+
+    // Keep missing-options provenance even if the default object is later edited and saved.
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonPropertyName("_WcdOptionsMissing")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    private bool OptionsMissing
+    {
+        get => !OptionsKnown;
+        set => _optionsMissingMarker = value;
+    }
+
+    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing()
+    {
+        _deserializing = true;
+        _optionsPresent = false;
+    }
+
+    void System.Text.Json.Serialization.IJsonOnDeserialized.OnDeserialized() => _deserializing = false;
 
     /// <summary>Local desired count from scale or deploy.replicas; zero disables instances.</summary>
     public int Replicas { get; set; } = 1;
@@ -451,7 +488,8 @@ public sealed class ComposeProject
 
     /// <summary>
     /// Human-readable warnings collected during import about compose keys that are not supported and
-    /// were ignored (e.g. <c>privileged</c>, <c>cap_add</c>, multi-network attach). Surfaced to the
+    /// were ignored (e.g. <c>privileged</c>, multi-network attach). Supported capability requests
+    /// are also retained and reviewed before startup. Surfaced to the
     /// user during compatibility review and persisted so import-only/save/reload cannot erase
     /// unresolved-input blockers or unsupported-setting explanations.
     /// </summary>

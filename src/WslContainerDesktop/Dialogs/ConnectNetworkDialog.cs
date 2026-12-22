@@ -31,18 +31,21 @@ public sealed class ConnectNetworkDialog : ContentDialog
     private readonly TextBox _aliasesBox;
     private readonly TextBox _ipv4Box;
     private readonly TextBlock _errorText;
+    private readonly IReadOnlyList<NetworkInfo> _networks;
+    private readonly HashSet<string> _alreadyConnected;
 
     /// <summary>Creates a new &lt;c&gt;ConnectNetworkDialog&lt;/c&gt; and wires the state used by the dialog or model.</summary>
     /// <param name="networks">The networks value supplied by the caller.</param>
     /// <param name="alreadyConnected">The already connected value supplied by the caller.</param>
     public ConnectNetworkDialog(IEnumerable<NetworkInfo> networks, IEnumerable<string> alreadyConnected)
     {
+        _networks = NetworkDisplayList.Create(networks);
+        _alreadyConnected = alreadyConnected.ToHashSet(StringComparer.Ordinal);
         Title = UiText.Get("Workload_Text_Connect_to_network_13927e", "Connect to network");
         PrimaryButtonText = UiText.Get("Workload_Text_Connect_1a2303", "Connect");
         CloseButtonText = UiText.Get("Workload_Text_Cancel_19766e", "Cancel");
         DefaultButton = ContentDialogButton.Primary;
 
-        var connected = alreadyConnected.ToHashSet(StringComparer.Ordinal);
         _networkBox = new ComboBox
         {
             Header = UiText.Get("Workload_Text_Network_1744b9", "Network"),
@@ -50,8 +53,8 @@ public sealed class ConnectNetworkDialog : ContentDialog
             MinWidth = 420,
             PlaceholderText = UiText.Get("Workload_Text_Select_a_network_4257f6", "Select a network…"),
         };
-        foreach (var name in networks.Select(n => n.Name).Where(n => !string.IsNullOrWhiteSpace(n))
-                     .Distinct(StringComparer.Ordinal).Where(n => !connected.Contains(n)))
+        foreach (var name in _networks.Select(n => n.Name).Where(n => !string.IsNullOrWhiteSpace(n))
+                     .Distinct(StringComparer.Ordinal).Where(n => !_alreadyConnected.Contains(n)))
         {
             _networkBox.Items.Add(name);
         }
@@ -98,6 +101,28 @@ public sealed class ConnectNetworkDialog : ContentDialog
             return;
         }
 
+        var canonicalNetwork = NetworkInfo.ResolveName(_networks, network, out var ambiguousPrefix);
+        if (canonicalNetwork is null)
+        {
+            if (ambiguousPrefix is not null)
+            {
+                Fail(args, UiText.Get("Workload_Text_Network_ID_prefix_is_ambiguous_d9c51e",
+                    "Network ID prefix \"{0}\" matches more than one network. Enter a complete ID or network name.", ambiguousPrefix));
+            }
+            else
+            {
+                Fail(args, UiText.Get("Workload_Text_Network_name_or_ID_not_found_8e4fd4",
+                    "Network name or ID was not found."));
+            }
+            return;
+        }
+        if (_alreadyConnected.Contains(canonicalNetwork))
+        {
+            Fail(args, UiText.Get("Workload_Text_Container_already_connected_a42b10",
+                "The container is already connected to network \"{0}\".", canonicalNetwork));
+            return;
+        }
+
         var ipv4 = (_ipv4Box.Text ?? string.Empty).Trim();
         if (!string.IsNullOrWhiteSpace(ipv4) &&
             (!System.Net.IPAddress.TryParse(ipv4, out var address) ||
@@ -109,7 +134,7 @@ public sealed class ConnectNetworkDialog : ContentDialog
 
         Attachment = new NetworkAttachment
         {
-            Network = network,
+            Network = canonicalNetwork,
             Ipv4Address = string.IsNullOrWhiteSpace(ipv4) ? null : ipv4,
             Aliases = (_aliasesBox.Text ?? string.Empty)
                 .Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

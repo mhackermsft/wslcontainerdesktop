@@ -47,6 +47,8 @@ public sealed class RunContainerDialog : ContentDialog
     private readonly TextBox _volumeMountPathBox;
     private readonly Button _addVolumeButton;
     private readonly TextBox _commandBox;
+    private readonly TextBox _capAddBox;
+    private readonly TextBox _capDropBox;
     private readonly CheckBox _detached;
     private readonly CheckBox _removeOnExit;
     private readonly CheckBox _interactive;
@@ -193,6 +195,20 @@ public sealed class RunContainerDialog : ContentDialog
             Header = UiText.Get("Workload_Text_Command_arguments_optional_410b03", "Command / arguments (optional)"),
             PlaceholderText = "sleep infinity",
         };
+        _capAddBox = new TextBox
+        {
+            Header = InfoTip.Header(UiText.Get("LinuxCapability_AddLabel", "Linux capabilities to add"), FlagHelp.RunCapAdd),
+            PlaceholderText = "NET_ADMIN\nSYS_TIME",
+            AcceptsReturn = true,
+            MinHeight = 50,
+        };
+        _capDropBox = new TextBox
+        {
+            Header = InfoTip.Header(UiText.Get("LinuxCapability_DropLabel", "Linux capabilities to drop"), FlagHelp.RunCapDrop),
+            PlaceholderText = "MKNOD\nNET_RAW",
+            AcceptsReturn = true,
+            MinHeight = 50,
+        };
 
         _detached = new CheckBox { Content = OptionLabel(UiText.Get("Workload_Text_Run_in_background_d_6edd7f", "Run in background (-d)"), FlagHelp.RunDetach), IsChecked = true };
         _removeOnExit = new CheckBox { Content = OptionLabel(UiText.Get("Workload_Text_Remove_when_it_exits_rm_695a93", "Remove when it exits (--rm)"), FlagHelp.RunRemove) };
@@ -333,6 +349,12 @@ public sealed class RunContainerDialog : ContentDialog
                     Children = { _existingVolumeBox, _volumeMountPathBox, _addVolumeButton },
                 },
                 _commandBox,
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    Children = { _capAddBox, _capDropBox },
+                },
             },
         };
 
@@ -484,6 +506,8 @@ public sealed class RunContainerDialog : ContentDialog
         _portsBox.Text = string.Join('\n', options.PortMappings);
         _envBox.Text = string.Join('\n', options.EnvironmentVariables);
         _volumesBox.Text = string.Join('\n', options.Volumes);
+        _capAddBox.Text = string.Join('\n', options.AddedCapabilities);
+        _capDropBox.Text = string.Join('\n', options.DroppedCapabilities);
         _profileNameBox.Text = profileName ?? string.Empty;
     }
 
@@ -708,6 +732,8 @@ public sealed class RunContainerDialog : ContentDialog
             PortMappings = SplitLines(_portsBox.Text),
             EnvironmentVariables = SplitLines(_envBox.Text),
             Volumes = SplitLines(_volumesBox.Text),
+            AddedCapabilities = SplitLines(_capAddBox.Text),
+            DroppedCapabilities = SplitLines(_capDropBox.Text),
 
             // Fields the form doesn't surface but were imported/loaded are preserved verbatim.
             Entrypoint = _appliedExtras?.Entrypoint,

@@ -16,14 +16,28 @@ where the signed MSIX and installation steps live.
 
 - **Azure SQL Database template** in the **Azure** group. It runs Microsoft's Azure SQL Database
   container (public preview, `mcr.microsoft.com/mssql/azure-sql-db-server`) so you can develop
-  against the Azure SQL Database engine locally. Connect to `localhost,14330` as `sa`; the port is
-  published on loopback only because the default password is well known, and it does not collide
-  with the SQL Server 2025 template on 1433.
+  against the Azure SQL Database engine locally. By default, connect to `localhost,14330` as `sa`;
+  the port is published on loopback only because the default password is well known, and it does not
+  collide with the SQL Server 2025 template on 1433. Saved settings and repeat launches can change
+  the connection details.
+- Run, create, saved-profile, Compose, Docker-run import, and dev-container workflows
+  now support WSLC 3.1 Linux capability additions and removals through repeated
+  `--cap-add` and `--cap-drop` arguments. Added names are preserved explicitly and
+  never become defaults; invalid or policy-rejected requests are reported instead
+  of being silently ignored.
+
+- Custom network creation can opt into IPv6 when `wslc network create --help` advertises
+  `--ipv6`. Older engines and the default IPv4 network behavior are unchanged; Compose IPv6
+  `enable_ipv6`, subnet, and per-container address settings are not included; imports now warn
+  when `enable_ipv6: true` is ignored.
 
 ### Changed
 
 - **WSL 3.1 or later is now required.** Update with `wsl --update` before using this
   version. If you need WSL below 3.1, install an older WSL Container Desktop release.
+- Source builds no longer require a repository-pinned .NET SDK. Use a compatible .NET 10
+  or later SDK published at least seven days ago; the release workflow checks publication
+  dates before installing an SDK.
 - New containers offer a simple **Restart policy** choice: None (default), On failure
   with an optional retry limit, Always, or Unless stopped. WSLC handles exit restarts
   even with the desktop closed, while its session runs. Policies are saved in run
@@ -37,16 +51,56 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Connecting a container to a network now resolves exact names, full IDs, and unique ID
+  prefixes to the network's name. Ambiguous prefixes and already-connected networks are
+  rejected with an explanation instead of passing an invalid or duplicate connection to WSLC.
+
+- Copying an endpoint address now retains its explicit host port, including port 80.
+
+- Switching the app language now updates activity and session freshness times and the title-bar navigation button's accessible name and tooltip; the Chinese notification help no longer contains untranslated wording.
+
+- Compose shutdown durations with decimal points now import consistently across Windows
+  regional formats. Invalid or out-of-range durations are reported instead of silently
+  selecting a different timeout.
+
+- Fractional Compose shutdown grace periods now round up to whole seconds, so containers
+  receive at least the requested shutdown time.
+
+- Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
+  input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
+
+- Repeated template deployments choose unused named volumes instead of attaching to an existing
+  volume with the generated name.
+
+- Single-container templates propose independent storage when their requested named volume is
+  already attached, and stop if approved storage changes before launch.
+
+- Template and Compose deployments can keep the same host port for TCP and UDP while still
+  detecting overlapping same-protocol bindings, including equivalent IPv6 addresses.
+
 - Activity no longer labels image deletion, volume, exec, or unknown engine events as successful
   image pulls or engine startups. Activity retains exec events without recording their commands,
   supports actorless prune events, and preserves distinct nanosecond timestamps on replay. Live
   and historical events use WSLC JSON so multiline commands cannot become separate Activity rows.
   Replay replaces matching rows saved at rounded timestamps by older versions instead of duplicating them.
+- Clearing Activity keeps cleared entries from returning after restart, including known entries with
+  engine timestamps ahead of the Windows clock. If the app cannot save the clear marker, it leaves
+  the timeline intact and displays an error. A damaged marker does not discard valid history.
+- Compose containers with custom names now appear under their project when their applied
+  identity and session are known. Older projects without recorded ownership remain standalone
+  until reapplied to the original engine and session.
+- The Containers page groups all verified replicas of an applied Compose service under
+  their project, rather than showing extra replicas under Standalone.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
+- Routine status refreshes no longer repeatedly query Windows notification permissions,
+  reducing notification-related background activity while preserving normal alerts.
+- HTTPS-only services can now be opened directly from Endpoints, including on nonstandard ports;
+  the existing Open action still uses HTTP.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
   with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
   unchanged, including values at its nanoCPU boundary.
+- Activity search and category filters now respect the paused timeline; new events appear on resume.
 
 ## [2.5.0] — 2026-12-01
 

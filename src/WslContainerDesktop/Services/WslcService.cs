@@ -44,6 +44,9 @@ public sealed class WslcService(
     private readonly IWslcCapabilitiesService _capabilities = capabilities;
     private readonly IWslPolicyService _policy = policy ?? AllowAllWslPolicyService.Instance;
     private readonly ContainerPortResolver _containerPorts = containerPorts ?? new();
+    /// <summary>Gets optional feature evidence for this service's configured executable.</summary>
+    public Task<WslcCapabilities> GetCapabilitiesAsync(CancellationToken ct = default) =>
+        _capabilities.GetAsync(runner.CaptureExecutablePath(), ct);
     /// <summary>
     /// Remembers requested health-check options until the created container can be inspected.
     /// </summary>
@@ -392,7 +395,7 @@ public sealed class WslcService(
             var current = await _capabilities.GetAsync(ct).ConfigureAwait(false);
             if (!string.Equals(current.ExecutablePath, pending.Value.ExecutablePath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Pending health configuration belongs to a different WSLC executable. Switch back before starting this container.");
-            if (pending.Value.Options.Name == id)
+            if (string.Equals(pending.Value.Options.Name?.TrimStart('/'), id.TrimStart('/'), StringComparison.Ordinal))
             {
                 var inspect = await InspectContainerWithRunnerAsync(scopedRunner, id, ct).ConfigureAwait(false);
                 if (!inspect.Success || NativeHealthParser.ContainerId(inspect.StandardOutput) != pending.Key.ContainerId)
@@ -400,7 +403,7 @@ public sealed class WslcService(
             }
         }
         var result = await RunContainerMutationAsync(scopedRunner, id, ["start", id],
-            releasesEndpoint: false, nonInteractive: false, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
+            releasesEndpoint: false, nonInteractive: true, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
         if (result.Success && pending.Value is not null)
         {
             RegisterHealth(pending.Value.Options);
@@ -458,7 +461,7 @@ public sealed class WslcService(
 
         args.Add(id);
         return await RunContainerMutationAsync(scopedRunner, id, args,
-            releasesEndpoint: true, nonInteractive: false, ct).ConfigureAwait(false);
+            releasesEndpoint: true, nonInteractive: true, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -493,7 +496,7 @@ public sealed class WslcService(
 
         args.Add(id);
         var result = await RunContainerMutationAsync(scopedRunner, id, args,
-            releasesEndpoint: true, nonInteractive: false, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
+            releasesEndpoint: true, nonInteractive: true, ct, startVersion, resume?.ContainerName).ConfigureAwait(false);
         if (resume is { } token)
             suppression.CompleteExplicitStart(token, result.Success);
         return result;
@@ -507,7 +510,7 @@ public sealed class WslcService(
         using var selection = sessionContext?.LockSelection();
         var scopedRunner = runner.ForSession(runner.CaptureSessionTarget(sessionContext));
         return await RunContainerMutationAsync(scopedRunner, id, ["kill", id],
-            releasesEndpoint: true, nonInteractive: false, ct).ConfigureAwait(false);
+            releasesEndpoint: true, nonInteractive: true, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -532,13 +535,56 @@ public sealed class WslcService(
         }
 
         args.Add(id);
+        if (force && aiRuntimeGuard is not null &&
+            await IsContainerAbsentAsync(scopedRunner, id, ct).ConfigureAwait(false))
+        {
+            var absentResult = new CommandResult { ExitCode = 0 };
+            foreach (var pending in _pendingHealth.Where(p =>
+                SamePendingScope(p.Key, executable, target) && MatchesPendingHealth(p.Key.ContainerId, p.Value, id)))
+                _pendingHealth.TryRemove(pending.Key, out _);
+            return absentResult;
+        }
         var result = await RunContainerMutationAsync(scopedRunner, id, args,
             releasesEndpoint: true, nonInteractive: true, ct).ConfigureAwait(false);
+        if (!result.Success && force &&
+            await IsContainerAbsentAsync(scopedRunner, id, ct).ConfigureAwait(false))
+        {
+            result = new CommandResult
+            {
+                ExitCode = 0,
+                StandardOutput = result.StandardOutput,
+                StandardError = result.StandardError,
+            };
+        }
         if (result.Success)
             foreach (var pending in _pendingHealth.Where(p =>
                 SamePendingScope(p.Key, executable, target) && MatchesPendingHealth(p.Key.ContainerId, p.Value, id)))
                 _pendingHealth.TryRemove(pending.Key, out _);
         return result;
+    }
+
+    private async Task<bool> IsContainerAbsentAsync(ProcessRunner scopedRunner, string id, CancellationToken ct)
+    {
+        try
+        {
+            var result = await scopedRunner.RunNonInteractiveAsync(
+                ["list", "--format", "json", "--all"], ct).ConfigureAwait(false);
+            if (!result.Success)
+                return false;
+            var containers = WslcJsonParser.ParseContainers(result.StandardOutput);
+            return !containers.Any(container =>
+                ContainerIdentity.ResolveId([container.Id], id) is not null ||
+                string.Equals(container.Name.TrimStart('/'), id.TrimStart('/'), StringComparison.Ordinal));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Could not verify whether container {Id} is already absent.", id);
+            return false;
+        }
     }
 
     /// <summary>
@@ -609,10 +655,16 @@ public sealed class WslcService(
             return new CommandResult { ExitCode = -1, StandardError = RunContainerOptions.ForegroundInteractiveError };
         if (await ValidateRunImagePolicyAsync(options.Image, ct).ConfigureAwait(false) is { } policyError)
             return policyError;
+        var capabilitySnapshot = NeedsCapabilitySnapshot(options)
+            ? await _capabilities.GetAsync(ct).ConfigureAwait(false)
+            : null;
+        if (capabilitySnapshot is not null &&
+            ValidateCapabilitySupport(options, capabilitySnapshot, create: false) is { } capabilityError)
+            return capabilityError;
         var resume = string.IsNullOrWhiteSpace(options.Name)
             ? (RestartSuppressionState.ResumeToken?)null : suppression.CaptureExplicitStart(options.Name, maximumStopVersion, owner);
         var selection = options.Health is null ? new NativeHealthSelection(true, [])
-            : NativeHealthPolicy.Select(options.Health, await _capabilities.GetAsync(ct).ConfigureAwait(false));
+            : NativeHealthPolicy.Select(options.Health, capabilitySnapshot);
         var effective = options.Clone();
         if (effective.Health is not null && string.IsNullOrWhiteSpace(effective.Name))
             effective.Name = "wcd-" + Guid.NewGuid().ToString("N")[..12];
@@ -705,8 +757,13 @@ public sealed class WslcService(
     {
         if (await ValidateRunImagePolicyAsync(options.Image, ct).ConfigureAwait(false) is { } policyError)
             return policyError;
-        var snapshot = options.Health is null ? null : await _capabilities.GetAsync(ct).ConfigureAwait(false);
-        var selection = snapshot is null ? new NativeHealthSelection(true, [])
+        var snapshot = NeedsCapabilitySnapshot(options)
+            ? await _capabilities.GetAsync(ct).ConfigureAwait(false)
+            : null;
+        if (snapshot is not null &&
+            ValidateCapabilitySupport(options, snapshot, create: true) is { } capabilityError)
+            return capabilityError;
+        var selection = options.Health is null ? new NativeHealthSelection(true, [])
             : NativeHealthPolicy.Select(options.Health, snapshot, forCreate: true);
         if (options.Health is not null && _pendingHealth.Count >= PendingHealthLimit)
             throw new InvalidOperationException("Too many created containers await health enrollment. Start or remove those containers before creating another health-checked container.");
@@ -725,7 +782,8 @@ public sealed class WslcService(
                 throw new InvalidOperationException("Container creation succeeded but returned no unambiguous ID; health enrollment cannot be deferred safely. Inspect the created container before retrying.");
             var target = runner.CaptureSessionTarget(sessionContext);
             var executable = runner.CaptureExecutablePath();
-            _pendingHealth[new PendingHealthKey(executable, target.Name, id)] = new(effective, snapshot!.ExecutablePath);
+            _pendingHealth[new PendingHealthKey(executable, target.Name, id)] =
+                new(effective, snapshot?.ExecutablePath ?? executable);
         }
         if (selection.Diagnostic is null)
             return result;
@@ -737,8 +795,57 @@ public sealed class WslcService(
         };
     }
 
-    private static bool MatchesPendingHealth(string key, PendingHealth pending, string id) =>
-        key == id || pending.Options.Name == id || id.Length >= 12 && key.StartsWith(id, StringComparison.Ordinal);
+    private static bool NeedsCapabilitySnapshot(RunContainerOptions options) =>
+        options.AddedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)) ||
+        options.DroppedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)) ||
+        options.Health is { IsDisabled: false } health &&
+        !string.IsNullOrWhiteSpace(health.StartInterval);
+
+    private static CommandResult? ValidateCapabilitySupport(
+        RunContainerOptions options,
+        WslcCapabilities capabilities,
+        bool create)
+    {
+        if (options.AddedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)))
+        {
+            var feature = create ? WslcFeature.CreateCapAdd : WslcFeature.RunCapAdd;
+            var capability = capabilities[feature];
+            if (capability.Support != WslcCapabilitySupport.Supported)
+                return CapabilityUnsupported(capability, "--cap-add", create);
+        }
+        if (options.DroppedCapabilities.Any(capability => !string.IsNullOrWhiteSpace(capability)))
+        {
+            var feature = create ? WslcFeature.CreateCapDrop : WslcFeature.RunCapDrop;
+            var capability = capabilities[feature];
+            if (capability.Support != WslcCapabilitySupport.Supported)
+                return CapabilityUnsupported(capability, "--cap-drop", create);
+        }
+        return null;
+    }
+
+    private static CommandResult CapabilityUnsupported(
+        WslcCapability capability,
+        string flag,
+        bool create)
+    {
+        var message = capability.Support == WslcCapabilitySupport.Unknown
+            ? UiText.Get("LinuxCapability_ProbeUnknown",
+                "WSLC capability support is unknown: {0}. Linux capability flags were not sent.",
+                capability.Diagnostic ?? "no capability evidence")
+            : UiText.Get(create ? "LinuxCapability_CreateUnsupported" : "LinuxCapability_RunUnsupported",
+                "The WSL container engine does not advertise support for {0}. Linux capability flags were not sent.",
+                flag);
+        return new CommandResult { ExitCode = -1, StandardError = message };
+    }
+
+    private static bool MatchesPendingHealth(string key, PendingHealth pending, string id)
+    {
+        var normalizedId = id.TrimStart('/');
+        var pendingName = pending.Options.Name?.TrimStart('/') ?? string.Empty;
+        return key == normalizedId ||
+            string.Equals(pendingName, normalizedId, StringComparison.Ordinal) ||
+            normalizedId.Length >= 12 && key.StartsWith(normalizedId, StringComparison.Ordinal);
+    }
 
     private static bool SamePendingScope(PendingHealthKey key, string executable, WslcSessionTarget target) =>
         string.Equals(key.ExecutablePath, executable, StringComparison.OrdinalIgnoreCase) &&
@@ -1642,8 +1749,9 @@ public sealed class WslcService(
         IReadOnlyList<string>? driverOpts = null,
         IReadOnlyDictionary<string, string>? labels = null,
         CancellationToken ct = default,
-        bool internalNetwork = false) =>
-        CreateNetworkAsync(name, driver, driverOpts, labels, null, null, null, ct, internalNetwork);
+        bool internalNetwork = false,
+        bool ipv6 = false) =>
+        CreateNetworkAsync(name, driver, driverOpts, labels, null, null, null, ct, internalNetwork, ipv6);
 
     /// <summary>
     /// Creates network values used by the service layer.
@@ -1657,13 +1765,48 @@ public sealed class WslcService(
         string? gateway,
         string? ipRange,
         CancellationToken ct = default,
-        bool internalNetwork = false)
+        bool internalNetwork = false,
+        bool ipv6 = false) =>
+        CreateNetworkCoreAsync(name, driver, driverOpts, labels, subnet, gateway, ipRange, ct, internalNetwork, ipv6);
+
+    private async Task<CommandResult> CreateNetworkCoreAsync(
+        string name,
+        string? driver,
+        IReadOnlyList<string>? driverOpts,
+        IReadOnlyDictionary<string, string>? labels,
+        string? subnet,
+        string? gateway,
+        string? ipRange,
+        CancellationToken ct,
+        bool internalNetwork,
+        bool ipv6)
     {
+        if (ipv6)
+        {
+            var capabilities = await GetCapabilitiesAsync(ct).ConfigureAwait(false);
+            var capability = capabilities[WslcFeature.NetworkCreateIpv6];
+            if (capability.Support != WslcCapabilitySupport.Supported)
+            {
+                return new CommandResult
+                {
+                    ExitCode = -1,
+                    StandardError = capability.Diagnostic ??
+                        UiText.Get("NetworkCreate_Ipv6Unsupported",
+                            "The configured wslc engine does not advertise network create --ipv6."),
+                };
+            }
+        }
+
         var args = new List<string> { "network", "create" };
         AppendResourceOptions(args, driver, driverOpts, labels);
         if (internalNetwork)
         {
             args.Add("--internal");
+        }
+
+        if (ipv6)
+        {
+            args.Add("--ipv6");
         }
 
         if (!string.IsNullOrWhiteSpace(subnet))
@@ -1682,7 +1825,7 @@ public sealed class WslcService(
         }
 
         args.Add(name);
-        return runner.RunAsync(args, ct);
+        return await runner.RunAsync(args, ct).ConfigureAwait(false);
     }
 
     /// <summary>

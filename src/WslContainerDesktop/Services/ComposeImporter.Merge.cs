@@ -533,7 +533,7 @@ public static partial class ComposeImporter
                     "ports" or "volumes" or "secrets" or "configs" => value is SequenceNode resources &&
                         resources.Items.All(v => v is MappingNode m && !string.IsNullOrWhiteSpace(m.Scalar("target")) &&
                             (key is not ("secrets" or "configs") || !string.IsNullOrWhiteSpace(m.Scalar("source")))),
-                    "dns" or "dns_search" or "dns_opt" or "tmpfs" or "profiles" or "extra_hosts" => value is SequenceNode strings &&
+                    "dns" or "dns_search" or "dns_opt" or "tmpfs" or "profiles" or "extra_hosts" or "cap_add" or "cap_drop" => value is SequenceNode strings &&
                         strings.Items.All(v => v is ScalarNode),
                     "env_file" => value is SequenceNode files && files.Items.All(v => v is ScalarNode or MappingNode),
                     "command" or "entrypoint" => value is ScalarNode || value is SequenceNode args && args.Items.All(v => v is ScalarNode),

@@ -106,6 +106,108 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
             _stub.Invocations(_stub.Quiet));
     }
 
+    [Fact]
+    public async Task ForcedRemoveIsIdempotentWhenTheContainerIsAlreadyAbsent()
+    {
+        var executable = Path.Combine(_stub.Directory, "already-absent.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"remove\" exit /b 1\r\n" +
+            "if \"%1\"==\"list\" (echo []& exit /b 0)\r\n" +
+            "exit /b 1\r\n");
+        var service = Service(executable);
+
+        Assert.True((await service.RemoveContainerAsync("web", force: true).WaitAsync(Guard)).Success);
+        Assert.Equal(["remove --force web", "list --format json --all"], _stub.Invocations(executable));
+    }
+
+    [Fact]
+    public async Task GuardedForcedRemoveIsIdempotentWhenTheContainerIsAlreadyAbsent()
+    {
+        var executable = Path.Combine(_stub.Directory, "guarded-already-absent.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"remove\" exit /b 1\r\n" +
+            "if \"%1\"==\"list\" (echo []& exit /b 0)\r\n" +
+            "exit /b 1\r\n");
+        var service = Service(executable, withRuntimeGuard: true);
+
+        Assert.True((await service.RemoveContainerAsync("/web", force: true).WaitAsync(Guard)).Success);
+        Assert.Equal(["list --format json --all"], _stub.Invocations(executable));
+    }
+
+    [Fact]
+    public async Task LeadingSlashStartVerifiesPendingHealthByContainerName()
+    {
+        var executable = Path.Combine(_stub.Directory, "leading-slash-health.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"create\" (echo 123456789abcdef123456789abcdef123456789abcdef123456789abcdef1234& exit /b 0)\r\n" +
+            "if \"%1\"==\"inspect\" (echo {\"Id\":\"123456789abcdef123456789abcdef123456789abcdef123456789abcdef1234\",\"Name\":\"/web\"}& exit /b 0)\r\n" +
+            "exit /b 0\r\n");
+        var service = Service(executable);
+
+        var created = await service.CreateContainerAsync(new RunContainerOptions
+        {
+            Image = "ubuntu",
+            Name = "web",
+            Health = new NativeHealthOptions { Test = ["CMD-SHELL", "true"] },
+        }).WaitAsync(Guard);
+
+        Assert.True(created.Success, created.ErrorText);
+        Assert.True((await service.StartContainerAsync("/web").WaitAsync(Guard)).Success);
+        Assert.Contains(_stub.Invocations(executable), invocation =>
+            invocation.StartsWith("inspect --type container /web", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task FailedForcedRemoveIsNotNormalizedWhenTheContainerStillExists()
+    {
+        var executable = Path.Combine(_stub.Directory, "present-remove-failure.cmd");
+        await File.WriteAllTextAsync(executable,
+            "@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\n" +
+            "if \"%1\"==\"remove\" exit /b 1\r\n" +
+            "if \"%1\"==\"list\" (echo [{\"Id\":\"123456789abc\",\"Name\":\"/web\"}]& exit /b 0)\r\n" +
+            "exit /b 1\r\n");
+        var service = Service(executable);
+
+        Assert.False((await service.RemoveContainerAsync("/web", force: true).WaitAsync(Guard)).Success);
+        Assert.Equal(["remove --force /web", "list --format json --all"], _stub.Invocations(executable));
+    }
+
+    [Fact]
+    public async Task MutationTimeoutIsActionableAndReturnsBeforeAnIndefiniteWait()
+    {
+        var result = await ProcessRunner.RunNonInteractiveAtPathAsync(
+            _stub.Sleep, ["container", "inspect", "web"],
+            TimeSpan.FromMilliseconds(100));
+
+        Assert.False(result.Success);
+        Assert.Contains("timed out", result.StandardError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    [InlineData("kill")]
+    public async Task ContainerMutations_RunNonInteractively(string mutation)
+    {
+        var service = Service(_stub.Prompt);
+        var result = mutation switch
+        {
+            "start" => await service.StartContainerAsync("web").WaitAsync(Guard),
+            "stop" => await service.StopContainerAsync("web").WaitAsync(Guard),
+            "restart" => await service.RestartContainerAsync("web").WaitAsync(Guard),
+            "kill" => await service.KillContainerAsync("web").WaitAsync(Guard),
+            _ => throw new ArgumentOutOfRangeException(nameof(mutation)),
+        };
+
+        Assert.False(result.Success);
+        Assert.Contains("DECLINED", result.StandardOutput);
+        Assert.Equal([mutation + " web"], _stub.Invocations(_stub.Prompt));
+    }
+
     [Theory]
     [InlineData("null")]
     [InlineData("{}")]
@@ -402,6 +504,70 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Assert.Equal([expected], _stub.Invocations(_stub.Quiet));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAndCreateWithoutOptionalFeaturesSkipCapabilityProbe(bool create)
+    {
+        var capabilityReads = 0;
+        var service = Service(_stub.Quiet, onCapabilityProbe: () => capabilityReads++);
+
+        var result = create
+            ? await service.CreateContainerAsync(new RunContainerOptions { Image = "ubuntu" }).WaitAsync(Guard)
+            : await service.RunContainerAsync(new RunContainerOptions { Image = "ubuntu" }).WaitAsync(Guard);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal(0, capabilityReads);
+        Assert.Single(_stub.Invocations(_stub.Quiet));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CapabilityRequestsStillProbeBeforeMutation(bool create)
+    {
+        var capabilityReads = 0;
+        var service = Service(_stub.Quiet, onCapabilityProbe: () => capabilityReads++);
+        var options = new RunContainerOptions { Image = "ubuntu", AddedCapabilities = ["NET_ADMIN"] };
+
+        var result = create
+            ? await service.CreateContainerAsync(options).WaitAsync(Guard)
+            : await service.RunContainerAsync(options).WaitAsync(Guard);
+
+        Assert.False(result.Success);
+        Assert.Equal(1, capabilityReads);
+        Assert.Empty(_stub.Invocations(_stub.Quiet));
+    }
+
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("5s", 1)]
+    public async Task HealthConfigurationProbesOnlyWhenStartIntervalIsRequested(
+        string? startInterval, int expectedCapabilityReads)
+    {
+        var engine = Path.Combine(_stub.Directory, "create-with-id.cmd");
+        var id = new string('a', 64);
+        await File.WriteAllTextAsync(engine,
+            $"@echo off\r\n>>\"%~dpn0.log\" echo(%*\r\necho {id}\r\nexit /b 0\r\n");
+        var capabilityReads = 0;
+        var service = Service(engine, onCapabilityProbe: () => capabilityReads++);
+
+        var result = await service.CreateContainerAsync(new RunContainerOptions
+        {
+            Image = "ubuntu",
+            Name = "web",
+            Health = new NativeHealthOptions { Test = ["CMD-SHELL", "true"], StartInterval = startInterval },
+        }).WaitAsync(Guard);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal(expectedCapabilityReads, capabilityReads);
+        var command = Assert.Single(_stub.Invocations(engine));
+        if (startInterval is null)
+            Assert.Contains("--health-cmd true", command);
+        else
+            Assert.Contains("--no-healthcheck", command);
+    }
+
     [Fact]
     public async Task Restart_UsesNativeRestartWithTimeoutAndSignal()
     {
@@ -521,6 +687,17 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         Assert.Equal(
             ["network create --driver bridge --opt com.example.mode=fast --label com.example.owner=tests --internal --subnet 172.28.0.0/24 --gateway 172.28.0.1 --ip-range 172.28.0.128/25 app-net"],
             _stub.Invocations(_stub.Quiet));
+    }
+
+    [Fact]
+    public async Task CreateNetwork_EmitsIpv6OnlyWhenRequested()
+    {
+        var service = Service(_stub.Quiet);
+
+        var result = await service.CreateNetworkAsync("v6-net", ipv6: true).WaitAsync(Guard);
+
+        Assert.True(result.Success, result.ErrorText);
+        Assert.Equal(["network create --ipv6 v6-net"], _stub.Invocations(_stub.Quiet));
     }
 
     [Theory]
@@ -678,12 +855,17 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         RestartSuppressionState? suppression = null, AutomationSessionOwner? managedOwner = null,
         Func<CancellationToken, Task>? scopeVerifier = null,
         List<RestartPolicyConfig>? restartPolicies = null,
-        Action<List<RestartPolicyConfig>>? saveRestartPolicies = null)
+        Action<List<RestartPolicyConfig>>? saveRestartPolicies = null,
+        Action? onCapabilityProbe = null,
+        bool withRuntimeGuard = false)
     {
-        var snapshot = new WslcCapabilities(engine, "3.0.1.0", new Dictionary<WslcFeature, WslcCapability>());
+        var snapshot = new WslcCapabilities(engine, "3.1.0.0", new Dictionary<WslcFeature, WslcCapability>
+        {
+            [WslcFeature.NetworkCreateIpv6] = new(WslcCapabilitySupport.Supported),
+        });
         var capabilities = NetworkTestProxy.Create<IWslcCapabilitiesService>((method, _) => method.Name switch
         {
-            nameof(IWslcCapabilitiesService.GetAsync) => Task.FromResult(snapshot),
+            nameof(IWslcCapabilitiesService.GetAsync) => GetCapabilities(),
             nameof(IWslcCapabilitiesService.Invalidate) => null,
             _ => throw new NotSupportedException(method.Name),
         });
@@ -692,6 +874,7 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
         {
             "get_WslcPath" => pathProvider?.Invoke() ?? path,
             "get_HealthChecks" => new List<HealthCheckConfig>(),
+            "set_HealthChecks" => null,
             "get_RestartPolicies" => restartPolicies ?? [],
             "set_RestartPolicies" => SetRestartPolicies((List<RestartPolicyConfig>)methodArgs[0]!),
             nameof(ISettingsService.Save) => null,
@@ -699,15 +882,25 @@ public sealed class WslcServiceNonInteractiveTests : IDisposable
             _ => throw new NotSupportedException(method.Name),
         });
         var runner = new ProcessRunner(settings, sessionContext, fixedSession: boundTarget, scopeVerifier: scopeVerifier);
+        var runtimeGuard = withRuntimeGuard
+            ? new AiRuntimeLifecycleGuard(settings, new AiLocalEndpointGuard(), () => { },
+                action => { action(); return Task.CompletedTask; })
+            : null;
         return new WslcService(runner, NullLogger<WslcService>.Instance, capabilities, settings,
             suppression ?? new RestartSuppressionState(), policy, fileTransferStagingRoot: stagingRoot,
-            sessionContext: sessionContext, managedOwner: managedOwner);
+            sessionContext: sessionContext, managedOwner: managedOwner, aiRuntimeGuard: runtimeGuard);
 
         object? SetRestartPolicies(List<RestartPolicyConfig> policies)
         {
             restartPolicies = policies;
             saveRestartPolicies?.Invoke(policies);
             return null;
+        }
+
+        Task<WslcCapabilities> GetCapabilities()
+        {
+            onCapabilityProbe?.Invoke();
+            return Task.FromResult(snapshot);
         }
     }
 

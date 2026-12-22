@@ -538,6 +538,13 @@ public static class ComposeReconciliationPlanner
             Base = projection,
             Extended = new { o.StopTimeoutSeconds, Mounts = mounts, InternalNetworks = internalNetworks },
         });
+        if (o.AddedCapabilities.Count > 0 || o.DroppedCapabilities.Count > 0)
+            hash = HashConfiguration(new
+            {
+                Base = hash,
+                AddedCapabilities = Set(o.AddedCapabilities),
+                DroppedCapabilities = Set(o.DroppedCapabilities),
+            });
         // An absent native policy preserves the exact identity of saved legacy containers.
         return o.RestartPolicy is null ? hash : HashConfiguration(new { Base = hash, o.RestartPolicy });
     }

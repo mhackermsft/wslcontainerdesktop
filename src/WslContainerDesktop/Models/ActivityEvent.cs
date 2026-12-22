@@ -212,7 +212,7 @@ public sealed class ActivityEvent
 
     /// <summary>Absolute local date and time shown on the row (e.g. "Jul 15, 2026 2:00:21 PM").</summary>
     [JsonIgnore]
-    public string TimestampLabel => Timestamp.ToLocalTime().ToString("G", System.Globalization.CultureInfo.CurrentUICulture);
+    public string TimestampLabel => UiText.FormatLocalTime(Timestamp, "G");
 
     /// <summary>
     /// Where an event with <paramref name="timestamp"/> belongs in a newest-first list: after every

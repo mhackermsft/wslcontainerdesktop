@@ -319,7 +319,8 @@ public sealed partial class AssistantToolset(
         RunContainerOptions options, DeploymentAdjustment adjustment, CancellationToken ct)
     {
         ValidateRunOptions(options);
-        var result = Summarize(await wslc.RunContainerAsync(options, ct).ConfigureAwait(false));
+        var result = Summarize(await new DeploymentConflictResolver(wslc)
+            .RunResolvedAsync(options, adjustment, ct).ConfigureAwait(false));
         return adjustment.Adjusted ? adjustment.Summary + "\n" + result : result;
     }
 

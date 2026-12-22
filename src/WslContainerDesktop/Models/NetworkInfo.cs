@@ -27,6 +27,40 @@ namespace WslContainerDesktop.Models;
 public sealed class NetworkInfo : ObservableObject
 {
     /// <summary>
+    /// Resolves a network name, full network ID, or unique ID prefix to the canonical network name.
+    /// </summary>
+    public static string? ResolveName(IEnumerable<NetworkInfo> networks, string reference, out string? ambiguity)
+    {
+        var value = reference.Trim();
+        ambiguity = null;
+        if (string.IsNullOrEmpty(value))
+            return null;
+
+        var exactName = networks.FirstOrDefault(n =>
+            string.Equals(n.Name, value, StringComparison.Ordinal));
+        if (exactName is not null)
+            return exactName.Name;
+
+        var exactId = networks.FirstOrDefault(n =>
+            !string.IsNullOrWhiteSpace(n.Id) &&
+            string.Equals(n.Id, value, StringComparison.Ordinal));
+        if (exactId is not null)
+            return exactId.Name;
+
+        var idMatches = networks.Where(n =>
+                !string.IsNullOrWhiteSpace(n.Id) &&
+                n.Id!.StartsWith(value, StringComparison.Ordinal))
+            .ToArray();
+        if (idMatches.Length == 1)
+            return idMatches[0].Name;
+        if (idMatches.Length > 1)
+        {
+            ambiguity = value;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Returns the network name. List controls use this as each row's screen-reader name;
     /// without it Narrator announces the .NET type name instead.
     /// </summary>

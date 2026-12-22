@@ -51,6 +51,20 @@ public sealed class ComposePreviewLocalizationTests : IDisposable
     }
 
     [Theory]
+    [InlineData("en-US")]
+    [InlineData("zh-Hans")]
+    public void ShutdownGracePeriodErrorUsesTheSelectedCatalog(string language)
+    {
+        ConfigureLanguage(language);
+        var catalog = language == "zh-Hans" ? _chinese : _english;
+        var error = Assert.Throws<ComposeConfigurationException>(() =>
+            ComposeImporter.ParseProject("services: {web: {image: fixture, stop_grace_period: '1,5s'}}"));
+
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, catalog["Compose_StopGracePeriodInvalid"], "web"),
+            error.Message);
+    }
+
+    [Theory]
     [InlineData("en-US", ComposeServiceAction.Create)]
     [InlineData("zh-Hans", ComposeServiceAction.Create)]
     [InlineData("en-US", ComposeServiceAction.Recreate)]
@@ -155,6 +169,29 @@ public sealed class ComposePreviewLocalizationTests : IDisposable
         Assert.Equal(evidence, JsonSerializer.Serialize(preview));
         ConfigureLanguage("en-US");
         Assert.Contains("on-failure:57; owner: engine", row.DisplayDetail);
+    }
+
+    [Fact]
+    public void CapabilityReviewLocalizesGuidanceAndPreservesRequestedNames()
+    {
+        ConfigureLanguage("en-US");
+        var service = Service("web", "fixture");
+        service.Options.AddedCapabilities = ["NET_ADMIN"];
+        var project = new ComposeProject { Name = "demo", Services = [service] };
+        var preview = new ComposePreviewProjection(project).Create(project, new(),
+            new([Entry(service, ComposeImageAction.None, ComposeServiceAction.Create)]));
+        var row = Assert.Single(preview.Settings, setting => setting.Setting == "cap_add");
+
+        Assert.Contains("NET_ADMIN", row.DisplayDetail);
+        Assert.Contains("Enterprise policy", row.DisplayDetail);
+
+        ConfigureLanguage("zh-Hans");
+
+        Assert.Contains("NET_ADMIN", row.DisplayDetail);
+        Assert.Contains("企业策略", row.DisplayDetail);
+        Assert.DoesNotContain("These capabilities", row.DisplayDetail);
+        ConfigureLanguage("en-US");
+        Assert.Contains("Enterprise policy", row.DisplayDetail);
     }
 
     [Fact]

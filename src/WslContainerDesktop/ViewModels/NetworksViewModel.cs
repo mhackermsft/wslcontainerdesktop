@@ -451,7 +451,9 @@ public partial class NetworksViewModel : ObservableObject
         using var selection = _sessionContext.LockSelection();
         var target = _combined is null ? null : await SessionOperationTarget.ChooseAsync(_sessionSelection, _dialogs, _logger);
         if (_combined is not null && target is null) return;
-        var dialog = new CreateNetworkDialog();
+        var operationService = target?.Client ?? _wslc;
+        var supportsIpv6 = (await operationService.GetCapabilitiesAsync()).IsSupported(WslcFeature.NetworkCreateIpv6);
+        var dialog = new CreateNetworkDialog(supportsIpv6);
         if (target is not null)
             dialog.SetSession(target.Selection);
         if (await _dialogs.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
@@ -470,7 +472,7 @@ public partial class NetworksViewModel : ObservableObject
             if (target is not null) await target.VerifyAsync();
             return await (target?.Client ?? _wslc).CreateNetworkAsync(
                 name, dialog.Driver, dialog.DriverOptions, dialog.Labels, dialog.Subnet,
-                dialog.Gateway, dialog.IpRange, internalNetwork: dialog.InternalNetwork);
+                dialog.Gateway, dialog.IpRange, internalNetwork: dialog.InternalNetwork, ipv6: dialog.Ipv6Enabled);
         });
     }
 

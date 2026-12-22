@@ -84,6 +84,20 @@ public static class FlagHelp
         "--stop-timeout",
         UiText.Get("Common_Text0289", "wslc run --stop-timeout sets how many seconds a stop waits for the container to exit after the stop signal before killing it. -1 waits indefinitely. Leave it blank to use the engine's default."));
 
+    /// <summary>Help entry for adding Linux capabilities.</summary>
+    public static FlagHelpEntry RunCapAdd => Entry(
+        "run-cap-add",
+        UiText.Get("LinuxCapability_AddLabel", "Linux capabilities to add"),
+        "--cap-add",
+        UiText.Get("LinuxCapability_AddHelp", "wslc run --cap-add grants one Linux capability to the container. Enterprise policy may reject a requested capability. Enter one capability name per line, such as NET_ADMIN or SYS_TIME."));
+
+    /// <summary>Help entry for dropping Linux capabilities.</summary>
+    public static FlagHelpEntry RunCapDrop => Entry(
+        "run-cap-drop",
+        UiText.Get("LinuxCapability_DropLabel", "Linux capabilities to drop"),
+        "--cap-drop",
+        UiText.Get("LinuxCapability_DropHelp", "wslc run --cap-drop removes one Linux capability from the container. Enter one capability name per line, such as MKNOD or NET_RAW."));
+
     /// <summary>Help entry for engine-owned restart policies.</summary>
     public static FlagHelpEntry RunRestart => Entry(
         "run-restart",
@@ -97,6 +111,13 @@ public static class FlagHelp
         UiText.Get("Common_Text0290", "Internal network"),
         "--internal",
         UiText.Get("Common_Text0291", "wslc network create --internal restricts external and outbound access for the network. Containers attached to the network can still communicate with each other."));
+
+    /// <summary>Help entry for enabling IPv6 on a network.</summary>
+    public static FlagHelpEntry NetworkIpv6 => Entry(
+        "network-ipv6",
+        UiText.Get("NetworkIpv6_Label", "Enable IPv6"),
+        "--ipv6",
+        UiText.Get("NetworkIpv6_Help", "wslc network create --ipv6 enables IPv6 support for the network. This flag does not configure container addresses or Compose IPv6 subnet settings."));
 
     /// <summary>Help entry for network driver-specific options.</summary>
     public static FlagHelpEntry NetworkDriverOptions => Entry(
@@ -214,7 +235,10 @@ public static class FlagHelp
         RunGpus,
         RunNetwork,
         RunStopTimeout,
+        RunCapAdd,
+        RunCapDrop,
         NetworkInternal,
+        NetworkIpv6,
         NetworkDriverOptions,
         NetworkAliases,
         ImageSave,

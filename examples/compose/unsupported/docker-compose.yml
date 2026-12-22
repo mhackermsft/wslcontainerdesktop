@@ -10,7 +10,7 @@
 #      behavior (no privileges, no custom devices/sysctls, etc.).
 #
 # EXPECTED WARNINGS
-#   Service 'app':   privileged, cap_add, cap_drop, read_only, init, devices, sysctls,
+#   Service 'app':   privileged, read_only, init, devices, sysctls,
 #                    logging, mac_address, pid, ipc, security_opt      (each "not supported")
 #   Service 'app':   multiple networks need engine connect support     (see note below)
 #   Service 'worker': group_add, userns_mode, cgroup_parent            (each "not supported")
@@ -19,6 +19,7 @@
 # NOT flagged, because they ARE supported:
 #   * deploy.replicas: 3           — local scaling starts 3 instances
 #   * deploy.resources.limits      — cpus/memory are applied
+#   * cap_add/cap_drop             — native WSLC 3.1 capability flags are retained
 #   * multiple networks            — on an engine with native network connect, the service
 #                                    is attached to BOTH networks. The warning above only
 #                                    means older engines fall back to the first network;
@@ -38,7 +39,7 @@ networks:
 services:
   app:
     image: nginx:alpine
-    # --- none of these have a wslc run flag or a safe emulation ---
+    # --- privileged and the remaining keys have no safe emulation ---
     privileged: true
     cap_add:
       - NET_ADMIN

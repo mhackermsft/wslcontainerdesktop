@@ -75,6 +75,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     private readonly WslcSessionContext _sessionContext;
     private readonly LegacyPolicyOwnershipStore _legacyOwners;
     private readonly CombinedSessionViewModel _combined;
+    private bool _disposed;
     private readonly WslcSessionContainerActions _sessionActions;
     private readonly WslcSessionResourceActions _sessionResources;
     private readonly WslcSessionClientFactory _sessionClients;
@@ -420,6 +421,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
         _sessionContext.SelectionChanged += OnSessionContextChanged;
         _sessionContext.EngineSettingChanged += OnSessionContextChanged;
         _combined.PropertyChanged += OnCombinedChanged;
+        _composeStore.Changed += OnComposeProjectsChanged;
         _visibility.Changed += OnWindowVisibilityChanged;
         IsAiAvailable = _aiAvailability.IsAvailable;
 
@@ -1398,6 +1400,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     /// <summary>Unsubscribes from shared services and stops background work owned by this view model.</summary>
     public void Dispose()
     {
+        _disposed = true;
         _containerPageVisible = false;
         StopStatsPolling();
         _sizeRefreshCts?.Cancel();
@@ -1414,7 +1417,20 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
         _sessionContext.SelectionChanged -= OnSessionContextChanged;
         _sessionContext.EngineSettingChanged -= OnSessionContextChanged;
         _combined.PropertyChanged -= OnCombinedChanged;
+        _composeStore.Changed -= OnComposeProjectsChanged;
         _logStreamer.Dispose();
+    }
+
+    private void OnComposeProjectsChanged(object? sender, EventArgs e)
+    {
+        if (!_dispatcher.TryEnqueue(() =>
+            {
+                if (_disposed) return;
+                AssignProjects();
+                Grid.Refresh();
+                OnPropertyChanged(nameof(CombinedWarning));
+            }))
+            _logger.LogWarning("Could not refresh Compose container grouping after a project change.");
     }
 
     // Availability service raises on the UI thread; still marshal defensively.
@@ -1674,8 +1690,7 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Assigns each row's <see cref="ContainerRowViewModel.Project"/> by matching the container name
-    /// against the deterministic <c>project_service</c> names of every stored compose project.
+    /// Assigns each row's <see cref="ContainerRowViewModel.Project"/> from saved applied identities.
     /// </summary>
     private void AssignProjects()
     {
@@ -1687,21 +1702,8 @@ public partial class ContainersViewModel : ObservableObject, IDisposable
             _defaultIdentityUnavailable = true;
             defaultName = null;
         }
-        var projects = _composeStore.GetAll();
-        foreach (var row in Containers)
-        {
-            if (row.SessionSource is not { } source || defaultName is null &&
-                source.Session.Name.StartsWith("wslc-cli-", StringComparison.OrdinalIgnoreCase))
-            {
-                row.Project = null;
-                continue;
-            }
-            var target = string.Equals(source.Session.Name, defaultName, StringComparison.Ordinal)
-                ? WslcSessionTarget.Default : new WslcSessionTarget(source.Session.Name);
-            row.Project = projects.FirstOrDefault(project =>
-                project.SessionOwner?.Matches(_settings.WslcPath, target) == true &&
-                project.Services.Any(service => project.ContainerNameFor(service.Name) == row.Name))?.Name;
-        }
+        ContainerSessionRows.AssignProjects(Containers, _combined.ContainerRows, _composeStore.GetGroupingSnapshot(),
+            _settings.WslcPath, defaultName);
     }
 
     /// <summary>

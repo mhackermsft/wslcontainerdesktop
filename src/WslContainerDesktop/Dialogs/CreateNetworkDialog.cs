@@ -28,6 +28,7 @@ public sealed class CreateNetworkDialog : ContentDialog
     private readonly TextBox _nameBox;
     private readonly Expander _advanced;
     private readonly CheckBox _internalBox;
+    private readonly CheckBox _ipv6Box;
     private readonly TextBox _driverOptionsBox;
     private readonly TextBox _labelsBox;
     private readonly TextBox _subnetBox;
@@ -37,7 +38,7 @@ public sealed class CreateNetworkDialog : ContentDialog
     private WslcSessionSelection? _session;
 
     /// <summary>Creates a new &lt;c&gt;CreateNetworkDialog&lt;/c&gt; and wires the state used by the dialog or model.</summary>
-    public CreateNetworkDialog()
+    public CreateNetworkDialog(bool supportsIpv6 = false)
     {
         Title = UiText.Get("Workload_Text_Create_network_dbf4e6", "Create network");
         PrimaryButtonText = UiText.Get("Workload_Text_Create_475949", "Create");
@@ -50,6 +51,12 @@ public sealed class CreateNetworkDialog : ContentDialog
             Content = InfoTip.Labeled(
                 new TextBlock { Text = UiText.Get("Workload_Text_Internal_network_internal_7c7e70", "Internal network (--internal)"), VerticalAlignment = VerticalAlignment.Center },
                 InfoTip.Create(FlagHelp.NetworkInternal)),
+        };
+        _ipv6Box = new CheckBox
+        {
+            Content = InfoTip.Labeled(
+                new TextBlock { Text = UiText.Get("NetworkIpv6_Label", "Enable IPv6"), VerticalAlignment = VerticalAlignment.Center },
+                InfoTip.Create(FlagHelp.NetworkIpv6)),
         };
         _driverOptionsBox = new TextBox
         {
@@ -81,11 +88,7 @@ public sealed class CreateNetworkDialog : ContentDialog
             Header = UiText.Get("Workload_Text_Advanced_options_9443ff", "Advanced options"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = new StackPanel
-            {
-                Spacing = 10,
-                Children = { _subnetBox, _gatewayBox, _ipRangeBox, _driverOptionsBox, _labelsBox },
-            },
+            Content = CreateAdvancedOptions(supportsIpv6),
         };
 
         // The error sits first so a validation failure is visible without scrolling the dialog.
@@ -99,6 +102,19 @@ public sealed class CreateNetworkDialog : ContentDialog
         PrimaryButtonClick += OnPrimary;
         Opened += (_, _) => UiText.LanguageChanged += OnLanguageChanged;
         Closed += (_, _) => UiText.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private StackPanel CreateAdvancedOptions(bool supportsIpv6)
+    {
+        var options = new StackPanel { Spacing = 10 };
+        options.Children.Add(_subnetBox);
+        options.Children.Add(_gatewayBox);
+        options.Children.Add(_ipRangeBox);
+        if (supportsIpv6)
+            options.Children.Add(_ipv6Box);
+        options.Children.Add(_driverOptionsBox);
+        options.Children.Add(_labelsBox);
+        return options;
     }
 
     /// <summary>Keeps the selected session and dialog wording localized while editing.</summary>
@@ -122,6 +138,9 @@ public sealed class CreateNetworkDialog : ContentDialog
         _internalBox.Content = InfoTip.Labeled(
             new TextBlock { Text = UiText.Get("Workload_Text_Internal_network_internal_7c7e70", "Internal network (--internal)"), VerticalAlignment = VerticalAlignment.Center },
             InfoTip.Create(FlagHelp.NetworkInternal));
+        _ipv6Box.Content = InfoTip.Labeled(
+            new TextBlock { Text = UiText.Get("NetworkIpv6_Label", "Enable IPv6"), VerticalAlignment = VerticalAlignment.Center },
+            InfoTip.Create(FlagHelp.NetworkIpv6));
         _driverOptionsBox.Header = InfoTip.Header(UiText.Get("Workload_Text_Driver_options_one_key_value_per_0d7e76", "Driver options (one key=value per line)"), FlagHelp.NetworkDriverOptions);
         _labelsBox.Header = UiText.Get("Workload_Text_Labels_one_key_value_per_line_f7aa78", "Labels (one key=value per line)");
         _subnetBox.Header = UiText.Get("Workload_Text_Subnet_optional_CIDR_786318", "Subnet (optional, CIDR)");
@@ -140,7 +159,8 @@ public sealed class CreateNetworkDialog : ContentDialog
                      !TryParseKeyValues(_labelsBox.Text, requireValue: false, out _, out error))
                 error ??= UiText.Get("Workload_Text_Invalid_key_value_entry_16c85f", "Invalid key/value entry.");
             else
-                error = NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text);
+                error = NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text,
+                    _ipv6Box.IsChecked == true);
             _errorText.Text = error ?? string.Empty;
             _errorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -152,6 +172,8 @@ public sealed class CreateNetworkDialog : ContentDialog
     public string Driver { get; private set; } = "bridge";
     /// <summary>Gets or sets a value indicating whether the internal network flag is set.</summary>
     public bool InternalNetwork { get; private set; }
+    /// <summary>Gets whether IPv6 should be enabled for the network.</summary>
+    public bool Ipv6Enabled { get; private set; }
     /// <summary>Gets or sets the driver options.</summary>
     public IReadOnlyList<string> DriverOptions { get; private set; } = Array.Empty<string>();
     /// <summary>Gets or sets the labels.</summary>
@@ -181,7 +203,8 @@ public sealed class CreateNetworkDialog : ContentDialog
             return;
         }
 
-        if (NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text) is { } addressError)
+        if (NetworkAddressing.Validate(_subnetBox.Text, _gatewayBox.Text, _ipRangeBox.Text,
+                _ipv6Box.IsChecked == true) is { } addressError)
         {
             _advanced.IsExpanded = true;
             Fail(args, addressError);
@@ -190,6 +213,7 @@ public sealed class CreateNetworkDialog : ContentDialog
 
         NetworkName = name;
         InternalNetwork = _internalBox.IsChecked == true;
+        Ipv6Enabled = _ipv6Box.IsChecked == true;
         DriverOptions = opts.Select(kv => $"{kv.Key}={kv.Value}").ToList();
         Labels = labels;
         Subnet = Blank(_subnetBox.Text);

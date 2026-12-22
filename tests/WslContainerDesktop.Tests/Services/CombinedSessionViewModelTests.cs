@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using WslContainerDesktop.Models;
 using WslContainerDesktop.Services;
@@ -967,6 +968,46 @@ public sealed class CombinedSessionViewModelTests
         {
             UiText.Configure(null);
             UiText.SetLanguage("en-US");
+        }
+    }
+
+    [Fact]
+    public async Task LanguageSwitchReformatsLoadedFreshnessWithoutAnotherInventoryRead()
+    {
+        var oldCulture = CultureInfo.CurrentCulture;
+        var oldLanguage = UiText.LanguageTag;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            UiText.SetLanguage("en-US");
+            var reads = 0;
+            var reader = CreateReader(() => [First], session =>
+            {
+                reads++;
+                return Inventory(session.Name);
+            });
+            using var vm = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance);
+            await vm.RefreshAllAsync();
+            var row = Assert.Single(vm.ContainerRows);
+            var observedAt = Assert.Single(vm.SessionObservations).ObservedAt!.Value;
+            var statusChanged = false;
+            vm.PropertyChanged += (_, args) => statusChanged |= args.PropertyName == nameof(CombinedSessionViewModel.StatusText);
+
+            var language = CultureInfo.GetCultureInfo("fr-FR");
+            UiText.SetLanguage(language.Name);
+            UiText.NotifyLanguageChanged();
+
+            Assert.True(statusChanged);
+            Assert.EndsWith(observedAt.ToLocalTime().ToString("g", language), vm.StatusText);
+            Assert.Equal(observedAt, Assert.Single(vm.SessionObservations).ObservedAt);
+            Assert.Same(row, Assert.Single(vm.ContainerRows));
+            Assert.True(Assert.Single(vm.Sessions).IsSelected);
+            Assert.Equal(1, reads);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = oldCulture;
+            UiText.SetLanguage(oldLanguage);
         }
     }
 

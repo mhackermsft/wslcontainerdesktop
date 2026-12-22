@@ -389,14 +389,14 @@ public sealed class TemplateCatalog : ITemplateCatalog
                 Id = "azuresqldb",
                 Name = "Azure SQL Database",
                 Category = "Azure",
-                Description = "Azure SQL Database container (public preview) on port 14330.",
+                Description = "Azure SQL Database container (public preview), default port 14330.",
                 Glyph = "\uE7B8",
                 // Host port 14330 avoids the SQL Server template's 1433. The port is bound to loopback,
                 // as Microsoft's quick start does, because the sign-in password is well known.
-                Note = "Connect to localhost,14330 and sign in as \"sa\" with password \"Str0ng!Passw0rd\". "
-                    + "Runs the Azure SQL Database engine locally for development and testing; change the "
-                    + "password for anything beyond local development. Accepts the Microsoft EULA on your "
-                    + "behalf when launched.",
+                Note = "Default settings use localhost,14330, user \"sa\", and password \"Str0ng!Passw0rd\". "
+                    + "Your saved settings or deployment adjustments may differ; check the container's ports "
+                    + "and configured password. Change the password for anything beyond local development. "
+                    + "Accepts the Microsoft EULA on your behalf when launched.",
                 RunOptions = new RunContainerOptions
                 {
                     Image = "mcr.microsoft.com/mssql/azure-sql-db-server:latest",

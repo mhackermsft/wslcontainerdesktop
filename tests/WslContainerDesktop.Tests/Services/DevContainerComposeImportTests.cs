@@ -26,6 +26,41 @@ namespace WslContainerDesktop.Tests.Services;
 public sealed class DevContainerComposeImportTests
 {
     [Fact]
+    public async Task RootAndRunArgsCapabilitiesMergeIntoComposeService()
+    {
+        using var fixture = new Fixture();
+        fixture.Write("compose.yaml", """
+            services:
+              app:
+                image: fixture
+                cap_add: [NET_BIND_SERVICE]
+                cap_drop: [MKNOD]
+            """);
+        fixture.Write("devcontainer.json", """
+            {
+              "service": "app",
+              "dockerComposeFile": ["compose.yaml"],
+              "capAdd": ["SYS_ADMIN"],
+              "capDrop": ["NET_RAW"],
+              "runArgs": ["--cap-add=SYS_PTRACE", "--cap-drop=SYS_TIME"]
+            }
+            """);
+        var result = await fixture.Importer.ImportAsync(fixture.Root);
+        Assert.True(result.Success, result.ErrorMessage);
+        var options = Assert.Single(result.Config!.Compose!.Project.Services).Options;
+        Assert.Contains("SYS_PTRACE", options.AddedCapabilities);
+        Assert.Contains("SYS_ADMIN", options.AddedCapabilities);
+        Assert.Contains("NET_BIND_SERVICE", options.AddedCapabilities);
+        Assert.Contains("SYS_TIME", options.DroppedCapabilities);
+        Assert.Contains("NET_RAW", options.DroppedCapabilities);
+        Assert.Contains("MKNOD", options.DroppedCapabilities);
+        Assert.Contains(result.Warnings, warning => warning.Contains("SYS_ADMIN", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, warning => warning.Contains("NET_RAW", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, warning => warning.Contains("SYS_PTRACE", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, warning => warning.Contains("SYS_TIME", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task OrderedFilesMergeBeforeValidationWithFirstFilePathOwnership()
     {
         using var fixture = new Fixture();

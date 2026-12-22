@@ -111,12 +111,12 @@ public sealed class TemplateStatusMessage : ObservableObject
             isDefault ? UiText.Get("WslEngine_Session_Default", "Default CLI session") : session);
 
     internal static TemplateText CaptureTemplate(StackTemplate template) =>
-        new(template.Source, template.Name, template.Note);
+        new(template.Source, template.Id, template.Name, template.Note);
 
-    internal readonly record struct TemplateText(TemplateSource Source, string OriginalName, string? OriginalNote)
+    internal readonly record struct TemplateText(TemplateSource Source, string Id, string OriginalName, string? OriginalNote)
     {
-        internal string Name => StackTemplate.LocalizeName(Source, OriginalName);
-        internal string? Note => StackTemplate.LocalizeNote(Source, OriginalNote);
+        internal string Name => StackTemplate.LocalizeName(Source, Id, OriginalName);
+        internal string? Note => StackTemplate.LocalizeNote(Source, Id, OriginalNote);
     }
 
     private static string WithNote(string message, string? note) =>
