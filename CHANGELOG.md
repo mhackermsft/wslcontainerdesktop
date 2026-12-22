@@ -52,6 +52,8 @@ where the signed MSIX and installation steps live.
   Replay replaces matching rows saved at rounded timestamps by older versions instead of duplicating them.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
+- Routine status refreshes no longer repeatedly query Windows notification permissions,
+  reducing notification-related background activity while preserving normal alerts.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
   with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
   unchanged, including values at its nanoCPU boundary.
