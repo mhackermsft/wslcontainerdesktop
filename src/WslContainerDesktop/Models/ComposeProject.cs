@@ -184,13 +184,44 @@ public sealed class ComposeSecret
 /// One service within a <see cref="ComposeProject"/>: the container run options plus the
 /// orchestration metadata (dependencies, restart policy, health check) the supervisor enforces.
 /// </summary>
-public sealed class ComposeService
+public sealed class ComposeService : System.Text.Json.Serialization.IJsonOnDeserializing
 {
+    private RunContainerOptions _options = new();
+    private bool _optionsKnown = true;
+
     /// <summary>The compose service key (e.g. <c>web</c>, <c>db</c>).</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The container run options derived from the service definition.</summary>
-    public RunContainerOptions Options { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RunContainerOptions Options
+    {
+        get => _options;
+        set
+        {
+            _optionsKnown = value is not null;
+            _options = value ?? new();
+        }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool OptionsKnown => _optionsKnown;
+
+    // Preserve missing legacy options across saves rather than inventing an applied name.
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonPropertyName("Options")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    private RunContainerOptions? SerializedOptions
+    {
+        get => _optionsKnown ? _options : null;
+        set
+        {
+            _optionsKnown = value is not null;
+            _options = value ?? new();
+        }
+    }
+
+    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing() => _optionsKnown = false;
 
     /// <summary>Local desired count from scale or deploy.replicas; zero disables instances.</summary>
     public int Replicas { get; set; } = 1;

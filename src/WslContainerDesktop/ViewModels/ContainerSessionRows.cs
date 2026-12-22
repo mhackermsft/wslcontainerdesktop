@@ -43,7 +43,7 @@ internal static class ContainerSessionRows
                          project.SessionOwner?.Matches(executable, target) == true))
             {
                 foreach (var applied in project.AppliedServices.Values.Where(applied =>
-                             applied is { InstanceIndex: 1, Service.Options: not null } &&
+                             applied is { InstanceIndex: 1, Service.OptionsKnown: true } &&
                              !string.IsNullOrWhiteSpace(applied.Service.Name)))
                 {
                     var matches = candidates.Where(candidate =>

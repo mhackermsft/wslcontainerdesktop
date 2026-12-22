@@ -239,6 +239,27 @@ public sealed class ContainerSessionRowsTests
     }
 
     [Fact]
+    public void ComposeGroupingCanBeReassignedWithoutChangingInventory()
+    {
+        var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
+        var project = Project("work");
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa", "custom-web");
+        var inventory = new[] { Row(session, "custom-web", "aaaaaaaaaaaa") };
+        var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
+
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Equal("demo", rows[0].Project);
+        project.AppliedServices.Clear();
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Null(rows[0].Project);
+        AddApplied(project, "web", 1, "aaaaaaaaaaaa", "custom-web");
+        ContainerSessionRows.AssignProjects(rows, inventory, [project], "engine", "default");
+        Assert.Equal("demo", rows[0].Project);
+        ContainerSessionRows.AssignProjects(rows, inventory, [], "engine", "default");
+        Assert.Null(rows[0].Project);
+    }
+
+    [Fact]
     public void ComposeGroupingAfterUpgradeRequiresBothPersistedAppliedIdAndSessionOwner()
     {
         var root = Directory.CreateTempSubdirectory("wcd-compose-grouping-");
@@ -255,19 +276,27 @@ public sealed class ContainerSessionRowsTests
                    "AppliedServices":{"web":{"ContainerId":"bbbbbbbbbbbb","Service":{"Name":"web","Options":{"Name":"custom-web"}}},
                                       "worker#2":{"InstanceIndex":2,"ContainerId":"cccccccccccc","Service":{"Name":"worker"}}}},
                   {"Name":"unapplied","Services":[{"Name":"web"}],
-                   "SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},"AppliedStateKnown":true}
+                   "SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},"AppliedStateKnown":true},
+                  {"Name":"incomplete","SessionOwner":{"ExecutablePath":"engine","SessionName":"work"},
+                   "AppliedServices":{"web":{"ContainerId":"ffffffffffff","Service":{"Name":"web"}}}}
                 ]
                 """);
-            var projects = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName).GetAll();
+            var store = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName);
+            var projects = store.GetAll();
             var session = new WslcSessionInfo { ID = 1, CreatorPid = 100, Name = "work" };
             var inventory = new[] { Row(session, "old_web", "dddddddddddd"), Row(session, "unassigned_web", "aaaaaaaaaaaa"),
                 Row(session, "custom-web", "bbbbbbbbbbbb"), Row(session, "assigned_worker_2", "cccccccccccc"),
-                Row(session, "unapplied_web", "eeeeeeeeeeee") };
+                Row(session, "unapplied_web", "eeeeeeeeeeee"), Row(session, "incomplete_web", "ffffffffffff") };
             var rows = ContainerSessionRows.Reconcile([], inventory, true, out _);
 
             ContainerSessionRows.AssignProjects(rows, inventory, projects, "engine", "default");
 
-            Assert.Equal(new[] { null, null, "assigned", null, null }, rows.Select(row => row.Project));
+            Assert.Equal(new[] { null, null, "assigned", null, null, null }, rows.Select(row => row.Project));
+
+            store.Save(projects.Single(project => project.Name == "incomplete"));
+            projects = new ComposeProjectStore(NullLogger<ComposeProjectStore>.Instance, root.FullName).GetAll();
+            ContainerSessionRows.AssignProjects(rows, inventory, projects, "engine", "default");
+            Assert.Null(rows[5].Project);
         }
         finally
         {
