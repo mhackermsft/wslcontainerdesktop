@@ -3936,16 +3936,25 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>操作</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
+  </data>
+  <data name="Resource_Endpoints_Https.Content" xml:space="preserve">
+    <value>HTTPS</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>在浏览器中使用 HTTPS 打开</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>在浏览器中使用 HTTPS 打开</value>
   </data>
   <data name="Resource_Endpoints_010.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>复制地址</value>
@@ -3963,16 +3972,16 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>地址</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_016.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>复制地址</value>

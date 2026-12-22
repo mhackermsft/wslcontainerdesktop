@@ -42,6 +42,9 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- HTTPS-only services can now be opened directly from Endpoints, including on nonstandard ports;
+  the existing Open action still uses HTTP.
+
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 

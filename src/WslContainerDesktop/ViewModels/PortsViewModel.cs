@@ -274,6 +274,16 @@ public partial class PortsViewModel : ObservableObject
         await _actions.OpenEndpointAsync(row.Source);
     }
 
+    /// <summary>Opens the endpoint over HTTPS with the user's default browser.</summary>
+    [RelayCommand]
+    private async Task OpenHttpsAsync(PortEndpointRow? row)
+    {
+        if (row is null || !row.IsHttp)
+            return;
+
+        await _actions.OpenEndpointAsync(row.Source, useHttps: true);
+    }
+
     /// <summary>Copies the endpoint host and port to the Windows clipboard.</summary>
     [RelayCommand]
     private void Copy(PortEndpointRow? row)
