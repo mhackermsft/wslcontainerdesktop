@@ -42,6 +42,8 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Copying an endpoint address now retains its explicit host port, including port 80.
+
 - Switching the app language now updates activity and session freshness times and the title-bar navigation button's accessible name and tooltip; the Chinese notification help no longer contains untranslated wording.
 
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
