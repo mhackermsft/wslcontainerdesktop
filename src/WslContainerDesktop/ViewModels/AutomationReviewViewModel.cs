@@ -47,6 +47,8 @@ public sealed partial class AutomationReviewViewModel : ObservableObject, IDispo
     private readonly SessionRemovalGuard? _removalGuard;
     private readonly SessionStopProgress? _stopProgress;
     private readonly HashSet<string> _notified = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _observed = new(StringComparer.Ordinal);
+    private bool? _notificationsEnabled;
     private HashSet<string>? _issuesBeforeRemoval;
     private HashSet<string>? _issuesBeforeStop;
     private readonly CancellationTokenSource _shutdown = new();
@@ -107,11 +109,11 @@ public sealed partial class AutomationReviewViewModel : ObservableObject, IDispo
     /// <summary>Whether the shell must show a persistent attention banner.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AttentionMessage))]
-    [NotifyPropertyChangedFor(nameof(NotificationsDisabled))]
     private bool _needsAttention;
 
     /// <summary>Whether notifications are disabled while attention is required.</summary>
-    public bool NotificationsDisabled => NeedsAttention && !_notifications.CanShowNotifications;
+    [ObservableProperty]
+    private bool _notificationsDisabled;
 
     /// <summary>Localized summary used by the shell and review page.</summary>
     public string AttentionMessage => PendingAssignments.Count > 0
@@ -342,6 +344,13 @@ public sealed partial class AutomationReviewViewModel : ObservableObject, IDispo
 
     private void OnMonitorChanged(object? sender, EngineStatusSnapshot args) => Dispatch(Refresh);
 
+    /// <summary>Rechecks Windows notification permission when the person returns to the app.</summary>
+    public void RefreshNotificationPermission()
+    {
+        if (_started)
+            Refresh(recheckNotificationPermission: true);
+    }
+
     private void OnLanguageChanged(object? sender, EventArgs args) => Dispatch(() =>
     {
         foreach (var item in PendingAssignments)
@@ -352,7 +361,9 @@ public sealed partial class AutomationReviewViewModel : ObservableObject, IDispo
         OnPropertyChanged(nameof(AttentionMessage));
     });
 
-    private void Refresh()
+    private void Refresh() => Refresh(recheckNotificationPermission: false);
+
+    private void Refresh(bool recheckNotificationPermission)
     {
         var items = BuildPendingAssignments();
         if (PendingAssignments.Count == items.Count &&
@@ -371,15 +382,26 @@ public sealed partial class AutomationReviewViewModel : ObservableObject, IDispo
         NeedsAttention = PendingAssignments.Count > 0 || Issues.Count > 0;
         OnPropertyChanged(nameof(HasPendingAssignments));
         OnPropertyChanged(nameof(AttentionMessage));
-        OnPropertyChanged(nameof(NotificationsDisabled));
 
         var current = items.Select(item => item.Key).Concat(IssueKeys()).ToHashSet(StringComparer.Ordinal);
         _notified.IntersectWith(current);
-        if (_notifications.CanShowNotifications)
+        var enabled = _settings.NotificationsEnabled;
+        var settingChanged = _notificationsEnabled != enabled;
+        _notificationsEnabled = enabled;
+        var hasNewIssues = current.Except(_observed).Any();
+        _observed.Clear();
+        _observed.UnionWith(current);
+        if (current.Count == 0)
+            NotificationsDisabled = false;
+        else if (hasNewIssues || settingChanged || recheckNotificationPermission)
         {
-            if (current.Except(_notified).Any())
+            var canShow = enabled && _notifications.CanShowNotifications;
+            NotificationsDisabled = !canShow;
+            if (canShow && current.Except(_notified).Any())
+            {
                 _notifications.NotifyAutomationActionRequired();
-            _notified.UnionWith(current);
+                _notified.UnionWith(current);
+            }
         }
     }
 

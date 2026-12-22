@@ -80,6 +80,8 @@ where the signed MSIX and installation steps live.
   their project, rather than showing extra replicas under Standalone.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
+- Routine status refreshes no longer repeatedly query Windows notification permissions,
+  reducing notification-related background activity while preserving normal alerts.
 - HTTPS-only services can now be opened directly from Endpoints, including on nonstandard ports;
   the existing Open action still uses HTTP.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation

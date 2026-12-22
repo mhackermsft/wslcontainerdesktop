@@ -565,6 +565,81 @@ public sealed class AutomationReviewTests
     }
 
     [Fact]
+    public void NotificationSwitchUpdatesWarningWithoutRepeatingDeliveredIssue()
+    {
+        using var fixture = new Fixture();
+        fixture.Start();
+        Assert.Equal(1, fixture.NotificationCount);
+
+        fixture.NotificationsEnabled = false;
+        fixture.PublishSettingsChanged();
+        Assert.True(fixture.Review.NotificationsDisabled);
+        fixture.NotificationsEnabled = true;
+        fixture.PublishSettingsChanged();
+
+        Assert.False(fixture.Review.NotificationsDisabled);
+        Assert.Equal(1, fixture.NotificationCount);
+    }
+
+    [Fact]
+    public void ReturningToAppRechecksWindowsPermissionAndDeliversUnsentIssuesOnce()
+    {
+        using var fixture = new Fixture { WindowsNotificationsAvailable = false };
+        fixture.Start();
+        Assert.True(fixture.Review.NotificationsDisabled);
+        Assert.Equal(0, fixture.NotificationCount);
+        var permissionReads = fixture.PermissionReads;
+
+        fixture.WindowsNotificationsAvailable = true;
+        fixture.Monitor.Publish(new EngineStatusSnapshot { Health = EngineHealth.Healthy });
+        Assert.Equal(permissionReads, fixture.PermissionReads);
+        fixture.Review.RefreshNotificationPermission();
+        Assert.False(fixture.Review.NotificationsDisabled);
+        Assert.Equal(1, fixture.NotificationCount);
+
+        fixture.WindowsNotificationsAvailable = false;
+        fixture.Review.RefreshNotificationPermission();
+        Assert.True(fixture.Review.NotificationsDisabled);
+        fixture.WindowsNotificationsAvailable = true;
+        fixture.Review.RefreshNotificationPermission();
+        Assert.False(fixture.Review.NotificationsDisabled);
+        Assert.Equal(1, fixture.NotificationCount);
+    }
+
+    [Fact]
+    public void NewIssueRechecksPermissionAndNotifiesOnce()
+    {
+        using var fixture = new Fixture { WindowsNotificationsAvailable = false };
+        fixture.Start();
+        var permissionReads = fixture.PermissionReads;
+        fixture.WindowsNotificationsAvailable = true;
+        fixture.SettingsSaveError = true;
+        fixture.PublishSettingsChanged();
+        fixture.Monitor.Publish(new EngineStatusSnapshot { Health = EngineHealth.Healthy });
+
+        Assert.Equal(permissionReads + 1, fixture.PermissionReads);
+        Assert.False(fixture.Review.NotificationsDisabled);
+        Assert.Equal(1, fixture.NotificationCount);
+    }
+
+    [Fact]
+    public void ResolvedIssueCanNotifyAgainIfItReturns()
+    {
+        using var fixture = new Fixture("[]");
+        fixture.Start();
+        fixture.SettingsSaveError = true;
+        fixture.PublishSettingsChanged();
+        Assert.Equal(1, fixture.NotificationCount);
+
+        fixture.SettingsSaveError = false;
+        fixture.PublishSettingsChanged();
+        Assert.False(fixture.Review.NeedsAttention);
+        fixture.SettingsSaveError = true;
+        fixture.PublishSettingsChanged();
+        Assert.Equal(2, fixture.NotificationCount);
+    }
+
+    [Fact]
     public void SettingsSaveFailureShowsPersistentWarningAndNotifies()
     {
         using var fixture = new Fixture();
@@ -599,12 +674,35 @@ public sealed class AutomationReviewTests
         using var fixture = new Fixture();
         fixture.Start();
         var item = Assert.Single(fixture.Review.PendingAssignments);
+        var permissionReads = fixture.PermissionReads;
+        fixture.Review.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AutomationReviewViewModel.NotificationsDisabled))
+                _ = fixture.Review.NotificationsDisabled;
+        };
 
         fixture.Monitor.Publish(new EngineStatusSnapshot { Health = EngineHealth.Healthy });
         fixture.Monitor.Publish(new EngineStatusSnapshot { Health = EngineHealth.Healthy });
+        _ = fixture.Review.NotificationsDisabled;
+        _ = fixture.Review.NotificationsDisabled;
 
         Assert.Same(item, Assert.Single(fixture.Review.PendingAssignments));
         Assert.Equal(1, fixture.NotificationCount);
+        Assert.Equal(permissionReads, fixture.PermissionReads);
+    }
+
+    [Fact]
+    public void IdleStatusUpdatesDoNotReadNotificationPermission()
+    {
+        using var fixture = new Fixture("[]");
+        fixture.Start();
+        fixture.Monitor.Publish(new EngineStatusSnapshot { Health = EngineHealth.Healthy });
+        fixture.Monitor.Publish(new EngineStatusSnapshot { Health = EngineHealth.Healthy });
+
+        Assert.False(fixture.Review.NeedsAttention);
+        Assert.False(fixture.Review.NotificationsDisabled);
+        Assert.Equal(0, fixture.PermissionReads);
+        Assert.Equal(0, fixture.NotificationCount);
     }
 
     [Fact]
@@ -649,6 +747,7 @@ public sealed class AutomationReviewTests
         public ComposeProjectStore ComposeStore { get; }
         public List<string> Starts { get; } = [];
         public int NotificationCount { get; private set; }
+        public int PermissionReads { get; private set; }
         public bool NotificationsEnabled { get; set; } = true;
         public bool WindowsNotificationsAvailable { get; set; } = true;
         public bool SessionAvailable { get; set; } = true;
@@ -704,7 +803,7 @@ public sealed class AutomationReviewTests
             var notifications = NetworkTestProxy.Create<INotificationService>((method, _) => method.Name switch
             {
                 nameof(INotificationService.NotifyAutomationActionRequired) => RecordNotification(),
-                "get_CanShowNotifications" => NotificationsEnabled && WindowsNotificationsAvailable,
+                "get_CanShowNotifications" => ReadPermission(),
                 _ => throw new InvalidOperationException(method.Name),
             });
             ComposeFixture = new ComposeNetworkSupervisorTests.Fixture(storeOverride: ComposeStore, sessionContext: Context);
@@ -725,6 +824,7 @@ public sealed class AutomationReviewTests
         private object? AddChanged(EventHandler handler) { _settingsChanged += handler; return null; }
         private object? RemoveChanged(EventHandler handler) { _settingsChanged -= handler; return null; }
         private object? RecordNotification() { NotificationCount++; return null; }
+        private bool ReadPermission() { PermissionReads++; return NotificationsEnabled && WindowsNotificationsAvailable; }
 
         private IWslcService CreateClient(AutomationSessionOwner owner) =>
             NetworkTestProxy.Create<IWslcService>((method, args) => method.Name switch
