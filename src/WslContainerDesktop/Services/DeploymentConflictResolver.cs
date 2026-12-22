@@ -35,8 +35,7 @@ public sealed record DeploymentAdjustment(
 
     internal IReadOnlyList<DeploymentAdjustmentNote>? DisplayNotes { get; init; }
 
-    [System.Text.Json.Serialization.JsonIgnore]
-    internal IReadOnlySet<string> GeneratedVolumes { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    internal DeploymentStorageApproval? StorageApproval { get; init; }
 
     /// <summary>Localized summary for the UI, retaining names and ports as supplied.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -54,6 +53,25 @@ public sealed record DeploymentAdjustment(
             ? UiText.Get("Deployment_AdjustmentSummary", "Deployed alongside what was already running.")
             : UiText.Get("Deployment_AdjustmentPlan", "A new deployment would run alongside what is already running.");
         return heading + " " + string.Join(" ", DisplayNotes.Select(note => note.DisplayText));
+    }
+}
+
+internal sealed record DeploymentStorageApproval(
+    IReadOnlySet<string> MustBeAbsent, IReadOnlySet<string> MustBeUnattached)
+{
+    internal string DisplayPlan
+    {
+        get
+        {
+            var lines = new List<string>(2);
+            if (MustBeAbsent.Count > 0)
+                lines.Add(UiText.Get("Deployment_StorageCreate", "New named volumes: {0}.",
+                    string.Join(", ", MustBeAbsent.Order(StringComparer.Ordinal))));
+            if (MustBeUnattached.Count > 0)
+                lines.Add(UiText.Get("Deployment_StorageReuse", "Existing unattached named volumes to reuse: {0}.",
+                    string.Join(", ", MustBeUnattached.Order(StringComparer.Ordinal))));
+            return string.Join("\n", lines);
+        }
     }
 }
 
@@ -182,7 +200,8 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
     /// Adjusts a standalone container run so it deploys alongside existing containers instead of
     /// reusing their name, host port, or named volumes.
     /// </summary>
-    public async Task<DeploymentAdjustment> ResolveAsync(RunContainerOptions options, CancellationToken ct = default)
+    public async Task<DeploymentAdjustment> ResolveAsync(RunContainerOptions options, CancellationToken ct = default,
+        bool isolateAttachedVolumes = false)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -208,13 +227,20 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
 
         RemapPorts(resolved, takenPorts, notes);
 
-        var generated = new HashSet<string>(StringComparer.Ordinal);
         var sources = NamedVolumeSources(resolved).ToHashSet(StringComparer.Ordinal);
-        if (suffix > 0 && sources.Count > 0)
+        DeploymentStorageApproval? approval = null;
+        if (sources.Count > 0 && (suffix > 0 || isolateAttachedVolumes))
         {
             var existing = await ListVolumeNamesAsync(ct).ConfigureAwait(false);
-            existing.UnionWith(sources);
-            RenameNamedVolumes(resolved, suffix, existing, generated, notes);
+            var toRename = suffix > 0 ? sources
+                : sources.Overlaps(existing) ? await ReadAttachedVolumesAsync(inventory, ct).ConfigureAwait(false)
+                : [];
+            var taken = new HashSet<string>(existing, StringComparer.Ordinal);
+            taken.UnionWith(sources);
+            RenameNamedVolumes(resolved, toRename, suffix > 0 ? suffix : 2, taken, notes);
+            var approved = NamedVolumeSources(resolved).ToHashSet(StringComparer.Ordinal);
+            approval = new(approved.Where(name => !existing.Contains(name)).ToHashSet(StringComparer.Ordinal),
+                approved.Where(existing.Contains).ToHashSet(StringComparer.Ordinal));
         }
 
         options.Name = resolved.Name;
@@ -224,19 +250,19 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
         options.Mounts.AddRange(resolved.Mounts);
         options.PortMappings.Clear();
         options.PortMappings.AddRange(resolved.PortMappings);
-        return Adjustment(originalName, options.Name, notes) with { GeneratedVolumes = generated };
+        return Adjustment(originalName, options.Name, notes) with { StorageApproval = approval };
     }
 
-    /// <summary>Rechecks generated storage immediately before running the approved deployment.</summary>
+    /// <summary>Rechecks approved storage immediately before running; the engine does not make this atomic.</summary>
     internal async Task<CommandResult> RunResolvedAsync(
         RunContainerOptions options, DeploymentAdjustment adjustment, CancellationToken ct = default)
     {
-        if (adjustment.GeneratedVolumes.Count > 0)
+        if (adjustment.StorageApproval is { } approval)
         {
-            HashSet<string> existing;
+            bool changed;
             try
             {
-                existing = await ListVolumeNamesAsync(ct).ConfigureAwait(false);
+                changed = await StorageChangedAsync(approval, ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException
                 or IOException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
@@ -244,9 +270,10 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
                 throw StorageReviewRequired(ex);
             }
 
-            if (adjustment.GeneratedVolumes.Overlaps(existing))
+            if (changed)
                 throw StorageReviewRequired();
         }
+        ct.ThrowIfCancellationRequested();
         return await wslc.RunContainerAsync(options, ct).ConfigureAwait(false);
     }
 
@@ -257,6 +284,42 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
 
     private async Task<HashSet<string>> ListVolumeNamesAsync(CancellationToken ct) =>
         (await wslc.ListVolumesAsync(ct).ConfigureAwait(false)).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+
+    private async Task<bool> StorageChangedAsync(DeploymentStorageApproval approval, CancellationToken ct)
+    {
+        if (approval.MustBeUnattached.Count > 0)
+        {
+            var containers = await wslc.ListContainersAsync(all: true, ct).ConfigureAwait(false);
+            var attached = await ReadAttachedVolumesAsync(containers, ct).ConfigureAwait(false);
+            if (approval.MustBeUnattached.Overlaps(attached))
+                return true;
+        }
+
+        var existing = await ListVolumeNamesAsync(ct).ConfigureAwait(false);
+        return approval.MustBeAbsent.Overlaps(existing) || !approval.MustBeUnattached.IsSubsetOf(existing);
+    }
+
+    private async Task<HashSet<string>> ReadAttachedVolumesAsync(
+        IReadOnlyList<ContainerInfo> containers, CancellationToken ct)
+    {
+        var attached = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var container in containers)
+        {
+            if (string.IsNullOrWhiteSpace(container.Id))
+                throw StorageInventoryUnavailable();
+            var inspect = await wslc.InspectContainerAsync(container.Id, ct).ConfigureAwait(false);
+            if (!inspect.Success)
+                throw StorageInventoryUnavailable();
+            var mounts = ContainerMounts.Parse(inspect.StandardOutput);
+            if (!mounts.IsComplete)
+                throw StorageInventoryUnavailable();
+            attached.UnionWith(mounts.Items.Select(m => m.VolumeName).OfType<string>());
+        }
+        return attached;
+    }
+
+    private static InvalidOperationException StorageInventoryUnavailable() => new(UiText.Get(
+        "Deployment_StorageUnknown", "Container storage could not be verified. Nothing was started."));
 
     private static DeploymentAdjustment Adjustment(string? originalName, string? name, List<DeploymentAdjustmentNote> notes) =>
         new(originalName, name, notes.Select(note => note.EnglishText).ToArray()) { DisplayNotes = notes.ToArray() };
@@ -285,8 +348,8 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
         }
     }
 
-    private static void RenameNamedVolumes(RunContainerOptions options, int suffix, HashSet<string> taken,
-        HashSet<string> generated, List<DeploymentAdjustmentNote> notes)
+    private static void RenameNamedVolumes(RunContainerOptions options, HashSet<string> sources, int suffix,
+        HashSet<string> taken, List<DeploymentAdjustmentNote> notes)
     {
         var renamed = new List<string>();
         var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -298,7 +361,6 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
                 var candidate = $"{source}-{i}";
                 if (!taken.Add(candidate)) continue;
                 replacements.Add(source, candidate);
-                generated.Add(candidate);
                 renamed.Add(candidate);
                 return candidate;
             }
@@ -310,13 +372,14 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
             var spec = options.Volumes[i].Trim();
             var separator = SourceSeparator(spec);
             var source = NamedVolumeSource(spec);
-            if (separator < 0 || source is null)
+            if (separator < 0 || source is null || !sources.Contains(source))
                 continue;
             options.Volumes[i] = Replacement(source) + spec[separator..];
         }
         foreach (var mount in options.Mounts)
-            if (mount.Type.Equals("volume", StringComparison.OrdinalIgnoreCase) && ContainerMount.IsVolumeIdentifier(mount.Source))
-                mount.Source = Replacement(mount.Source!);
+            if (mount.Type.Equals("volume", StringComparison.OrdinalIgnoreCase) &&
+                mount.Source is { } source && sources.Contains(source))
+                mount.Source = Replacement(source);
 
         if (renamed.Count > 0)
         {

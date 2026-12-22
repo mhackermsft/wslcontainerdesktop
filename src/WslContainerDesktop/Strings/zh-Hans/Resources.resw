@@ -11065,7 +11065,13 @@ License: {2} — {3}
   <data name="Automation_EngineUnavailable" xml:space="preserve"><value>引擎或其设置不可用。</value></data>
   <data name="Deployment_NoAvailableName" xml:space="preserve"><value>找不到可用的部署名称。未启动任何内容。</value></data>
   <data name="Deployment_NoAvailableVolume" xml:space="preserve"><value>找不到可用的数据卷名称。未启动任何内容。</value></data>
+  <data name="Deployment_StorageUnknown" xml:space="preserve"><value>无法验证容器存储。未启动任何内容。</value></data>
   <data name="Deployment_StorageReviewRequired" xml:space="preserve"><value>此部署使用的命名数据卷已发生更改或无法验证。未启动任何内容。请重新检查部署。</value></data>
+  <data name="Deployment_StorageCreate" xml:space="preserve"><value>新建的命名数据卷：{0}。</value></data>
+  <data name="Deployment_StorageReuse" xml:space="preserve"><value>将复用的现有未挂载命名数据卷：{0}。</value></data>
+  <data name="Deployment_StorageReviewTitle" xml:space="preserve"><value>检查 {0} 的部署</value></data>
+  <data name="Deployment_StorageReviewMessage" xml:space="preserve"><value>按此方案以“{0}”启动吗？&#10;&#10;{1}&#10;&#10;绑定挂载仍可能被共享。</value></data>
+  <data name="Deployment_StorageLaunch" xml:space="preserve"><value>启动</value></data>
   <data name="Deployment_ReviewMessage" xml:space="preserve"><value>使用这些更改以“{0}”启动吗？&#10;&#10;{1}&#10;&#10;绑定挂载和其他未更改的存储仍可能被共享。</value></data>
   <data name="Deployment_ReviewTitle" xml:space="preserve"><value>检查对 {0} 的更改</value></data>
   <data name="Deployment_ProjectNameTaken" xml:space="preserve"><value>已有保存的 Compose 项目使用此名称。请重新检查部署。</value></data>
