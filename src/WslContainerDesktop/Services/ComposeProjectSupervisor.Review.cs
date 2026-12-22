@@ -489,8 +489,7 @@ public sealed partial class ComposeProjectSupervisor
             var port = int.Parse(match.Groups["port"].Value, System.Globalization.CultureInfo.InvariantCulture);
             var protocol = match.Groups["protocol"].Success ? match.Groups["protocol"].Value : "tcp";
             if (port == 0) continue;
-            bool Overlap(string? other) => string.IsNullOrEmpty(host) || host is "0.0.0.0" or "::" ||
-                string.IsNullOrEmpty(other) || other is "0.0.0.0" or "::" || host == other.Trim('[', ']');
+            bool Overlap(string? other) => DeploymentConflictResolver.PublishedAddressesOverlap(host, other);
             if (ports.Any(p => p.Port == port && p.Protocol == protocol && Overlap(p.Host)))
                 return "Selected instances have conflicting published host bindings.";
             // The instance's own container is not a conflict. Inventory lists 12-character short IDs
@@ -499,7 +498,9 @@ public sealed partial class ComposeProjectSupervisor
                 (entry.ContainerId is null || ContainerIdentity.ResolveId([c.Id], entry.ContainerId) != c.Id)))
             {
                 if (!container.PortsKnown) return "Published-port inventory is Unknown; bindings cannot be safely validated.";
-                if (container.Ports.Any(p => p.HostPort == port && p.ProtocolName == protocol && Overlap(p.BindingAddress)))
+                if (container.Ports.Any(p => p.HostPort == port &&
+                    DeploymentConflictResolver.PublishedProtocolsOverlap(protocol, DeploymentConflictResolver.PublishedInventoryProtocol(p)) &&
+                    Overlap(p.BindingAddress)))
                     return "Published host binding is already occupied by another running instance. Stop the conflicting instance and review again; planned removal does not guarantee release before startup.";
             }
             ports.Add((host, port, protocol, entry.InstanceKey));

@@ -27,7 +27,7 @@ namespace WslContainerDesktop.Services;
 public static class EngineEventActivity
 {
     // 3.0.2 stamps die and stop with the same time; allow slack for clock rounding and replays.
-    private static readonly TimeSpan StopDieWindow = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan StopDieWindow = TimeSpan.FromSeconds(2);
 
     /// <summary>Compares event ownership without conflating sessions or executable paths.</summary>
     internal static bool HasSameOwner(ActivityEvent entry, AutomationSessionOwner? owner) =>

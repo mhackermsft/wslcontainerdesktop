@@ -41,11 +41,13 @@ public partial class ActivityViewModel : ObservableObject
     private CancellationTokenSource? _polling;
     private IReadOnlyList<ActivitySessionResult>? _lastResults;
     private DateTimeOffset? _updatedAt;
+    private bool _clearFailed;
     private Exception? _readError;
     private string? _lastReadExecutable;
     private bool _batching;
     private bool _pollStopped;
     private bool _refreshingLanguage;
+    private IReadOnlyList<ActivityEvent>? _pausedEvents;
 
     /// <summary>Bindable state for selected filter used by the view.</summary>
     [ObservableProperty]
@@ -65,7 +67,10 @@ public partial class ActivityViewModel : ObservableObject
         get
         {
             string status;
-            if (_pollStopped)
+            if (_clearFailed)
+                status = UiText.Get("Activity_ClearFailed",
+                    "Activity could not be cleared. Your history is unchanged; check storage access and try again.");
+            else if (_pollStopped)
                 status = UiText.Get("Activity_PollStopped",
                     "Activity updates stopped: {0}. Select Refresh to try again.",
                     _readError is null ? string.Empty : WslcSessionInventoryErrors.Describe(_readError));
@@ -81,7 +86,7 @@ public partial class ActivityViewModel : ObservableObject
                 var failures = _lastResults.Where(result => result.Events is null).ToArray();
                 status = failures.Length == 0
                     ? UiText.Get("Activity_AllSessionsUpdated", "Activity updated for {0} active session(s) at {1}.",
-                        _lastResults.Count, _updatedAt?.ToLocalTime().ToString("t") ?? "—")
+                        _lastResults.Count, _updatedAt is { } updated ? UiText.FormatLocalTime(updated, "t") : "—")
                     : UiText.Get("Activity_PartialSessions",
                         "Activity is incomplete for {0}: {1}",
                         string.Join(", ", failures.Select(result => result.Selection.Target.Name ??
@@ -127,13 +132,20 @@ public partial class ActivityViewModel : ObservableObject
     /// <summary>Handles is paused changed changes and updates related view-model state.</summary>
     partial void OnIsPausedChanged(bool value)
     {
+        _pausedEvents = value ? _log.Events.ToArray() : null;
         OnPropertyChanged(nameof(StatusMessage));
-        if (!value) Rebuild();
+        Rebuild();
     }
 
     /// <summary>Handles log changed changes and updates related view-model state.</summary>
     private void OnLogChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (IsPaused && e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            _pausedEvents = [];
+            Rebuild();
+            return;
+        }
         if (!IsPaused && !_batching)
         {
             Rebuild();
@@ -296,13 +308,28 @@ public partial class ActivityViewModel : ObservableObject
 
     /// <summary>Command handler for clear actions triggered from the view.</summary>
     [RelayCommand]
-    private void Clear() => _log.Clear();
+    private void Clear()
+    {
+        try
+        {
+            _log.Clear();
+            _clearFailed = false;
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "Could not clear activity history.");
+            _clearFailed = true;
+        }
+        if (!_clearFailed && IsPaused && HasEvents)
+            Rebuild();
+        OnPropertyChanged(nameof(StatusMessage));
+    }
 
     /// <summary>Refreshes rebuild state for the view model.</summary>
     private void Rebuild()
     {
         Events.Clear();
-        foreach (var evt in _log.Events.Where(Matches))
+        foreach (var evt in (_pausedEvents ?? (IEnumerable<ActivityEvent>)_log.Events).Where(Matches))
         {
             Events.Add(evt);
         }
@@ -363,13 +390,6 @@ public partial class ActivityViewModel : ObservableObject
             _refreshingLanguage = false;
         }
         OnPropertyChanged(nameof(StatusMessage));
-        if (!IsPaused)
-            Rebuild();
-        else
-        {
-            var visible = Events.ToArray();
-            Events.Clear();
-            foreach (var entry in visible) Events.Add(entry);
-        }
+        Rebuild();
     }
 }

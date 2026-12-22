@@ -211,7 +211,7 @@ public partial class DashboardViewModel : ObservableObject
         : _combined.OldestRead is { } oldest
             ? UiText.Get("Dashboard_AllSessionsFreshness",
                 "Active sessions: {0} · Networks: {1} · Endpoints: {2} · Oldest inventory read: {3}",
-                ActiveSessions, NetworkCountDisplay, EndpointCountDisplay, oldest.ToLocalTime().ToString("g"))
+                ActiveSessions, NetworkCountDisplay, EndpointCountDisplay, UiText.FormatLocalTime(oldest, "g"))
             : UiText.Get("Dashboard_AllSessionsCount", "Active sessions: {0} · Networks: {1} · Endpoints: {2}",
                 ActiveSessions, NetworkCountDisplay, EndpointCountDisplay);
     public string InventoryWarning => string.Join(Environment.NewLine, new[]
@@ -237,7 +237,7 @@ public partial class DashboardViewModel : ObservableObject
     private string StatsErrorText => _statsError is null ? string.Empty : WslcSessionInventoryErrors.Describe(_statsError);
 
     public string StatsFreshness => _hasStatsSample && _lastStatsAt is { } time
-        ? UiText.Get("Dashboard_StatsFreshness", "Statistics updated: {0}", time.ToLocalTime().ToString("T"))
+        ? UiText.Get("Dashboard_StatsFreshness", "Statistics updated: {0}", UiText.FormatLocalTime(time, "T"))
         : string.Empty;
 
     public string EmptyStatsMessage => !CountsAvailable || !ContainerInventoryComplete

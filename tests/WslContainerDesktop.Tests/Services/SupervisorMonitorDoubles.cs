@@ -51,7 +51,11 @@ public sealed class StatusMonitor
     public void SuppressExitNotification(string id) { }
     /// <summary>Represents the container inventory snapshot that supervisor tests want the monitor to publish.</summary>
     public sealed record StatusSnapshot(IReadOnlyList<ContainerInfo> Containers,
-        WslContainerDesktop.Tray.EngineHealth Health = WslContainerDesktop.Tray.EngineHealth.Healthy);
+        WslContainerDesktop.Tray.EngineHealth Health = WslContainerDesktop.Tray.EngineHealth.Healthy)
+    {
+        public static implicit operator EngineStatusSnapshot(StatusSnapshot snapshot) =>
+            new() { Containers = snapshot.Containers, Health = snapshot.Health };
+    }
 }
 
 public sealed class EngineStatusSnapshot

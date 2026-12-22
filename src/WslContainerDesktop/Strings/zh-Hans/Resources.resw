@@ -218,7 +218,7 @@
     <value>显示通知</value>
   </data>
   <data name="Settings_Notify_Master_Help.Text" xml:space="preserve">
-    <value>Toast 通知的总开关。关闭后静音所有通知。</value>
+    <value>弹出通知的总开关。关闭后静音所有通知。</value>
   </data>
   <data name="Settings_Notify_Image_Label.Text" xml:space="preserve">
     <value>镜像拉取与构建</value>
@@ -3936,16 +3936,25 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>操作</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_008.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_009.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
+  </data>
+  <data name="Resource_Endpoints_Https.Content" xml:space="preserve">
+    <value>HTTPS</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>在浏览器中使用 HTTPS 打开</value>
+  </data>
+  <data name="Resource_Endpoints_Https.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>在浏览器中使用 HTTPS 打开</value>
   </data>
   <data name="Resource_Endpoints_010.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>复制地址</value>
@@ -3963,16 +3972,16 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>地址</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_014.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_015.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>在浏览器中打开</value>
+    <value>在浏览器中使用 HTTP 打开</value>
   </data>
   <data name="Resource_Endpoints_016.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>复制地址</value>
@@ -11065,6 +11074,7 @@ License: {2} — {3}
   <data name="Automation_EngineUnavailable" xml:space="preserve"><value>引擎或其设置不可用。</value></data>
   <data name="Deployment_NoAvailableName" xml:space="preserve"><value>找不到可用的部署名称。未启动任何内容。</value></data>
   <data name="Deployment_ProjectNameTaken" xml:space="preserve"><value>已有保存的 Compose 项目使用此名称。请重新检查部署。</value></data>
+  <data name="Deployment_NoAvailablePort" xml:space="preserve"><value>找不到可用的主机端口。未启动任何内容。</value></data>
   <data name="Deployment_ProjectMissing" xml:space="preserve"><value>在保存的项目中找不到已部署的项目。请刷新后重试。</value></data>
   <data name="Deployment_ProjectChanged" xml:space="preserve"><value>移除期间保存的项目发生了变化。其定义已保留；请刷新后重试。</value></data>
   <data name="Deployment_OllamaIdentityMissing" xml:space="preserve"><value>无法识别新建的 Ollama 容器，未下载模型。</value></data>
@@ -11793,6 +11803,7 @@ License: {2} — {3}
   <data name="Activity_Refresh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>刷新所有活动会话的活动记录</value></data>
   <data name="Activity_EventSession" xml:space="preserve"><value>会话：{0}</value></data>
   <data name="Activity_ReadFailed" xml:space="preserve"><value>无法刷新活动记录：{0}</value></data>
+  <data name="Activity_ClearFailed" xml:space="preserve"><value>无法清除活动记录。历史记录未更改；请检查存储访问权限并重试。</value></data>
   <data name="Activity_EventQueryFailed" xml:space="preserve"><value>WSLC 事件查询失败（退出代码 {0}）。</value></data>
   <data name="Activity_PollStopped" xml:space="preserve"><value>活动记录更新已停止：{0}。请选择“刷新”重试。</value></data>
   <data name="Activity_LoadingSessions" xml:space="preserve"><value>正在加载活动会话的活动记录…</value></data>
@@ -12015,6 +12026,7 @@ License: {2} — {3}
   <data name="Shell_SessionCounts" xml:space="preserve"><value>{0}/{1} 个容器正在运行</value></data>
   <data name="Shell_SessionCountsUnknown" xml:space="preserve"><value>容器数量不可用</value></data>
   <data name="Shell_SessionChecked" xml:space="preserve"><value>上次检查：{0}</value></data>
+  <data name="Shell_NavigationToggle" xml:space="preserve"><value>切换导航菜单</value></data>
   <data name="Shell_SessionNeverChecked" xml:space="preserve"><value>无近期观测记录</value></data>
   <data name="Shell_SessionDetail" xml:space="preserve"><value>{0} · {1}
 {2} · {3}</value></data>

@@ -43,6 +43,9 @@ where the signed MSIX and installation steps live.
 ### Fixed
 
 - Copying an endpoint address now retains its explicit host port, including port 80.
+
+- Switching the app language now updates activity and session freshness times and the title-bar navigation button's accessible name and tooltip; the Chinese notification help no longer contains untranslated wording.
+
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 
@@ -51,11 +54,17 @@ where the signed MSIX and installation steps live.
   supports actorless prune events, and preserves distinct nanosecond timestamps on replay. Live
   and historical events use WSLC JSON so multiline commands cannot become separate Activity rows.
   Replay replaces matching rows saved at rounded timestamps by older versions instead of duplicating them.
+- Clearing Activity keeps cleared entries from returning after restart, including known entries with
+  engine timestamps ahead of the Windows clock. If the app cannot save the clear marker, it leaves
+  the timeline intact and displays an error. A damaged marker does not discard valid history.
 - Image builds reject `-` as the build context with guidance to enter a folder path,
   rather than waiting for standard input that the app cannot provide.
+- HTTPS-only services can now be opened directly from Endpoints, including on nonstandard ports;
+  the existing Open action still uses HTTP.
 - Invalid CPU limits from Run options and Compose imports are rejected before container creation
   with guidance in English and Simplified Chinese. Valid fractional limits are passed to WSLC
   unchanged, including values at its nanoCPU boundary.
+- Activity search and category filters now respect the paused timeline; new events appear on resume.
 
 ## [2.5.0] — 2026-12-01
 

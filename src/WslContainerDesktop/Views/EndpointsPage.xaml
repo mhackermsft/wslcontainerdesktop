@@ -77,7 +77,7 @@
                         <ColumnDefinition Width="85" />
                         <ColumnDefinition Width="100" />
                         <ColumnDefinition Width="1.4*" MinWidth="120" />
-                        <ColumnDefinition Width="100" />
+                        <ColumnDefinition Width="160" />
                     </Grid.ColumnDefinitions>
                     <controls:ResourceSortHeader Grid.Column="0" State="{x:Bind ViewModel.Grid}" SortKey="session"><controls:ResourceSortHeader.Header><TextBlock x:Uid="ResourceSessionColumn" i18n:Localization.Uid="ResourceSessionColumn" Style="{ThemeResource CaptionTextBlockStyle}" /></controls:ResourceSortHeader.Header></controls:ResourceSortHeader>
                     <controls:ResourceSortHeader Grid.Column="1" State="{x:Bind ViewModel.Grid}" SortKey="container"><controls:ResourceSortHeader.Header><TextBlock x:Uid="Resource_Endpoints_003" i18n:Localization.Uid="Resource_Endpoints_003" Style="{ThemeResource CaptionTextBlockStyle}" /></controls:ResourceSortHeader.Header></controls:ResourceSortHeader>
@@ -120,7 +120,7 @@
                                             <ColumnDefinition Width="85" />
                                             <ColumnDefinition Width="100" />
                                             <ColumnDefinition Width="1.4*" MinWidth="120" />
-                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="160" />
                                         </Grid.ColumnDefinitions>
 
                                         <TextBlock Grid.Column="0" VerticalAlignment="Center"
@@ -181,6 +181,8 @@
                                                 IsEnabled="{x:Bind IsHttp}">
                                                 <FontIcon FontSize="14" Glyph="&#xE774;" />
                                             </Button>
+                                            <Button x:Uid="Resource_Endpoints_Https" i18n:Localization.Uid="Resource_Endpoints_Https"
+                                                Padding="7,5" Click="OpenHttps_Click" IsEnabled="{x:Bind IsHttp}" />
                                             <Button x:Uid="Resource_Endpoints_010" i18n:Localization.Uid="Resource_Endpoints_010"
                                                 Padding="7,5"
 
@@ -221,6 +223,8 @@
                                             <Button x:Uid="Resource_Endpoints_015" i18n:Localization.Uid="Resource_Endpoints_015" Padding="7,5" Click="Open_Click" IsEnabled="{x:Bind IsHttp}" >
                                                 <FontIcon FontSize="14" Glyph="&#xE774;" />
                                             </Button>
+                                            <Button x:Uid="Resource_Endpoints_Https" i18n:Localization.Uid="Resource_Endpoints_Https"
+                                                Padding="7,5" Click="OpenHttps_Click" IsEnabled="{x:Bind IsHttp}" />
                                             <Button x:Uid="Resource_Endpoints_016" i18n:Localization.Uid="Resource_Endpoints_016" Padding="7,5" Click="Copy_Click" IsEnabled="{x:Bind CanCopyAddress}" >
                                                 <FontIcon FontSize="14" Glyph="&#xE8C8;" />
                                             </Button>

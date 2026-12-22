@@ -213,7 +213,7 @@ public sealed partial class CombinedSessionViewModel : ObservableObject, IDispos
         var oldest = _loaded.Where(item => selected.Contains(item.Session) && item.ObservedAt is not null)
             .Select(item => item.ObservedAt!.Value).OrderBy(value => value).FirstOrDefault();
         return oldest == default ? summary : UiText.Get("CombinedSession_OldestRead",
-            "{0}\nOldest read: {1}", summary, oldest.ToLocalTime().ToString("g"));
+            "{0}\nOldest read: {1}", summary, UiText.FormatLocalTime(oldest, "g"));
     }
 
     /// <summary>Localized warning when a selected inventory or its endpoint metadata is incomplete.</summary>

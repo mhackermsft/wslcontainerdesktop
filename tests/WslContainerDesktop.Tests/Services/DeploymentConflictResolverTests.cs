@@ -99,6 +99,100 @@ public class DeploymentConflictResolverTests
         Assert.Contains("1434", adjustment.Summary);
     }
 
+    [Fact]
+    public async Task TcpAndUdpCanShareAHostPort()
+    {
+        var options = new RunContainerOptions { Image = "img", PortMappings = { "1053:53/tcp", "1053:53/udp" } };
+
+        var adjustment = await Resolver().ResolveAsync(options);
+
+        Assert.False(adjustment.Adjusted);
+        Assert.Equal(["1053:53/tcp", "1053:53/udp"], options.PortMappings);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", 6, "127.0.0.1:1053:53/tcp", "127.0.0.1:1054:53/tcp")]
+    [InlineData("0:0:0:0:0:0:0:0", 6, "[::1]:1053:53/tcp", "[::1]:1054:53/tcp")]
+    [InlineData("127.0.0.1", 17, "127.0.0.1:1053:53/tcp", "127.0.0.1:1053:53/tcp")]
+    [InlineData("127.0.0.2", 6, "127.0.0.1:1053:53/tcp", "127.0.0.1:1053:53/tcp")]
+    [InlineData("127.0.0.1", 0, "127.0.0.1:1053:53/udp", "127.0.0.1:1054:53/udp")]
+    public async Task InventoryConflictsDependOnProtocolAndAddress(string address, int protocol, string mapping, string expected)
+    {
+        var existing = Existing("other");
+        existing.Ports.Add(new PortMapping { HostPort = 1053, ContainerPort = 53, BindingAddress = address, Protocol = protocol });
+        var options = new RunContainerOptions { Image = "img", PortMappings = { mapping } };
+
+        await Resolver(existing).ResolveAsync(options);
+
+        Assert.Equal([expected], options.PortMappings);
+    }
+
+    [Fact]
+    public async Task ComposeServicesCanShareAHostPortAcrossProtocols()
+    {
+        var project = OpenWebUiLikeProject();
+        project.Services[0].Options.PortMappings.Clear();
+        project.Services[0].Options.PortMappings.Add("1053:53/tcp");
+        project.Services.Add(new ComposeService
+        {
+            Name = "dns",
+            Options = new RunContainerOptions { Image = "img", PortMappings = { "1053:53/udp" } },
+        });
+
+        var adjustment = await ProjectResolver().ResolveProjectAsync(project);
+
+        Assert.False(adjustment.Adjusted);
+        Assert.Equal(["1053:53/udp"], project.Services[1].Options.PortMappings);
+    }
+
+    [Fact]
+    public async Task SameProtocolWildcardConflictsWithinADeployment()
+    {
+        var options = new RunContainerOptions
+        {
+            Image = "img",
+            PortMappings = { "[0:0:0:0:0:0:0:0]:1053:53/udp", "[::1]:1053:53/udp" },
+        };
+
+        await Resolver().ResolveAsync(options);
+
+        Assert.Equal(["[0:0:0:0:0:0:0:0]:1053:53/udp", "[::1]:1054:53/udp"], options.PortMappings);
+    }
+
+    [Fact]
+    public async Task RemappingSkipsOnlyOverlappingBindingsOfTheSameProtocol()
+    {
+        var existing = Existing("other");
+        existing.Ports.AddRange([
+            new PortMapping { HostPort = 1053, Protocol = 6 },
+            new PortMapping { HostPort = 1054, Protocol = 17 },
+        ]);
+        var options = new RunContainerOptions { Image = "img", PortMappings = { "1053:53/tcp" } };
+
+        await Resolver(existing).ResolveAsync(options);
+
+        Assert.Equal(["1054:53/tcp"], options.PortMappings);
+    }
+
+    [Fact]
+    public async Task EphemeralHostPortsAreNotClaimed()
+    {
+        var options = new RunContainerOptions { Image = "img", PortMappings = { "0:53/tcp", "0:54/tcp" } };
+
+        var adjustment = await Resolver().ResolveAsync(options);
+
+        Assert.False(adjustment.Adjusted);
+        Assert.Equal(["0:53/tcp", "0:54/tcp"], options.PortMappings);
+    }
+
+    [Fact]
+    public async Task NoAvailablePortFailsInsteadOfLeavingAConflict()
+    {
+        var options = new RunContainerOptions { Image = "img", PortMappings = { "65535:53/tcp" } };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Resolver(Existing("other", 65535)).ResolveAsync(options));
+    }
+
     [Theory]
     [InlineData("127.0.0.1:8080:80", "127.0.0.1:8081:80")]
     [InlineData("8080:80/tcp", "8081:80/tcp")]
