@@ -36,6 +36,9 @@ public sealed record DeploymentAdjustment(
 
     internal IReadOnlyList<DeploymentAdjustmentNote>? DisplayNotes { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal IReadOnlySet<string> GeneratedVolumes { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>Localized summary for the UI, retaining names and ports as supplied.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string DisplaySummary => FormatDisplaySummary(alreadyDeployed: true);
@@ -192,28 +195,69 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
 
         var notes = new List<DeploymentAdjustmentNote>();
         var originalName = options.Name;
+        var resolved = options.Clone();
         var suffix = 0;
 
-        if (!string.IsNullOrWhiteSpace(options.Name) && takenNames.Contains(Normalize(options.Name)))
+        if (!string.IsNullOrWhiteSpace(resolved.Name) && takenNames.Contains(Normalize(resolved.Name)))
         {
-            suffix = NextFreeSuffix(options.Name!, takenNames);
-            var renamed = $"{options.Name}-{suffix}";
+            suffix = NextFreeSuffix(resolved.Name!, takenNames);
+            var renamed = $"{resolved.Name}-{suffix}";
             notes.Add(new("Deployment_ContainerNameInUse", "named \"{0}\" because \"{1}\" is in use",
-                "The container name is \"{0}\" because \"{1}\" is in use.", renamed, options.Name));
-            options.Name = renamed;
+                "The container name is \"{0}\" because \"{1}\" is in use.", renamed, resolved.Name));
+            resolved.Name = renamed;
         }
 
-        RemapPorts(options, takenPorts, notes);
+        RemapPorts(resolved, takenPorts, notes);
 
-        // Only a renamed deployment gets its own volumes. Deploying under the original name means
-        // nothing clashed, and reusing that name's data is the expected behaviour.
-        if (suffix > 0)
+        var generated = new HashSet<string>(StringComparer.Ordinal);
+        var sources = NamedVolumeSources(resolved).ToHashSet(StringComparer.Ordinal);
+        if (suffix > 0 && sources.Count > 0)
         {
-            RenameNamedVolumes(options, suffix, notes);
+            var existing = await ListVolumeNamesAsync(ct).ConfigureAwait(false);
+            existing.UnionWith(sources);
+            RenameNamedVolumes(resolved, suffix, existing, generated, notes);
         }
 
-        return Adjustment(originalName, options.Name, notes);
+        options.Name = resolved.Name;
+        options.Volumes.Clear();
+        options.Volumes.AddRange(resolved.Volumes);
+        options.Mounts.Clear();
+        options.Mounts.AddRange(resolved.Mounts);
+        options.PortMappings.Clear();
+        options.PortMappings.AddRange(resolved.PortMappings);
+        return Adjustment(originalName, options.Name, notes) with { GeneratedVolumes = generated };
     }
+
+    /// <summary>Rechecks generated storage immediately before running the approved deployment.</summary>
+    internal async Task<CommandResult> RunResolvedAsync(
+        RunContainerOptions options, DeploymentAdjustment adjustment, CancellationToken ct = default)
+    {
+        if (adjustment.GeneratedVolumes.Count > 0)
+        {
+            HashSet<string> existing;
+            try
+            {
+                existing = await ListVolumeNamesAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException
+                or IOException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
+            {
+                throw StorageReviewRequired(ex);
+            }
+
+            if (adjustment.GeneratedVolumes.Overlaps(existing))
+                throw StorageReviewRequired();
+        }
+        return await wslc.RunContainerAsync(options, ct).ConfigureAwait(false);
+    }
+
+    private static InvalidOperationException StorageReviewRequired(Exception? inner = null) => new(UiText.Get(
+        "Deployment_StorageReviewRequired",
+        "The deployment's named storage changed or could not be verified. Nothing was started. Review the deployment again."),
+        inner);
+
+    private async Task<HashSet<string>> ListVolumeNamesAsync(CancellationToken ct) =>
+        (await wslc.ListVolumesAsync(ct).ConfigureAwait(false)).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
 
     private static DeploymentAdjustment Adjustment(string? originalName, string? name, List<DeploymentAdjustmentNote> notes) =>
         new(originalName, name, notes.Select(note => note.EnglishText).ToArray()) { DisplayNotes = notes.ToArray() };
@@ -247,24 +291,38 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
         }
     }
 
-    private static void RenameNamedVolumes(RunContainerOptions options, int suffix, List<DeploymentAdjustmentNote> notes)
+    private static void RenameNamedVolumes(RunContainerOptions options, int suffix, HashSet<string> taken,
+        HashSet<string> generated, List<DeploymentAdjustmentNote> notes)
     {
         var renamed = new List<string>();
+        var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
+        string Replacement(string source)
+        {
+            if (replacements.TryGetValue(source, out var existing)) return existing;
+            for (var i = suffix; i < MaxAttempts; i++)
+            {
+                var candidate = $"{source}-{i}";
+                if (!taken.Add(candidate)) continue;
+                replacements.Add(source, candidate);
+                generated.Add(candidate);
+                renamed.Add(candidate);
+                return candidate;
+            }
+            throw new InvalidOperationException(UiText.Get("Deployment_NoAvailableVolume",
+                "No available volume name could be found. Nothing was started."));
+        }
         for (var i = 0; i < options.Volumes.Count; i++)
         {
-            var spec = options.Volumes[i];
+            var spec = options.Volumes[i].Trim();
             var separator = SourceSeparator(spec);
-            if (separator < 0)
+            var source = NamedVolumeSource(spec);
+            if (separator < 0 || source is null)
                 continue;
-
-            var source = spec[..separator];
-            if (!IsNamedVolume(source))
-                continue;
-
-            var newSource = $"{source}-{suffix}";
-            options.Volumes[i] = newSource + spec[separator..];
-            renamed.Add(newSource);
+            options.Volumes[i] = Replacement(source) + spec[separator..];
         }
+        foreach (var mount in options.Mounts)
+            if (mount.Type.Equals("volume", StringComparison.OrdinalIgnoreCase) && ContainerMount.IsVolumeIdentifier(mount.Source))
+                mount.Source = Replacement(mount.Source!);
 
         if (renamed.Count > 0)
         {
@@ -373,25 +431,19 @@ public sealed class DeploymentConflictResolver(IWslcService wslc)
     }
 
     /// <summary>Index of the colon separating a mount's source from its target, or -1.</summary>
-    private static int SourceSeparator(string spec)
+    private static int SourceSeparator(string spec) => spec.LastIndexOf(":/", StringComparison.Ordinal);
+
+    private static string? NamedVolumeSource(string spec)
     {
-        if (string.IsNullOrWhiteSpace(spec))
-            return -1;
-        // Skip a Windows drive letter so "C:\data:/data" is not split at the drive colon.
-        var start = spec.Length > 1 && spec[1] == ':' && char.IsLetter(spec[0]) ? 2 : 0;
-        var index = spec.IndexOf(':', start);
-        return index <= 0 ? -1 : index;
+        spec = spec.Trim();
+        var separator = SourceSeparator(spec);
+        if (separator <= 0) return null;
+        var source = spec[..separator];
+        return ContainerMount.IsVolumeIdentifier(source) ? source : null;
     }
 
-    /// <summary>
-    /// A named volume is a bare identifier. Anything rooted, drive-qualified or dot-relative is a
-    /// host path the user chose deliberately.
-    /// </summary>
-    private static bool IsNamedVolume(string source) =>
-        !string.IsNullOrWhiteSpace(source)
-        && !source.StartsWith('/')
-        && !source.StartsWith('.')
-        && !source.StartsWith('~')
-        && !source.Contains('\\', StringComparison.Ordinal)
-        && !(source.Length > 1 && source[1] == ':');
+    private static IEnumerable<string> NamedVolumeSources(RunContainerOptions options) =>
+        options.Volumes.Select(NamedVolumeSource).OfType<string>()
+            .Concat(options.Mounts.Where(m => m.Type.Equals("volume", StringComparison.OrdinalIgnoreCase)
+                && ContainerMount.IsVolumeIdentifier(m.Source)).Select(m => m.Source!));
 }

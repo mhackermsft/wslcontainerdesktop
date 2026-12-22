@@ -11076,6 +11076,10 @@ License: {2} — {3}
   <data name="Automation_ObservationTimedOut" xml:space="preserve"><value>会话监测超时。自动操作正在等待最新状态。</value></data>
   <data name="Automation_EngineUnavailable" xml:space="preserve"><value>引擎或其设置不可用。</value></data>
   <data name="Deployment_NoAvailableName" xml:space="preserve"><value>找不到可用的部署名称。未启动任何内容。</value></data>
+  <data name="Deployment_NoAvailableVolume" xml:space="preserve"><value>找不到可用的数据卷名称。未启动任何内容。</value></data>
+  <data name="Deployment_StorageReviewRequired" xml:space="preserve"><value>此部署使用的命名数据卷已发生更改或无法验证。未启动任何内容。请重新检查部署。</value></data>
+  <data name="Deployment_ReviewMessage" xml:space="preserve"><value>使用这些更改以“{0}”启动吗？&#10;&#10;{1}&#10;&#10;绑定挂载和其他未更改的存储仍可能被共享。</value></data>
+  <data name="Deployment_ReviewTitle" xml:space="preserve"><value>检查对 {0} 的更改</value></data>
   <data name="Deployment_ProjectNameTaken" xml:space="preserve"><value>已有保存的 Compose 项目使用此名称。请重新检查部署。</value></data>
   <data name="Deployment_NoAvailablePort" xml:space="preserve"><value>找不到可用的主机端口。未启动任何内容。</value></data>
   <data name="Deployment_ProjectMissing" xml:space="preserve"><value>在保存的项目中找不到已部署的项目。请刷新后重试。</value></data>

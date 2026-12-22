@@ -886,14 +886,15 @@ public partial class TemplatesViewModel : ObservableObject
         // A repeat launch used to offer to replace the existing container, which removed a running
         // deployment to make room. Deploying something new must never cost the user what is already
         // running, so the repeat moves onto a free name, free ports and its own named volumes.
-        var adjustment = await new DeploymentConflictResolver(client).ResolveAsync(options);
+        var resolver = new DeploymentConflictResolver(client);
+        var adjustment = await resolver.ResolveAsync(options);
         if (adjustment.Adjusted)
         {
             var display = TemplateStatusMessage.CaptureTemplate(template);
             var deploymentName = options.Name;
             var again = await _dialogs.ShowLocalizedConfirmAsync(() => (
-                UiText.Get("Workload_Text_0_is_already_deployed_314a85", "{0} is already deployed", display.Name),
-                UiText.Get("Workload_Text_Launch_another_one_It_runs_alongside_a9e08c", "Launch another one? It runs alongside the existing deployment as \"{0}\", with its own ports and its own data volumes, so neither can affect the other's data.\n\n{1}\n\nTo replace the existing deployment instead, remove it first.", deploymentName, adjustment.DisplayPlan),
+                UiText.Get("Deployment_ReviewTitle", "Review changes to {0}", display.Name),
+                UiText.Get("Deployment_ReviewMessage", "Launch as \"{0}\" with these changes?\n\n{1}\n\nBind mounts and other unchanged storage may still be shared.", deploymentName, adjustment.DisplayPlan),
                 UiText.Get("Workload_Text_Launch_another_c189f3", "Launch another"),
                 UiText.Get("Workload_Text_Cancel_19766e", "Cancel")));
             if (!again)
@@ -915,7 +916,7 @@ public partial class TemplatesViewModel : ObservableObject
                 verifyTarget: token => _sessionSelection.VerifyAsync(destination, token));
             await _sessionSelection.VerifyAsync(destination);
 
-            var result = await client.RunContainerAsync(options);
+            var result = await resolver.RunResolvedAsync(options, adjustment);
             if (!result.Success)
             {
                 await _dialogs.ShowMessageAsync(UiText.Get("Workload_Text_Launch_failed_1755d5", "Launch failed"), result.ErrorText);

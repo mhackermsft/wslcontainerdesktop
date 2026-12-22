@@ -38,9 +38,12 @@ public class DeploymentConflictResolverTests
 
     private static DeploymentConflictResolver Resolver(params ContainerInfo[] inventory) =>
         new(NetworkTestProxy.Create<IWslcService>((method, _) =>
-            method.Name == nameof(IWslcService.ListContainersAsync)
-                ? Task.FromResult<IReadOnlyList<ContainerInfo>>(inventory)
-                : throw new InvalidOperationException($"Unexpected engine call: {method.Name}")));
+            method.Name switch
+            {
+                nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>(inventory),
+                nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>([]),
+                _ => throw new InvalidOperationException($"Unexpected engine call: {method.Name}"),
+            }));
 
     [Fact]
     public async Task AFreshNameAndPortAreLeftExactlyAsRequested()
@@ -234,6 +237,124 @@ public class DeploymentConflictResolverTests
 
         Assert.Equal(["sqlserver-data-2:/var/opt/mssql"], options.Volumes);
         Assert.Contains("own volume", adjustment.Summary);
+    }
+
+    [Fact]
+    public async Task RenamedDeploymentSkipsAnExistingUnattachedVolume()
+    {
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("db")]),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>([new() { Name = "db-data-2" }]),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var options = new RunContainerOptions { Image = "img", Name = "db", Volumes = { "db-data:/data" } };
+
+        await resolver.ResolveAsync(options);
+
+        Assert.Equal(["db-data-3:/data"], options.Volumes);
+    }
+
+    [Fact]
+    public async Task RepeatedSourcesShareOneFreshVolumeAndBindMountsStayUnchanged()
+    {
+        var options = new RunContainerOptions
+        {
+            Image = "img", Name = "db", Volumes = { "data:/one", "data:/two:ro", "data-2:/three", "/srv/data:/bind" },
+            Mounts =
+            {
+                new() { Type = "volume", Source = "data", Target = "/four" },
+                new() { Type = "bind", Source = "/srv/data", Target = "/five" },
+            },
+        };
+        await Resolver(Existing("db")).ResolveAsync(options);
+        Assert.Equal(["data-3:/one", "data-3:/two:ro", "data-2-2:/three", "/srv/data:/bind"], options.Volumes);
+        Assert.Equal("data-3", options.Mounts[0].Source);
+        Assert.Equal("/srv/data", options.Mounts[1].Source);
+    }
+
+    [Fact]
+    public async Task VolumeInventoryFailureDoesNotChangeOptions()
+    {
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("db", 8080)]),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromException<IReadOnlyList<VolumeInfo>>(new InvalidOperationException("engine down")),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var options = new RunContainerOptions { Image = "img", Name = "db", Volumes = { "data:/data" }, PortMappings = { "8080:80" } };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.ResolveAsync(options));
+        Assert.Equal("db", options.Name);
+        Assert.Equal(["data:/data"], options.Volumes);
+        Assert.Equal(["8080:80"], options.PortMappings);
+    }
+
+    [Fact]
+    public async Task ExhaustingVolumeCandidatesDoesNotChangeOptions()
+    {
+        var volumes = Enumerable.Range(2, 198).Select(i => new VolumeInfo { Name = $"data-{i}" }).ToArray();
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("db")]),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>(volumes),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var options = new RunContainerOptions { Image = "img", Name = "db", Volumes = { "data:/data" } };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.ResolveAsync(options));
+        Assert.Equal("db", options.Name);
+        Assert.Equal(["data:/data"], options.Volumes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedOrUnavailableVolumeInventoryStopsTheApprovedRun(bool unavailable)
+    {
+        var reads = 0;
+        var ran = false;
+        var inventoryError = new InvalidOperationException("engine down");
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, _) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("db")]),
+            nameof(IWslcService.ListVolumesAsync) => ++reads == 1
+                ? Task.FromResult<IReadOnlyList<VolumeInfo>>([])
+                : unavailable ? Task.FromException<IReadOnlyList<VolumeInfo>>(inventoryError)
+                : Task.FromResult<IReadOnlyList<VolumeInfo>>([new() { Name = "data-2" }]),
+            nameof(IWslcService.RunContainerAsync) => Run(),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        Task<CommandResult> Run() { ran = true; throw new InvalidOperationException("unexpected run"); }
+        var options = new RunContainerOptions { Image = "img", Name = "db", Volumes = { "data:/data" } };
+        var adjustment = await resolver.ResolveAsync(options);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.RunResolvedAsync(options, adjustment));
+        Assert.Equal(UiText.Get("Deployment_StorageReviewRequired",
+            "The deployment's named storage changed or could not be verified. Nothing was started. Review the deployment again."),
+            error.Message);
+        Assert.Same(unavailable ? inventoryError : null, error.InnerException);
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task CancelledVolumeRecheckDoesNotRunOrTurnCancellationIntoAReviewError()
+    {
+        using var cts = new CancellationTokenSource();
+        var reads = 0;
+        var resolver = new DeploymentConflictResolver(NetworkTestProxy.Create<IWslcService>((method, args) => method.Name switch
+        {
+            nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>([Existing("db")]),
+            nameof(IWslcService.ListVolumesAsync) => ++reads == 1
+                ? Task.FromResult<IReadOnlyList<VolumeInfo>>([])
+                : Task.FromCanceled<IReadOnlyList<VolumeInfo>>((CancellationToken)args[0]!),
+            _ => throw new InvalidOperationException(method.Name),
+        }));
+        var options = new RunContainerOptions { Image = "img", Name = "db", Volumes = { "data:/data" } };
+        var adjustment = await resolver.ResolveAsync(options);
+        cts.Cancel();
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => resolver.RunResolvedAsync(options, adjustment, cts.Token));
+        Assert.Equal(cts.Token, error.CancellationToken);
     }
 
     /// <summary>A host path is the user's explicit decision about where data lives.</summary>
