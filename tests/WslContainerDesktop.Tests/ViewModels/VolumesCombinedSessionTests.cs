@@ -44,6 +44,7 @@ public sealed class VolumesCombinedSessionTests
         var context = new WslcSessionContext();
         context.Select(first.Name);
         var calls = new List<string>();
+        var capabilityReads = new List<string>();
         var verification = 0;
         var dialogs = new DialogService();
         dialogs.DismissMessage.SetResult();
@@ -69,6 +70,12 @@ public sealed class VolumesCombinedSessionTests
                 case nameof(IWslcService.ListNetworksAsync): return Task.FromResult<IReadOnlyList<NetworkInfo>>([]);
                 case nameof(IWslcService.ListContainersAsync): return Task.FromResult<IReadOnlyList<ContainerInfo>>([]);
                 case nameof(IWslcService.ListImagesAsync): return Task.FromResult<IReadOnlyList<ImageInfo>>([]);
+                case nameof(IWslcService.GetCapabilitiesAsync):
+                    capabilityReads.Add(session.Name);
+                    return Task.FromResult(new WslcCapabilities("engine", "3.1.0", new Dictionary<WslcFeature, WslcCapability>
+                    {
+                        [WslcFeature.NetworkCreateIpv6] = new(WslcCapabilitySupport.Supported),
+                    }));
                 case nameof(IWslcService.CreateVolumeAsync):
                 case nameof(IWslcService.CreateNetworkAsync):
                 case nameof(IWslcService.PruneVolumesAsync):
@@ -83,7 +90,7 @@ public sealed class VolumesCombinedSessionTests
         using var inventory = new CombinedSessionViewModel(reader, NullLogger<CombinedSessionViewModel>.Instance, context);
         var actions = new WslcSessionResourceActions(discovery, context, (session, _, _) => Client(session),
             () => "engine", () => "default", () => { });
-        var selector = NetworkTestProxy.Create<IWslcSessionSelectionService>((method, _) => method.Name switch
+        var selector = NetworkTestProxy.Create<IWslcSessionSelectionService>((method, args) => method.Name switch
         {
             nameof(IWslcSessionSelectionService.ChooseAsync) or nameof(IWslcSessionSelectionService.ChooseForLaterAsync) or
             nameof(IWslcSessionSelectionService.ChooseActiveAsync) =>
@@ -91,7 +98,8 @@ public sealed class VolumesCombinedSessionTests
             nameof(IWslcSessionSelectionService.VerifyAsync) => changed && ++verification > 1
                 ? Task.FromException(new InvalidOperationException("Session changed"))
                 : Task.CompletedTask,
-            nameof(IWslcSessionSelectionService.CreateClient) => Client(second),
+            nameof(IWslcSessionSelectionService.CreateClient) =>
+                Client(Assert.IsType<WslcSessionInfo>(Assert.IsType<WslcSessionSelection>(args[0]).Generation)),
             _ => throw new InvalidOperationException(method.Name),
         });
         var volumes = new VolumesViewModel(discovery, dialogs, NullLogger<VolumesViewModel>.Instance,
@@ -104,6 +112,7 @@ public sealed class VolumesCombinedSessionTests
         else if (prune) await volumes.PruneCommand.ExecuteAsync(null);
         else await volumes.CreateCommand.ExecuteAsync(null);
 
+        Assert.Equal(network && !prune ? ["second"] : Array.Empty<string>(), capabilityReads);
         if (changed) Assert.Empty(calls);
         else Assert.Equal($"second:{(network ? prune ? nameof(IWslcService.PruneNetworksAsync) : nameof(IWslcService.CreateNetworkAsync)
             : prune ? nameof(IWslcService.PruneVolumesAsync) : nameof(IWslcService.CreateVolumeAsync))}", Assert.Single(calls));
