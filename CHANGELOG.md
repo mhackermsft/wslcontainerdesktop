@@ -46,6 +46,10 @@ where the signed MSIX and installation steps live.
 
 - Switching the app language now updates activity and session freshness times and the title-bar navigation button's accessible name and tooltip; the Chinese notification help no longer contains untranslated wording.
 
+- Compose shutdown durations with decimal points now import consistently across Windows
+  regional formats. Invalid or out-of-range durations are reported instead of silently
+  selecting a different timeout.
+
 - Container lifecycle actions are now bounded and cannot wait indefinitely or for hidden console
   input. Repeated forced removal is idempotent, and stop/start races wait safely in the app.
 

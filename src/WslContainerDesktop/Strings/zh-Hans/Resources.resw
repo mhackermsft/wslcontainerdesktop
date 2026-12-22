@@ -9428,6 +9428,9 @@ License: {2} — {3}
   <data name="Compose_ConfigSourceInvalid" xml:space="preserve">
     <value>应提供文本 content 源，且不能同时指定 file 或 external</value>
   </data>
+  <data name="Compose_StopGracePeriodInvalid" xml:space="preserve">
+    <value>服务“{0}”：stop_grace_period 必须为非负时长（例如 1.5s 或 2500ms），且不得超过 2147483647 秒。请使用英文句点作为小数点，并避免使用过多的小数位。</value>
+  </data>
   <data name="Root_Audit_Compose_Capability" xml:space="preserve">
     <value>（功能支持：{0}）</value>
   </data>

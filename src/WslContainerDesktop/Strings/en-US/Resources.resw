@@ -9428,6 +9428,9 @@ Model staging contacts the official Azure model registry and pinned Azure Blob c
   <data name="Compose_ConfigSourceInvalid" xml:space="preserve">
     <value>expected a text content source without file or external</value>
   </data>
+  <data name="Compose_StopGracePeriodInvalid" xml:space="preserve">
+    <value>Service '{0}': stop_grace_period must be a nonnegative duration (for example 1.5s or 2500ms) of at most 2147483647 seconds. Use a decimal point and avoid excessive fractional precision.</value>
+  </data>
   <data name="Root_Audit_Compose_Capability" xml:space="preserve">
     <value> (capability: {0})</value>
   </data>

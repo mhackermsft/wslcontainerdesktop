@@ -51,6 +51,20 @@ public sealed class ComposePreviewLocalizationTests : IDisposable
     }
 
     [Theory]
+    [InlineData("en-US")]
+    [InlineData("zh-Hans")]
+    public void ShutdownGracePeriodErrorUsesTheSelectedCatalog(string language)
+    {
+        ConfigureLanguage(language);
+        var catalog = language == "zh-Hans" ? _chinese : _english;
+        var error = Assert.Throws<ComposeConfigurationException>(() =>
+            ComposeImporter.ParseProject("services: {web: {image: fixture, stop_grace_period: '1,5s'}}"));
+
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, catalog["Compose_StopGracePeriodInvalid"], "web"),
+            error.Message);
+    }
+
+    [Theory]
     [InlineData("en-US", ComposeServiceAction.Create)]
     [InlineData("zh-Hans", ComposeServiceAction.Create)]
     [InlineData("en-US", ComposeServiceAction.Recreate)]
