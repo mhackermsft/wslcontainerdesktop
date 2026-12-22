@@ -11793,6 +11793,7 @@ Processes: {4}</value>
   <data name="Activity_Refresh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Refresh activity across active sessions</value></data>
   <data name="Activity_EventSession" xml:space="preserve"><value>Session: {0}</value></data>
   <data name="Activity_ReadFailed" xml:space="preserve"><value>Activity could not be refreshed: {0}</value></data>
+  <data name="Activity_ClearFailed" xml:space="preserve"><value>Activity could not be cleared. Your history is unchanged; check storage access and try again.</value></data>
   <data name="Activity_EventQueryFailed" xml:space="preserve"><value>WSLC event query failed (exit code {0}).</value></data>
   <data name="Activity_PollStopped" xml:space="preserve"><value>Activity updates stopped: {0}. Select Refresh to try again.</value></data>
   <data name="Activity_LoadingSessions" xml:space="preserve"><value>Loading activity from active sessions…</value></data>

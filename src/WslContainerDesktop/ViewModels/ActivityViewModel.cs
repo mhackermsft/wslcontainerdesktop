@@ -41,6 +41,7 @@ public partial class ActivityViewModel : ObservableObject
     private CancellationTokenSource? _polling;
     private IReadOnlyList<ActivitySessionResult>? _lastResults;
     private DateTimeOffset? _updatedAt;
+    private bool _clearFailed;
     private Exception? _readError;
     private string? _lastReadExecutable;
     private bool _batching;
@@ -65,7 +66,10 @@ public partial class ActivityViewModel : ObservableObject
         get
         {
             string status;
-            if (_pollStopped)
+            if (_clearFailed)
+                status = UiText.Get("Activity_ClearFailed",
+                    "Activity could not be cleared. Your history is unchanged; check storage access and try again.");
+            else if (_pollStopped)
                 status = UiText.Get("Activity_PollStopped",
                     "Activity updates stopped: {0}. Select Refresh to try again.",
                     _readError is null ? string.Empty : WslcSessionInventoryErrors.Describe(_readError));
@@ -296,7 +300,22 @@ public partial class ActivityViewModel : ObservableObject
 
     /// <summary>Command handler for clear actions triggered from the view.</summary>
     [RelayCommand]
-    private void Clear() => _log.Clear();
+    private void Clear()
+    {
+        try
+        {
+            _log.Clear();
+            _clearFailed = false;
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "Could not clear activity history.");
+            _clearFailed = true;
+        }
+        if (!_clearFailed && IsPaused && HasEvents)
+            Rebuild();
+        OnPropertyChanged(nameof(StatusMessage));
+    }
 
     /// <summary>Refreshes rebuild state for the view model.</summary>
     private void Rebuild()
