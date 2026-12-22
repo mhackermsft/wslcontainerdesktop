@@ -16,10 +16,12 @@ where the signed MSIX and installation steps live.
 
 - **Choose which Copilot CLI the GitHub Copilot provider uses.** Settings lists every Copilot CLI
   found (`COPILOT_CLI_PATH`, WinGet, npm, `PATH`, or one you browse to) with the version the app will
-  actually run, instead of always taking the first match on `PATH`. **Automatic** keeps the old behavior.
+  actually run, instead of always taking the first match on `PATH`. **Automatic** uses the first discovered CLI.
 - **Install compatible Copilot CLI** downloads the exact CLI version the app's Copilot SDK expects,
   verifies it against the release checksums, and keeps it in the app's own storage, where the CLI's
-  self-update cannot replace it. **Remove app-installed Copilot CLI** deletes it again.
+  self-update cannot replace it. Downloads require the release and its assets to be verified and at
+  least seven days old.
+  **Remove app-installed Copilot CLI** deletes it again.
 
 - **Azure SQL Database template** in the **Azure** group. It runs Microsoft's Azure SQL Database
   container (public preview, `mcr.microsoft.com/mssql/azure-sql-db-server`) so you can develop

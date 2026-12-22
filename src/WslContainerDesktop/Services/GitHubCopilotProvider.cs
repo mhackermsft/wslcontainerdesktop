@@ -50,7 +50,7 @@ public sealed class GitHubCopilotProvider(
     {
         ct.ThrowIfCancellationRequested();
         var state = new AiCapabilitySnapshot(configuration);
-        if (FindCopilotCliPath(settings.AiGitHubCopilotCliPath) is not { } path)
+        if (FindCopilotCliPath(configuration.CopilotCliPath) is not { } path)
             return state with { Runtime = AiRuntimeState.Unavailable };
         try
         {
@@ -91,9 +91,13 @@ public sealed class GitHubCopilotProvider(
     }
 
     /// <inheritdoc/>
-    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct)
+    public Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, CancellationToken ct) =>
+        CompleteAsync(request, AiConversationContext.Capture(settings, Kind), ct);
+
+    /// <inheritdoc/>
+    public async Task<AiDiagnosis> CompleteAsync(AiPromptRequest request, AiChatConfiguration configuration, CancellationToken ct)
     {
-        var result = await RunCopilotAsync(request, "Diagnosis", ct).ConfigureAwait(false);
+        var result = await RunCopilotAsync(request, "Diagnosis", configuration, ct).ConfigureAwait(false);
         return AiProviderJson.ParseDiagnosis(result.Content);
     }
 
@@ -102,22 +106,24 @@ public sealed class GitHubCopilotProvider(
     {
         var result = await RunCopilotAsync(new AiPromptRequest(
             "Return JSON only.",
-            "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"), "Provider test", ct).ConfigureAwait(false);
+            "Return {\"summary\":\"ok\",\"likelyCause\":\"configured\",\"evidenceCited\":[],\"suggestedFix\":{\"description\":\"none\",\"commands\":[],\"fileEdits\":[]},\"confidence\":1}"),
+            "Provider test", AiConversationContext.Capture(settings, Kind), ct).ConfigureAwait(false);
         return string.Equals(result.RequestedModel, result.ActualModel, StringComparison.OrdinalIgnoreCase)
             ? $"GitHub Copilot responded using model '{result.ActualModel}'."
             : $"GitHub Copilot responded using configured model '{result.RequestedModel}' (runtime reported '{result.ActualModel}').";
     }
 
-    private async Task<CopilotRunResult> RunCopilotAsync(AiPromptRequest request, string operation, CancellationToken ct)
+    private async Task<CopilotRunResult> RunCopilotAsync(
+        AiPromptRequest request, string operation, AiChatConfiguration configuration, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(RequestTimeout);
 
         try
         {
-            await using var client = CreateClient();
+            await using var client = CreateClient(logger, configuration.CopilotCliPath);
             await client.StartAsync(timeout.Token).ConfigureAwait(false);
-            var model = await ResolveModelAsync(client, timeout.Token).ConfigureAwait(false);
+            var model = await ResolveModelAsync(client, timeout.Token, configuration.Model).ConfigureAwait(false);
 
             await using var session = await client.CreateSessionAsync(new CreateSessionOptions
             {
@@ -242,7 +248,7 @@ public sealed class GitHubCopilotProvider(
 
         try
         {
-            await using var client = CreateClient();
+            await using var client = CreateClient(logger, configuration.CopilotCliPath);
             await client.StartAsync(timeout.Token).ConfigureAwait(false);
             var model = await ResolveModelAsync(client, timeout.Token, configuration.Model).ConfigureAwait(false);
             await using var session = await client.CreateSessionAsync(BuildChatSessionConfig(
@@ -479,11 +485,6 @@ public sealed class GitHubCopilotProvider(
                 throw;
             }
         }
-    }
-
-    private CopilotClient CreateClient()
-    {
-        return CreateClient(logger, settings.AiGitHubCopilotCliPath);
     }
 
     /// <summary>

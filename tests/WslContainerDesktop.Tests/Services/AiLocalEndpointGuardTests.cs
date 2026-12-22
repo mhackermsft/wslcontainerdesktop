@@ -651,6 +651,7 @@ public sealed class AiLocalEndpointGuardTests
                 [nameof(ISettingsService.AiAzureOpenAiDeployment)] = "model",
                 [nameof(ISettingsService.AiFoundryLocalModel)] = "model",
                 [nameof(ISettingsService.AiGitHubCopilotModel)] = "model",
+                [nameof(ISettingsService.AiGitHubCopilotCliPath)] = "",
             };
             Settings = NetworkTestProxy.Create<ISettingsService>((method, args) =>
             {

@@ -27,6 +27,21 @@ namespace WslContainerDesktop.Tests.Services;
 /// </summary>
 public sealed class AiCapabilityContractTests
 {
+    [Fact]
+    public void CopilotCliSelectionIsPartOfCapturedConfiguration()
+    {
+        var h = new AiContractHarness();
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = @"C:\first\copilot.exe";
+        var first = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot);
+
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = @"C:\second\copilot.exe";
+        var second = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot);
+
+        Assert.Equal(@"C:\first\copilot.exe", first.CopilotCliPath);
+        Assert.Equal(@"C:\second\copilot.exe", second.CopilotCliPath);
+        Assert.NotEqual(first, second);
+    }
+
     public static TheoryData<AiProviderKind> Providers => AiProviderContractTests.Providers;
     private static AiChatConfiguration Configuration(AiProviderKind kind = AiProviderKind.OpenAi) =>
         new(kind, "https://synthetic.invalid/v1", "synthetic-model");

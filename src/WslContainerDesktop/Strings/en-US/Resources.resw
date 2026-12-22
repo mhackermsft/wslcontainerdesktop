@@ -10904,7 +10904,7 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Copilot CLI install failed</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstallFailedMessage" xml:space="preserve">
-    <value>Could not install Copilot CLI {0}. Check your internet connection and try again.</value>
+    <value>Could not install Copilot CLI {0}. See details for the reason.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_AutomaticNone" xml:space="preserve">
     <value>Automatic (no Copilot CLI found)</value>

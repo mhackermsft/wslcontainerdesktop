@@ -1287,18 +1287,24 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var persisted = string.IsNullOrWhiteSpace(_settings.AiGitHubCopilotModel)
+        var generation = ++_copilotModelsGeneration;
+        var configuration = AiConversationContext.Capture(_settings, AiProviderKind.GitHubCopilot);
+        var persisted = string.IsNullOrWhiteSpace(configuration.Model)
             ? "auto"
-            : _settings.AiGitHubCopilotModel;
+            : configuration.Model;
         SeedGitHubCopilotModels(persisted);
 
         try
         {
             IsBusy = true;
             ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0070", "Loading models"), UiText.Get("Common_Text0071", "Loading GitHub Copilot models…"));
-            await using var client = GitHubCopilotProvider.CreateClient(_logger, _settings.AiGitHubCopilotCliPath);
+            await using var client = GitHubCopilotProvider.CreateClient(_logger, configuration.CopilotCliPath);
             await client.StartAsync();
             var models = await client.ListModelsAsync();
+
+            if (generation != _copilotModelsGeneration || CurrentAiProvider != AiProviderKind.GitHubCopilot
+                || !IsCurrentAiConfiguration(configuration))
+                return;
 
             var modelList = models.ToList();
             var modelState = GitHubCopilotProvider.ClassifyModel(modelList.Select(m => m.Id), persisted);
@@ -1330,6 +1336,9 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to load GitHub Copilot models.");
+            if (generation != _copilotModelsGeneration || CurrentAiProvider != AiProviderKind.GitHubCopilot
+                || !IsCurrentAiConfiguration(configuration))
+                return;
             SeedGitHubCopilotModels(persisted);
             ReapplyGitHubCopilotModel(persisted);
             ProviderFeedback = GitHubCopilotProvider.IsProtocolMismatch(ex)
@@ -1341,7 +1350,8 @@ public partial class SettingsViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
+            if (generation == _copilotModelsGeneration)
+                IsBusy = false;
         }
     }
 

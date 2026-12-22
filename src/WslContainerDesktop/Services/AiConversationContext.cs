@@ -61,7 +61,10 @@ public static class AiConversationContext
             settings.AiAzureOpenAiDeployment.Trim()),
         AiProviderKind.Ollama => new(kind, Endpoint(settings.AiOllamaEndpoint, "http://localhost:11434"),
             settings.AiOllamaModel.Trim()),
-        AiProviderKind.GitHubCopilot => new(kind, "github-copilot", settings.AiGitHubCopilotModel.Trim()),
+        AiProviderKind.GitHubCopilot => new(kind, "github-copilot", settings.AiGitHubCopilotModel.Trim())
+        {
+            CopilotCliPath = settings.AiGitHubCopilotCliPath?.Trim() ?? string.Empty,
+        },
         _ => throw new InvalidOperationException("Choose an assistant provider before starting a conversation."),
     };
 

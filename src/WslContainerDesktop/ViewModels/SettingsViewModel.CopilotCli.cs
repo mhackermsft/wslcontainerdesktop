@@ -31,6 +31,7 @@ public partial class SettingsViewModel
     private IReadOnlyList<CopilotCliCandidate> _copilotCliCandidates = [];
     private bool _suppressCopilotCliWrite;
     private CancellationTokenSource? _copilotCliInstallCts;
+    private int _copilotModelsGeneration;
 
     /// <summary>Copilot CLI choices. The option with an empty <see cref="AiModelOption.Id"/> means automatic selection.</summary>
     public ObservableCollection<AiModelOption> GitHubCopilotCliOptions { get; } = new();
@@ -158,7 +159,7 @@ public partial class SettingsViewModel
             _logger.LogWarning(ex, "Copilot CLI install failed.");
             ProviderFeedback = AiFeedback.Error(
                 UiText.Get("Settings_Ai_CopilotCli_InstallFailedTitle", "Copilot CLI install failed"),
-                UiText.Get("Settings_Ai_CopilotCli_InstallFailedMessage", "Could not install Copilot CLI {0}. Check your internet connection and try again.", version),
+                UiText.Get("Settings_Ai_CopilotCli_InstallFailedMessage", "Could not install Copilot CLI {0}. See details for the reason.", version),
                 ex.Message);
         }
         finally

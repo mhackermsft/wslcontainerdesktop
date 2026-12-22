@@ -15,10 +15,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
@@ -59,9 +61,12 @@ public sealed partial class CopilotCliInstaller(ILogger<CopilotCliInstaller> log
 {
     /// <summary>Base URL of the Copilot CLI GitHub releases.</summary>
     internal const string ReleaseBaseUrl = "https://github.com/github/copilot-cli/releases/download";
+    internal const string ReleaseMetadataBaseUrl = "https://api.github.com/repos/github/copilot-cli/releases/tags";
 
     private const string RuntimeExecutable = "copilot-runtime.exe";
     private const string RuntimeLibrary = "runtime.node";
+    private const string PublishedMarker = ".copilot-runtime-assets-aged";
+    private static readonly TimeSpan MinimumReleaseAge = TimeSpan.FromDays(7);
 
     private static readonly HttpClient s_http = new() { Timeout = TimeSpan.FromMinutes(15) };
 
@@ -88,14 +93,17 @@ public sealed partial class CopilotCliInstaller(ILogger<CopilotCliInstaller> log
     /// <summary>Release asset name for a version and platform.</summary>
     internal static string AssetName(string version, string platform) => $"github-copilot-{version}-{platform}.tgz";
 
-    /// <summary>Returns the installed runtime path for the pinned version when it is already present and verified.</summary>
+    /// <summary>Returns the pinned runtime when its installation can be reused without downloading.</summary>
     public static string? FindInstalled(string? root = null)
     {
         if (PinnedCliVersion is not { } version || PlatformSuffix is not { } platform)
             return null;
         var directory = Path.Combine(root ?? CopilotCliLocator.DefaultAppManagedRoot, version);
         var executable = RuntimeExecutablePath(directory, platform);
-        return ReadVerifiedVersion(directory) == version && File.Exists(executable) ? executable : null;
+        var published = ReadPublishedAt(directory);
+        return ReadVerifiedVersion(directory) == version && File.Exists(executable)
+            && published is not null && IsOldEnough(published.Value, DateTimeOffset.UtcNow)
+                ? executable : null;
     }
 
     /// <summary>Install directories under <paramref name="root"/> that hold a verified runtime.</summary>
@@ -172,7 +180,7 @@ public sealed partial class CopilotCliInstaller(ILogger<CopilotCliInstaller> log
 
     /// <summary>
     /// Installs the pinned Copilot CLI runtime if it is not already present and returns the executable path.
-    /// An existing complete install is reused without network access.
+    /// An existing complete install with an age-verified release is reused without network access.
     /// </summary>
     public Task<string> InstallAsync(IProgress<CopilotCliInstallProgress>? progress, CancellationToken ct)
     {
@@ -180,7 +188,7 @@ public sealed partial class CopilotCliInstaller(ILogger<CopilotCliInstaller> log
             throw new InvalidOperationException("This build does not record which Copilot CLI version its Copilot SDK expects.");
         if (PlatformSuffix is not { } platform)
             throw new PlatformNotSupportedException($"The Copilot CLI is not published for {RuntimeInformation.OSArchitecture} Windows.");
-        return InstallAsync(version, platform, CopilotCliLocator.DefaultAppManagedRoot, ReleaseBaseUrl, s_http, progress, ct);
+        return InstallAsync(version, platform, CopilotCliLocator.DefaultAppManagedRoot, ReleaseBaseUrl, ReleaseMetadataBaseUrl, s_http, progress, ct);
     }
 
     /// <summary>Testable install core.</summary>
@@ -189,30 +197,38 @@ public sealed partial class CopilotCliInstaller(ILogger<CopilotCliInstaller> log
         string platform,
         string root,
         string releaseBaseUrl,
+        string releaseMetadataBaseUrl,
         HttpClient http,
         IProgress<CopilotCliInstallProgress>? progress,
         CancellationToken ct)
     {
         var installDirectory = Path.Combine(root, version);
         var executable = RuntimeExecutablePath(installDirectory, platform);
-        if (ReadVerifiedVersion(installDirectory) == version && File.Exists(executable))
+        var existing = ReadVerifiedVersion(installDirectory) == version && File.Exists(executable);
+        var published = existing ? ReadPublishedAt(installDirectory) : null;
+        if (published is not null && IsOldEnough(published.Value, DateTimeOffset.UtcNow))
         {
             progress?.Report(new(CopilotCliInstallStage.Completed));
             return executable;
         }
 
+        var asset = AssetName(version, platform);
+        var release = await ReadReleaseAsync(http, releaseMetadataBaseUrl, version, asset, ct).ConfigureAwait(false);
         Directory.CreateDirectory(root);
         var work = Path.Combine(root, $".install-{version}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(work);
         try
         {
-            var asset = AssetName(version, platform);
             var releaseUrl = $"{releaseBaseUrl.TrimEnd('/')}/v{Uri.EscapeDataString(version)}";
 
             progress?.Report(new(CopilotCliInstallStage.FetchingChecksums));
-            var sums = await http.GetStringAsync($"{releaseUrl}/SHA256SUMS.txt", ct).ConfigureAwait(false);
-            var expected = FindChecksum(sums, asset)
+            var sumsBytes = await http.GetByteArrayAsync($"{releaseUrl}/SHA256SUMS.txt", ct).ConfigureAwait(false);
+            if (!string.Equals(Convert.ToHexString(SHA256.HashData(sumsBytes)), release.ChecksumsDigest, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"The checksum list for Copilot CLI {version} does not match the verified release asset.");
+            var expected = FindChecksum(Encoding.UTF8.GetString(sumsBytes), asset)
                 ?? throw new InvalidDataException($"SHA256SUMS.txt for Copilot CLI {version} does not list exactly one checksum for {asset}.");
+            if (!string.Equals(expected, release.ArchiveDigest, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"The checksum for {asset} does not match the verified release asset.");
 
             var archive = Path.Combine(work, "copilot.tgz");
             await DownloadAsync(http, $"{releaseUrl}/{asset}", archive, progress, ct).ConfigureAwait(false);
@@ -233,6 +249,7 @@ public sealed partial class CopilotCliInstaller(ILogger<CopilotCliInstaller> log
                 throw new InvalidDataException($"The Copilot CLI {version} archive does not contain prebuilds/{platform}/{RuntimeExecutable} with its {RuntimeLibrary}.");
 
             await File.WriteAllTextAsync(Path.Combine(staged, CopilotCliLocator.CompleteMarker), version, ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(staged, PublishedMarker), release.LatestTimestamp.ToString("O", CultureInfo.InvariantCulture), ct).ConfigureAwait(false);
             // The marker alone is not enough: the bundle must also say it is the version we asked for.
             if (!BundleVersionMatches(staged, version))
                 throw new InvalidDataException($"The Copilot CLI archive for {version} reports a different version in package.json.");
@@ -257,6 +274,79 @@ public sealed partial class CopilotCliInstaller(ILogger<CopilotCliInstaller> log
                 logger.LogDebug(ex, "Could not remove temporary Copilot CLI install folder {Folder}.", work);
             }
         }
+    }
+
+    internal static bool IsOldEnough(DateTimeOffset published, DateTimeOffset now)
+        => now - published >= MinimumReleaseAge;
+
+    private static DateTimeOffset? ReadPublishedAt(string directory)
+    {
+        var path = Path.Combine(directory, PublishedMarker);
+        try
+        {
+            if (!File.Exists(path))
+                return null;
+            return DateTimeOffset.TryParseExact(File.ReadAllText(path), "O", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var published) ? published : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An unreadable marker cannot prove asset age; require online verification and a fresh install.
+            return null;
+        }
+    }
+
+    private sealed record VerifiedRelease(DateTimeOffset LatestTimestamp, string ChecksumsDigest, string ArchiveDigest);
+
+    private static async Task<VerifiedRelease> ReadReleaseAsync(
+        HttpClient http, string metadataBaseUrl, string version, string archiveName, CancellationToken ct)
+    {
+        var tag = $"v{version}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{metadataBaseUrl.TrimEnd('/')}/{Uri.EscapeDataString(tag)}");
+        request.Headers.UserAgent.ParseAdd("WslContainerDesktop/1.0");
+        using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+        var release = document.RootElement;
+        if (release.ValueKind != JsonValueKind.Object
+            || !release.TryGetProperty("tag_name", out var tagName)
+            || tagName.ValueKind != JsonValueKind.String
+            || !string.Equals(tagName.GetString(), tag, StringComparison.Ordinal)
+            || !release.TryGetProperty("draft", out var draft)
+            || draft.ValueKind != JsonValueKind.False
+            || !release.TryGetProperty("published_at", out var published)
+            || published.ValueKind != JsonValueKind.String
+            || !published.TryGetDateTimeOffset(out var value))
+            throw new InvalidDataException($"The publication date for Copilot CLI {version} could not be verified.");
+        var now = DateTimeOffset.UtcNow;
+        if (!IsOldEnough(value, now))
+            throw new InvalidOperationException($"Copilot CLI {version} was published less than seven days ago.");
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException($"The release assets for Copilot CLI {version} could not be verified.");
+
+        var checksums = ReadAsset(assets, "SHA256SUMS.txt", now);
+        var archive = ReadAsset(assets, archiveName, now);
+        var latest = new[] { value, checksums.Timestamp, archive.Timestamp }.Max();
+        return new VerifiedRelease(latest, checksums.Digest, archive.Digest);
+    }
+
+    private static (string Digest, DateTimeOffset Timestamp) ReadAsset(JsonElement assets, string name, DateTimeOffset now)
+    {
+        var matches = assets.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object
+            && a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+            && string.Equals(n.GetString(), name, StringComparison.Ordinal)).ToList();
+        if (matches.Count != 1
+            || !matches[0].TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() != "uploaded"
+            || !matches[0].TryGetProperty("created_at", out var created) || created.ValueKind != JsonValueKind.String || !created.TryGetDateTimeOffset(out var createdAt)
+            || !matches[0].TryGetProperty("updated_at", out var updated) || updated.ValueKind != JsonValueKind.String || !updated.TryGetDateTimeOffset(out var updatedAt)
+            || !matches[0].TryGetProperty("digest", out var digest) || digest.ValueKind != JsonValueKind.String
+            || digest.GetString() is not { Length: 71 } hash || !hash.StartsWith("sha256:", StringComparison.Ordinal)
+            || !hash.AsSpan(7).ToString().All(Uri.IsHexDigit))
+            throw new InvalidDataException($"The release asset {name} could not be verified.");
+        if (!IsOldEnough(createdAt, now) || !IsOldEnough(updatedAt, now))
+            throw new InvalidOperationException($"The release asset {name} is less than seven days old.");
+        return (hash[7..], createdAt > updatedAt ? createdAt : updatedAt);
     }
 
     private static bool BundleVersionMatches(string directory, string version)

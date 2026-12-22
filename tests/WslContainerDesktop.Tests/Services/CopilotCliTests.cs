@@ -162,9 +162,11 @@ public sealed class CopilotCliTests : IDisposable
             ("package/prebuilds/win32-x64/runtime.node", "node"));
         var bytes = File.ReadAllBytes(archive);
         var asset = CopilotCliInstaller.AssetName(version, platform);
+        var sums = System.Text.Encoding.ASCII.GetBytes($"{Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()}  {asset}\n");
         var handler = new FakeReleaseHandler(new()
         {
-            [$"/v{version}/SHA256SUMS.txt"] = System.Text.Encoding.ASCII.GetBytes($"{Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()}  {asset}\n"),
+            [$"/tags/v{version}"] = ReleaseMetadata(version, DateTimeOffset.UtcNow.AddDays(-8), sums, bytes),
+            [$"/v{version}/SHA256SUMS.txt"] = sums,
             [$"/v{version}/{asset}"] = bytes,
         });
         using var http = new HttpClient(handler);
@@ -172,7 +174,7 @@ public sealed class CopilotCliTests : IDisposable
         var root = Path.Combine(_root, "managed");
         var stages = new List<CopilotCliInstallStage>();
 
-        var path = await installer.InstallAsync(version, platform, root, "https://releases.invalid/", http,
+        var path = await installer.InstallAsync(version, platform, root, "https://releases.invalid/", "https://releases.invalid/tags", http,
             new SynchronousProgress(p => stages.Add(p.Stage)), default);
 
         Assert.Equal(CopilotCliInstaller.RuntimeExecutablePath(Path.Combine(root, version), platform), path);
@@ -185,7 +187,7 @@ public sealed class CopilotCliTests : IDisposable
         Assert.Equal([Path.Combine(root, version)], CopilotCliInstaller.ListInstalled(root));
 
         var requests = handler.Requests;
-        Assert.Equal(path, await installer.InstallAsync(version, platform, root, "https://releases.invalid/", http, null, default));
+        Assert.Equal(path, await installer.InstallAsync(version, platform, root, "https://releases.invalid/", "https://releases.invalid/tags", http, null, default));
         Assert.Equal(requests, handler.Requests);
     }
 
@@ -196,15 +198,18 @@ public sealed class CopilotCliTests : IDisposable
         var archive = Path.Combine(_root, "bundle.tgz");
         WriteArchive(archive, ("package/prebuilds/win32-x64/copilot-runtime.exe", "runtime"), ("package/prebuilds/win32-x64/runtime.node", "node"));
         var asset = CopilotCliInstaller.AssetName("1.0.0", "win32-x64");
+        var bytes = File.ReadAllBytes(archive);
+        var sums = System.Text.Encoding.ASCII.GetBytes($"{new string('0', 64)}  {asset}\n");
         using var http = new HttpClient(new FakeReleaseHandler(new()
         {
-            ["/v1.0.0/SHA256SUMS.txt"] = System.Text.Encoding.ASCII.GetBytes($"{new string('0', 64)}  {asset}\n"),
-            [$"/v1.0.0/{asset}"] = File.ReadAllBytes(archive),
+            ["/tags/v1.0.0"] = ReleaseMetadata("1.0.0", DateTimeOffset.UtcNow.AddDays(-8), sums, bytes, archiveDigest: new string('0', 64)),
+            ["/v1.0.0/SHA256SUMS.txt"] = sums,
+            [$"/v1.0.0/{asset}"] = bytes,
         }));
         var root = Path.Combine(_root, "managed");
 
         await Assert.ThrowsAsync<InvalidDataException>(() => new CopilotCliInstaller(NullLogger<CopilotCliInstaller>.Instance)
-            .InstallAsync("1.0.0", "win32-x64", root, "https://releases.invalid", http, null, default));
+            .InstallAsync("1.0.0", "win32-x64", root, "https://releases.invalid", "https://releases.invalid/tags", http, null, default));
         Assert.Empty(Directory.EnumerateFileSystemEntries(root));
     }
 
@@ -219,16 +224,126 @@ public sealed class CopilotCliTests : IDisposable
             ("package/prebuilds/win32-x64/runtime.node", "node"));
         var bytes = File.ReadAllBytes(archive);
         var asset = CopilotCliInstaller.AssetName("1.0.0", "win32-x64");
+        var sums = System.Text.Encoding.ASCII.GetBytes($"{Convert.ToHexString(SHA256.HashData(bytes))}  {asset}\n");
         using var http = new HttpClient(new FakeReleaseHandler(new()
         {
-            ["/v1.0.0/SHA256SUMS.txt"] = System.Text.Encoding.ASCII.GetBytes($"{Convert.ToHexString(SHA256.HashData(bytes))}  {asset}\n"),
+            ["/tags/v1.0.0"] = ReleaseMetadata("1.0.0", DateTimeOffset.UtcNow.AddDays(-8), sums, bytes),
+            ["/v1.0.0/SHA256SUMS.txt"] = sums,
             [$"/v1.0.0/{asset}"] = bytes,
         }));
         var root = Path.Combine(_root, "managed");
 
         await Assert.ThrowsAsync<InvalidDataException>(() => new CopilotCliInstaller(NullLogger<CopilotCliInstaller>.Instance)
-            .InstallAsync("1.0.0", "win32-x64", root, "https://releases.invalid", http, null, default));
+            .InstallAsync("1.0.0", "win32-x64", root, "https://releases.invalid", "https://releases.invalid/tags", http, null, default));
         Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+    }
+
+    [Fact]
+    public void ReleaseAgeIncludesExactlySevenDays()
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
+        Assert.True(CopilotCliInstaller.IsOldEnough(now.AddDays(-7), now));
+        Assert.False(CopilotCliInstaller.IsOldEnough(now.AddDays(-7).AddTicks(1), now));
+        Assert.False(CopilotCliInstaller.IsOldEnough(now.AddDays(1), now));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RecentOrUnverifiableReleaseIsNotDownloaded(bool recent)
+    {
+        var handler = new FakeReleaseHandler(recent
+            ? new() { ["/tags/v1.0.0"] = ReleaseMetadata("1.0.0", DateTimeOffset.UtcNow.AddDays(-1)) }
+            : new());
+        using var http = new HttpClient(handler);
+        var installer = new CopilotCliInstaller(NullLogger<CopilotCliInstaller>.Instance);
+        var root = Path.Combine(_root, "managed");
+
+        Task Install() => installer.InstallAsync("1.0.0", "win32-x64", root,
+            "https://releases.invalid", "https://releases.invalid/tags", http, null, default);
+        if (recent)
+            await Assert.ThrowsAsync<InvalidOperationException>(Install);
+        else
+            await Assert.ThrowsAsync<HttpRequestException>(Install);
+        Assert.Equal(1, handler.Requests);
+        Assert.False(Directory.Exists(root));
+    }
+
+    [Fact]
+    public async Task LegacyInstallIsReplacedFromAgeVerifiedAssetsBeforeOfflineReuse()
+    {
+        const string version = "1.0.0";
+        const string platform = "win32-x64";
+        var root = Path.Combine(_root, "managed");
+        var directory = Path.Combine(root, version);
+        var executable = CopilotCliInstaller.RuntimeExecutablePath(directory, platform);
+        Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        File.WriteAllText(executable, "runtime");
+        File.WriteAllText(Path.Combine(directory, "package.json"), "{\"version\":\"1.0.0\"}");
+        File.WriteAllText(Path.Combine(directory, CopilotCliLocator.CompleteMarker), version);
+        var archive = Path.Combine(_root, "legacy-replacement.tgz");
+        WriteArchive(archive,
+            ("package/package.json", "{\"version\":\"1.0.0\"}"),
+            ("package/prebuilds/win32-x64/copilot-runtime.exe", "replacement"),
+            ("package/prebuilds/win32-x64/runtime.node", "node"));
+        var bytes = File.ReadAllBytes(archive);
+        var asset = CopilotCliInstaller.AssetName(version, platform);
+        var sums = System.Text.Encoding.ASCII.GetBytes($"{Convert.ToHexString(SHA256.HashData(bytes))}  {asset}\n");
+        var handler = new FakeReleaseHandler(new()
+        {
+            ["/tags/v1.0.0"] = ReleaseMetadata(version, DateTimeOffset.UtcNow.AddDays(-8), sums, bytes),
+            ["/v1.0.0/SHA256SUMS.txt"] = sums,
+            [$"/v1.0.0/{asset}"] = bytes,
+        });
+        using var http = new HttpClient(handler);
+        var installer = new CopilotCliInstaller(NullLogger<CopilotCliInstaller>.Instance);
+
+        Assert.Equal(executable, await installer.InstallAsync(version, platform, root,
+            "https://releases.invalid", "https://releases.invalid/tags", http, null, default));
+        Assert.Equal("replacement", File.ReadAllText(executable));
+        Assert.Equal(3, handler.Requests);
+        Assert.Equal(executable, await installer.InstallAsync(version, platform, root,
+            "https://releases.invalid", "https://releases.invalid/tags", http, null, default));
+        Assert.Equal(3, handler.Requests);
+    }
+
+    [Fact]
+    public void ReusableInstallRequiresAgeVerifiedAssets()
+    {
+        var version = Assert.IsType<string>(CopilotCliInstaller.PinnedCliVersion);
+        var platform = Assert.IsType<string>(CopilotCliInstaller.PlatformSuffix);
+        var directory = Path.Combine(_root, version);
+        var executable = CopilotCliInstaller.RuntimeExecutablePath(directory, platform);
+        Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        File.WriteAllText(executable, "runtime");
+        File.WriteAllText(Path.Combine(directory, "package.json"), $"{{\"version\":\"{version}\"}}");
+        File.WriteAllText(Path.Combine(directory, CopilotCliLocator.CompleteMarker), version);
+
+        Assert.Null(CopilotCliInstaller.FindInstalled(_root));
+        File.WriteAllText(Path.Combine(directory, ".copilot-runtime-assets-aged"), DateTimeOffset.UtcNow.AddDays(-8).ToString("O"));
+        Assert.Equal(executable, CopilotCliInstaller.FindInstalled(_root));
+    }
+
+    [Theory]
+    [InlineData("SHA256SUMS.txt")]
+    [InlineData("github-copilot-1.0.0-win32-x64.tgz")]
+    [InlineData(null)]
+    public async Task RecentOrUnverifiableAssetIsNotDownloaded(string? recentAsset)
+    {
+        var metadata = recentAsset is not null
+            ? ReleaseMetadata("1.0.0", DateTimeOffset.UtcNow.AddDays(-8), assetUpdated: DateTimeOffset.UtcNow.AddDays(-1), updatedAsset: recentAsset)
+            : System.Text.Encoding.UTF8.GetBytes("""{"tag_name":"v1.0.0","draft":false,"published_at":"2020-01-01T00:00:00Z","assets":[]}""");
+        var handler = new FakeReleaseHandler(new() { ["/tags/v1.0.0"] = metadata });
+        using var http = new HttpClient(handler);
+        var root = Path.Combine(_root, "managed");
+        Task Install() => new CopilotCliInstaller(NullLogger<CopilotCliInstaller>.Instance)
+            .InstallAsync("1.0.0", "win32-x64", root, "https://releases.invalid", "https://releases.invalid/tags", http, null, default);
+        if (recentAsset is not null)
+            await Assert.ThrowsAsync<InvalidOperationException>(Install);
+        else
+            await Assert.ThrowsAsync<InvalidDataException>(Install);
+        Assert.Equal(1, handler.Requests);
+        Assert.False(Directory.Exists(root));
     }
 
     [Fact]
@@ -280,6 +395,22 @@ public sealed class CopilotCliTests : IDisposable
     [InlineData(new[] { "gpt-5" }, "retired-model", WslContainerDesktop.Models.AiModelState.Missing)]
     public void AutoIsAlwaysAcceptedAndAnEmptyModelListCannotRejectAModel(string[] listed, string configured, WslContainerDesktop.Models.AiModelState expected) =>
         Assert.Equal(expected, GitHubCopilotProvider.ClassifyModel(listed, configured));
+
+    private static byte[] ReleaseMetadata(string version, DateTimeOffset published, byte[]? sums = null,
+        byte[]? archive = null, string? archiveDigest = null, DateTimeOffset? assetUpdated = null, string? updatedAsset = null) =>
+        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            tag_name = $"v{version}",
+            draft = false,
+            published_at = published,
+            assets = new[]
+            {
+                new { name = "SHA256SUMS.txt", state = "uploaded", created_at = published, updated_at = updatedAsset == "SHA256SUMS.txt" ? assetUpdated ?? published : published,
+                    digest = "sha256:" + Convert.ToHexString(SHA256.HashData(sums ?? [])) },
+                new { name = CopilotCliInstaller.AssetName(version, "win32-x64"), state = "uploaded", created_at = published, updated_at = updatedAsset == CopilotCliInstaller.AssetName(version, "win32-x64") ? assetUpdated ?? published : published,
+                    digest = "sha256:" + (archiveDigest ?? Convert.ToHexString(SHA256.HashData(archive ?? []))) },
+            },
+        });
 
     private static void WriteArchive(string path, params (string Name, string? Content)[] entries)
     {
