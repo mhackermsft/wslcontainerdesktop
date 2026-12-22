@@ -129,6 +129,7 @@ public sealed class WorkloadStatusLanguageTests
         {
             nameof(IWslcService.ListContainersAsync) => Task.FromResult<IReadOnlyList<ContainerInfo>>(
                 [new() { Name = "Ready", Ports = [new() { HostPort = 8080, ContainerPort = 80 }] }]),
+            nameof(IWslcService.ListVolumesAsync) => Task.FromResult<IReadOnlyList<VolumeInfo>>([]),
             _ => throw new InvalidOperationException(method.Name),
         });
         var options = new RunContainerOptions

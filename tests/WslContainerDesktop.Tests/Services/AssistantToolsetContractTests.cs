@@ -319,6 +319,17 @@ public sealed class AssistantToolsetContractTests
         Assert.Equal(["sqlserver-data-2:/var/opt/mssql"], options.Volumes);
     }
 
+    [Fact]
+    public async Task ApprovalDoesNotRunIfGeneratedVolumeAppearsAfterReview()
+    {
+        var h = new Fixture { Inventory = [Container("existing", "db")] };
+        var plan = await h.Resolve("run_container", """{"image":"img","name":"db","volumes":["data:/data"]}""");
+        h.Volumes = [new() { Name = "data-2" }];
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => plan.ExecuteAsync(CancellationToken.None));
+        Assert.Null(h.RunOptions);
+    }
+
     [Theory]
     [MemberData(nameof(InvalidArguments))]
     public async Task InvalidArgumentsFailBeforeInventoryOrMutation(string tool, string arguments)
@@ -905,6 +916,7 @@ public sealed class AssistantToolsetContractTests
     private sealed class Fixture
     {
         public IReadOnlyList<ContainerInfo> Inventory { get; set; } = [Container("immutable-one", "app-one")];
+        public IReadOnlyList<VolumeInfo> Volumes { get; set; } = [];
         public List<string> Calls { get; } = [];
         public Action<int>? BeforeList { get; set; }
         public Func<string, CancellationToken, Task<CommandResult>> Mutate { get; set; } =
@@ -939,6 +951,8 @@ public sealed class AssistantToolsetContractTests
                     RunOptions = (RunContainerOptions)args[0]!;
                     return Task.FromResult(new CommandResult());
                 }
+                if (method.Name == nameof(IWslcService.ListVolumesAsync))
+                    return Task.FromResult(Volumes);
                 if (method.Name is nameof(IWslcService.InspectContainerAsync) or nameof(IWslcService.GetLogsAsync))
                 {
                     Calls.Add(method.Name);
