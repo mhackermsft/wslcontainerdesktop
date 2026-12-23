@@ -199,6 +199,36 @@ public sealed partial class SettingsPage : Page
             await ViewModel.SelectCustomGitHubCopilotCliAsync(file?.Path);
         });
 
+    private void CheckCopilotCliVersions_Click(object sender, RoutedEventArgs e) =>
+        UiSafe.Run(async () =>
+        {
+            var paths = ViewModel.ExternalGitHubCopilotCliPaths();
+            if (paths.Count == 0)
+                return;
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = UiText.Get("Settings_Ai_CopilotCli_CheckVersionsTitle", "Check external CLI versions"),
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 450,
+                    Content = new TextBlock
+                    {
+                        Text = UiText.Get("Settings_Ai_CopilotCli_CheckVersionsConfirm",
+                            "This runs each file below to read its version. Verify that every file meets your security policy before continuing.")
+                            + "\n\n" + string.Join("\n", paths),
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true,
+                    },
+                },
+                PrimaryButtonText = UiText.Get("Settings_Ai_CopilotCli_CheckVersionsAction", "Check versions"),
+                CloseButtonText = UiText.Get("Common_Text0094", "Cancel"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                await ViewModel.CheckGitHubCopilotCliVersionsAsync(paths);
+        });
+
     /// <summary>Confirms, then removes the Copilot CLI this app installed.</summary>
     private void RemoveCopilotCli_Click(object sender, RoutedEventArgs e) =>
         UiSafe.Run(async () =>

@@ -580,12 +580,18 @@
                                         Grid.Column="2"
                                         VerticalAlignment="Bottom"
                                         Command="{x:Bind ViewModel.RefreshGitHubCopilotCliCommand}"
+                                        IsEnabled="{x:Bind ViewModel.CanRefreshGitHubCopilotCliCandidates, Mode=OneWay}"
                                         x:Uid="Settings_Ai_CopilotCli_Refresh" i18n:Localization.Uid="Settings_Ai_CopilotCli_Refresh" />
                                 </Grid>
                                 <TextBlock
                                     Style="{StaticResource CaptionTextBlockStyle}"
                                     Text="{x:Bind ViewModel.GitHubCopilotCliHelp, Mode=OneWay}"
                                     TextWrapping="Wrap" />
+                                <Button
+                                    AutomationProperties.AutomationId="CheckCopilotCliVersionsButton"
+                                    Click="CheckCopilotCliVersions_Click"
+                                    IsEnabled="{x:Bind ViewModel.CanCheckGitHubCopilotCliVersions, Mode=OneWay}"
+                                    x:Uid="Settings_Ai_CopilotCli_CheckVersions" i18n:Localization.Uid="Settings_Ai_CopilotCli_CheckVersions" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button
                                         AutomationProperties.AutomationId="InstallCopilotCliButton"

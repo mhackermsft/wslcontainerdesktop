@@ -168,6 +168,18 @@ public static partial class CopilotCliLocator
             .Select(x => CopilotCliInstaller.RuntimeExecutablePath(x.Dir, platform));
     }
 
+    internal static Task<string?> ReadVersionAsync(string path, bool probeExternal, CancellationToken ct) =>
+        ReadVersionAsync(path, probeExternal, ProbeVersionAsync, ct);
+
+    internal static Task<string?> ReadVersionAsync(string path, bool probeExternal,
+        Func<string, CancellationToken, Task<string?>> probe, CancellationToken ct)
+    {
+        var installedVersion = CopilotCliInstaller.TryReadInstalledVersion(path);
+        return installedVersion is not null || !probeExternal
+            ? Task.FromResult(installedVersion)
+            : probe(path, ct);
+    }
+
     /// <summary>
     /// Returns the version a candidate runs when the Copilot SDK starts it, or <c>null</c> if it cannot be read.
     /// The SDK always passes <c>--no-auto-update</c>, which makes <c>copilot.exe</c> run its installed version instead

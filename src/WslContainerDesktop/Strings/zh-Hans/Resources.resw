@@ -10882,6 +10882,18 @@ License: {2} — {3}
   <data name="Settings_Ai_CopilotCli_Refresh.Content" xml:space="preserve">
     <value>刷新列表</value>
   </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersions.Content" xml:space="preserve">
+    <value>检查外部版本</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersionsTitle" xml:space="preserve">
+    <value>检查外部 CLI 版本</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersionsConfirm" xml:space="preserve">
+    <value>此操作将运行以下每个文件以读取版本。继续之前，请确认每个文件均符合你的安全策略。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersionsAction" xml:space="preserve">
+    <value>检查版本</value>
+  </data>
   <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
     <value>使用已安装的兼容 Copilot CLI ({0})</value>
   </data>
@@ -10889,10 +10901,10 @@ License: {2} — {3}
     <value>安装兼容的 Copilot CLI ({0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_HelpUnknown" xml:space="preserve">
-    <value>选择 WSL Container Desktop 启动哪个 Copilot CLI。“自动”使用找到的第一个。</value>
+    <value>选择 WSL Container Desktop 启动哪个 Copilot CLI。“自动”使用找到的第一个。只有在你请求时才会检查外部版本。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Help" xml:space="preserve">
-    <value>选择 WSL Container Desktop 启动哪个 Copilot CLI。“自动”使用找到的第一个。此版本的应用需要 Copilot CLI {0}，或使用相同协议的其他版本。“安装”仅为此应用下载该确切版本，因此 CLI 的自动更新不会替换它。</value>
+    <value>选择 WSL Container Desktop 启动哪个 Copilot CLI。“自动”使用找到的第一个。只有在你请求时才会检查外部版本。此版本的应用需要 Copilot CLI {0}，或使用相同协议的其他版本。“安装”仅为此应用下载该确切版本，因此 CLI 的自动更新不会替换它。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstalledTitle" xml:space="preserve">
     <value>Copilot CLI 已安装</value>
@@ -10935,6 +10947,9 @@ License: {2} — {3}
   </data>
   <data name="Settings_Ai_CopilotCli_VersionUnknown" xml:space="preserve">
     <value>未报告版本</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_VersionNotChecked" xml:space="preserve">
+    <value>未检查版本</value>
   </data>
   <data name="Settings_Ai_CopilotCli_VersionCompatible" xml:space="preserve">
     <value>{0}（兼容）</value>

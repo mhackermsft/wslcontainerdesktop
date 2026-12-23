@@ -10882,6 +10882,18 @@ Setup needs the network. Cancelling partway does not undo what already completed
   <data name="Settings_Ai_CopilotCli_Refresh.Content" xml:space="preserve">
     <value>Refresh list</value>
   </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersions.Content" xml:space="preserve">
+    <value>Check external versions</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersionsTitle" xml:space="preserve">
+    <value>Check external CLI versions</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersionsConfirm" xml:space="preserve">
+    <value>This runs each file below to read its version. Verify that every file meets your security policy before continuing.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CheckVersionsAction" xml:space="preserve">
+    <value>Check versions</value>
+  </data>
   <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
     <value>Use installed compatible Copilot CLI ({0})</value>
   </data>
@@ -10889,10 +10901,10 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Install compatible Copilot CLI ({0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_HelpUnknown" xml:space="preserve">
-    <value>Choose which Copilot CLI WSL Container Desktop starts. Automatic uses the first one found.</value>
+    <value>Choose which Copilot CLI WSL Container Desktop starts. Automatic uses the first one found. External versions are checked only when you request it.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Help" xml:space="preserve">
-    <value>Choose which Copilot CLI WSL Container Desktop starts. Automatic uses the first one found. This version of the app needs Copilot CLI {0}, or another version that uses the same protocol. Install downloads that exact version for this app only, so the CLI's self-updates cannot replace it.</value>
+    <value>Choose which Copilot CLI WSL Container Desktop starts. Automatic uses the first one found. External versions are checked only when you request it. This version of the app needs Copilot CLI {0}, or another version that uses the same protocol. Install downloads that exact version for this app only, so the CLI's self-updates cannot replace it.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstalledTitle" xml:space="preserve">
     <value>Copilot CLI installed</value>
@@ -10935,6 +10947,9 @@ Setup needs the network. Cancelling partway does not undo what already completed
   </data>
   <data name="Settings_Ai_CopilotCli_VersionUnknown" xml:space="preserve">
     <value>no version reported</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_VersionNotChecked" xml:space="preserve">
+    <value>version not checked</value>
   </data>
   <data name="Settings_Ai_CopilotCli_VersionCompatible" xml:space="preserve">
     <value>{0} (compatible)</value>

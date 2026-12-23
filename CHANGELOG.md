@@ -15,8 +15,9 @@ where the signed MSIX and installation steps live.
 ### Added
 
 - **Choose which Copilot CLI the GitHub Copilot provider uses.** Settings lists every Copilot CLI
-  found (`COPILOT_CLI_PATH`, WinGet, npm, `PATH`, or one you browse to) with the version the app will
-  actually run, instead of always taking the first match on `PATH`. **Automatic** uses the first discovered CLI.
+  found (`COPILOT_CLI_PATH`, WinGet, npm, `PATH`, or one you browse to) instead of always taking the first
+  match on `PATH`. **Automatic** uses the first discovered CLI. App-installed versions appear automatically;
+  checking external versions requires confirmation because it runs each external CLI.
 - **Install compatible Copilot CLI** downloads the exact CLI version the app's Copilot SDK expects,
   verifies it against the release checksums, and keeps it in the app's own storage, where the CLI's
   self-update cannot replace it. Downloads require the release and its assets to be verified and at

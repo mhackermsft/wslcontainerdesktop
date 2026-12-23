@@ -119,6 +119,31 @@ public sealed class CopilotCliTests : IDisposable
         Assert.Null(CopilotCliLocator.Resolve(null, Env([])));
     }
 
+    [Fact]
+    public async Task DiscoveryReadsManagedVersionsWithoutRunningExternalCandidates()
+    {
+        var install = Path.Combine(_root, "1.0.114");
+        Directory.CreateDirectory(install);
+        File.WriteAllText(Path.Combine(install, CopilotCliLocator.CompleteMarker), "1.0.114");
+        File.WriteAllText(Path.Combine(install, "package.json"), "{\"version\":\"1.0.114\"}");
+        var managed = CopilotCliInstaller.RuntimeExecutablePath(install, "win32-x64");
+        var external = Path.Combine(_root, "external.cmd");
+        var calls = new List<string>();
+        Task<string?> Probe(string path, CancellationToken _)
+        {
+            calls.Add(path);
+            return Task.FromResult<string?>("1.0.113");
+        }
+
+        Assert.Equal("1.0.114", await CopilotCliLocator.ReadVersionAsync(managed, false, Probe, default));
+        Assert.Null(await CopilotCliLocator.ReadVersionAsync(external, false, Probe, default));
+        Assert.Empty(calls);
+
+        Assert.Equal("1.0.113", await CopilotCliLocator.ReadVersionAsync(external, true, Probe, default));
+        Assert.Equal("1.0.114", await CopilotCliLocator.ReadVersionAsync(managed, true, Probe, default));
+        Assert.Equal([external], calls);
+    }
+
     [Theory]
     [InlineData("GitHub Copilot CLI 1.0.114.\nRun 'copilot update' to check for updates.", "1.0.114")]
     [InlineData("copilot 0.0.423", "0.0.423")]
