@@ -42,7 +42,7 @@ public sealed class I18nResourceTests
             .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
                 element => element.Element("value")!.Value, StringComparer.Ordinal);
         Assert.Equal(heading, resources["Settings_Ai_Header.Text"]);
-        foreach (var key in new[] { "Common_Text0196", "Common_Text0197", "Common_Text0198",
+        foreach (var key in new[] { "Common_Text0196", "Common_Text0197",
                                    "Common_Complete0049", "Common_Complete0051", "Common_Complete0053" })
             Assert.Contains(heading, resources[key], StringComparison.Ordinal);
     }
@@ -151,6 +151,27 @@ public sealed class I18nResourceTests
         // PRI names are case insensitive even though XML permits differently cased data keys.
         Assert.Equal(english.Length, english.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(chinese.Length, chinese.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public void CapabilitySetupDoesNotMentionRemovedTestButton()
+    {
+        var catalog = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", "en-US", "Resources.resw"));
+        Assert.DoesNotContain(catalog.Root!.Elements("data"), element =>
+            element.Element("value")!.Value.Contains("Test capabilities", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void AiConfigurationTextIsCommittedOnFocusLoss()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        foreach (var uid in new[] { "Settings_Ai_Ollama_Endpoint_Header", "Settings_Ai_Azure_Endpoint_Header",
+            "Settings_Ai_Azure_Deployment_Header", "Settings_Ai_OpenAI_Endpoint_Header", "Settings_Ai_OpenAI_Model_Header" })
+        {
+            var control = Assert.Single(page.Descendants(), element => (string?)element.Attribute(xaml + "Uid") == uid);
+            Assert.Contains("UpdateSourceTrigger=LostFocus", (string?)control.Attribute("Text"));
+        }
     }
 
     [Fact]

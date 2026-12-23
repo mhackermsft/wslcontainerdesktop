@@ -1229,6 +1229,8 @@ public partial class SettingsViewModel : ObservableObject
     {
         get
         {
+            if (_aiAvailability.NeedsSecureCredentialEndpoint)
+                return UiText.Get("AiCheck_InsecureCredential", "A saved API key requires HTTPS for remote endpoints. HTTP is allowed only for loopback addresses.");
             if (_aiAvailability.NeedsCliConfirmation)
                 return UiText.Get("Assistant_CliConfirmation", "Use the recommended setup, or confirm an existing Copilot CLI before checking capabilities.");
             if (_aiAvailability.IsChecking)
@@ -1494,6 +1496,7 @@ public partial class SettingsViewModel : ObservableObject
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             if (_aiCredentials.TryReadSecret(AiProviderKind.OpenAi, out var key) && !string.IsNullOrWhiteSpace(key))
             {
+                AiHttpClient.RequireSecureCredentialEndpoint(request.RequestUri!, key);
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
             }
 

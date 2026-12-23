@@ -614,7 +614,7 @@
                                 <TextBox
                                     AutomationProperties.AutomationId="AiOllamaEndpointTextBox"
                                     x:Uid="Settings_Ai_Ollama_Endpoint_Header" i18n:Localization.Uid="Settings_Ai_Ollama_Endpoint_Header"
-                                    Text="{x:Bind ViewModel.AiOllamaEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    Text="{x:Bind ViewModel.AiOllamaEndpoint, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -665,16 +665,16 @@
                                 <TextBox
                                     x:Uid="Settings_Ai_Azure_Endpoint_Header" i18n:Localization.Uid="Settings_Ai_Azure_Endpoint_Header"
                                     PlaceholderText="https://your-resource.openai.azure.com"
-                                    Text="{x:Bind ViewModel.AiAzureOpenAiEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    Text="{x:Bind ViewModel.AiAzureOpenAiEndpoint, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                 <TextBox
                                     x:Uid="Settings_Ai_Azure_Deployment_Header" i18n:Localization.Uid="Settings_Ai_Azure_Deployment_Header"
-                                    Text="{x:Bind ViewModel.AiAzureOpenAiDeployment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    Text="{x:Bind ViewModel.AiAzureOpenAiDeployment, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                             </StackPanel>
                             <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.ShowOpenAiSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                                 <TextBox
                                     x:Uid="Settings_Ai_OpenAI_Endpoint_Header" i18n:Localization.Uid="Settings_Ai_OpenAI_Endpoint_Header"
                                     PlaceholderText="https://api.openai.com/v1"
-                                    Text="{x:Bind ViewModel.AiOpenAiEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    Text="{x:Bind ViewModel.AiOpenAiEndpoint, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                 <TextBlock
                                     FontSize="12"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -691,7 +691,7 @@
                                         x:Uid="Settings_Ai_OpenAI_Model_Header" i18n:Localization.Uid="Settings_Ai_OpenAI_Model_Header"
                                         IsEditable="True"
                                         ItemsSource="{x:Bind ViewModel.OpenAiModels, Mode=OneWay}"
-                                        Text="{x:Bind ViewModel.AiOpenAiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        Text="{x:Bind ViewModel.AiOpenAiModel, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                     <Button
                                         x:Uid="Root_Static_Settings_RefreshOpenAiModels" i18n:Localization.Uid="Root_Static_Settings_RefreshOpenAiModels"
                                         Grid.Column="1"

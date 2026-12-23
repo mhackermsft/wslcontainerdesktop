@@ -398,10 +398,7 @@
     <value>Save key</value>
   </data>
   <data name="Settings_Ai_Capabilities_Help.Text" xml:space="preserve">
-    <value>Capabilities are checked automatically when needed using synthetic prompts. No container data or app actions are sent; provider charges may apply.</value>
-  </data>
-  <data name="Settings_Ai_TestCapabilities.Content" xml:space="preserve">
-    <value>Test capabilities</value>
+    <value>Endpoint and model edits apply when you leave the field. Capabilities are checked automatically when needed, including at startup if metadata cannot confirm availability. Synthetic prompts use no container data or app actions; provider charges may apply. Saved keys require HTTPS for remote endpoints.</value>
   </data>
   <data name="Settings_Ai_CancelTest.Content" xml:space="preserve">
     <value>Cancel test</value>
@@ -6728,11 +6725,6 @@ Turn them on in Settings &gt; AI assistant &amp; diagnostics.</value>
 
 Choose one in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
-  <data name="Common_Text0198" xml:space="preserve">
-    <value>The provider has not been checked yet.
-
-Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics.</value>
-  </data>
   <data name="Common_Text0199" xml:space="preserve">
     <value>Tool support observed. Every action still passes through the approval gate.</value>
   </data>
@@ -9608,7 +9600,7 @@ Download {0}? It is a small chat model that supports tool calling, so the AI ass
     <value>• About 5 GB, downloaded by the Ollama runtime</value>
   </data>
   <data name="Common_Complete0014" xml:space="preserve">
-    <value>Using model '{0}', but tool calling was not confirmed, so the assistant stays hidden. Try a tool-capable model such as qwen2.5:7b, or use Test capabilities for details.</value>
+    <value>Using model '{0}', but tool calling was not confirmed. Choose a tool-capable model or review capability details in Settings.</value>
   </data>
   <data name="Common_Complete0015" xml:space="preserve">
     <value>This removes the app's '{0}' container.
@@ -9749,7 +9741,7 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>The provider has not been checked yet.</value>
   </data>
   <data name="Common_Complete0053" xml:space="preserve">
-    <value>Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics.</value>
+    <value>Review capability status in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Common_Complete0054" xml:space="preserve">
     <value>Foundry Local returned an unrecognized CLI version.</value>
@@ -11000,6 +10992,7 @@ Setup needs the network. Cancelling partway does not undo what already completed
   <data name="AiCheck_FoundryProof" xml:space="preserve"><value>Capability evidence is missing or changed. Review the capability status in Settings before starting a new turn.</value></data>
   <data name="AiCheck_FoundryRuntime" xml:space="preserve"><value>The runtime or model changed, or the selected model is not loaded. Use an externally prepared, already-loaded host and review the capability status in Settings. In-app model loading and acquisition are blocked.</value></data>
   <data name="LocalAi_CapabilityStatusAbove" xml:space="preserve"><value>{0} See the capability status above.</value></data>
+  <data name="AiCheck_InsecureCredential" xml:space="preserve"><value>A saved API key requires HTTPS for remote endpoints. HTTP is allowed only for loopback addresses.</value></data>
   <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
     <value>Source: {0}
 CLI file: {1}</value>

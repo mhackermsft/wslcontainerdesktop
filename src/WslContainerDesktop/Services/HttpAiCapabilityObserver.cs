@@ -40,6 +40,8 @@ public sealed class HttpAiCapabilityObserver(
             return new(configuration) { Endpoint = AiEndpointState.InvalidConfiguration };
         var key = CaptureKey();
         var state = new AiCapabilitySnapshot(configuration) { CredentialIdentity = AiCapabilityService.HashIdentity(key ?? "") };
+        if (!AiHttpClient.CanSendCredential(new Uri(configuration.Endpoint), key))
+            return state with { Endpoint = AiEndpointState.InvalidConfiguration };
         if (string.IsNullOrWhiteSpace(configuration.Model)) return state with { Model = AiModelState.Missing };
         try
         {
@@ -132,6 +134,8 @@ public sealed class HttpAiCapabilityObserver(
         if (!IsValidEndpoint(state.Configuration))
             return state with { Endpoint = AiEndpointState.InvalidConfiguration };
         var key = CaptureKey();
+        if (!AiHttpClient.CanSendCredential(new Uri(state.Configuration.Endpoint), key))
+            return state with { Endpoint = AiEndpointState.InvalidConfiguration };
         if (metadata.CredentialIdentity.Length > 0 && metadata.CredentialIdentity != AiCapabilityService.HashIdentity(key ?? ""))
             throw new OperationCanceledException("AI credentials changed.");
         if (state.Model == AiModelState.Missing || state.Authentication == AiAuthenticationState.RequiredOrRejected)
@@ -321,6 +325,7 @@ public sealed class HttpAiCapabilityObserver(
         };
         if (uri.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(uri.UserInfo))
             throw new ArgumentException("Enter an absolute HTTP(S) endpoint without embedded credentials.");
+        AiHttpClient.RequireSecureCredentialEndpoint(uri, key);
         using var request = new HttpRequestMessage(method, uri);
         if (Kind != AiProviderKind.Ollama && !string.IsNullOrWhiteSpace(key))
         {

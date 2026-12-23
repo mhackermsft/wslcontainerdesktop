@@ -40,6 +40,8 @@ public interface IAiAvailabilityService
 
     /// <summary>Whether the selected Copilot CLI needs explicit confirmation.</summary>
     bool NeedsCliConfirmation { get; }
+    /// <summary>Whether a saved credential is blocked from an insecure remote endpoint.</summary>
+    bool NeedsSecureCredentialEndpoint { get; }
 
     /// <summary>Checks an unverified configuration once when the assistant is opened.</summary>
     void EnsureCheckWhenNeeded();

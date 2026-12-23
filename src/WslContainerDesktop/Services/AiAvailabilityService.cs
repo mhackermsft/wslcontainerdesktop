@@ -15,7 +15,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Microsoft.Extensions.Logging;
+#if !WSLCD_TEST_NO_DISPATCHER
 using Microsoft.UI.Dispatching;
+#endif
 using WslContainerDesktop.Models;
 
 namespace WslContainerDesktop.Services;
@@ -28,7 +30,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     private readonly IAiCapabilityService _capabilities;
     private readonly IAiCredentialStore _credentials;
     private readonly AiLocalEndpointGuard _endpointGuard;
-    private readonly DispatcherQueue _dispatcher;
+    private readonly Action<Action> _dispatch;
     private readonly ILogger<AiAvailabilityService> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly AiAutomaticCapabilityCheck _checks;
@@ -39,6 +41,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     /// <summary>
     /// Initializes a new <c>AiAvailabilityService</c> with the collaborators it needs from dependency injection.
     /// </summary>
+#if !WSLCD_TEST_NO_DISPATCHER
     public AiAvailabilityService(
         ISettingsService settings,
         IAiCapabilityService capabilities,
@@ -46,14 +49,28 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         AiLocalEndpointGuard endpointGuard,
         DispatcherQueue dispatcher,
         ILogger<AiAvailabilityService> logger)
+        : this(settings, capabilities, credentials, endpointGuard,
+            action => dispatcher.TryEnqueue(() => action()), logger)
+    {
+    }
+#endif
+
+    internal AiAvailabilityService(
+        ISettingsService settings,
+        IAiCapabilityService capabilities,
+        IAiCredentialStore credentials,
+        AiLocalEndpointGuard endpointGuard,
+        Action<Action> dispatch,
+        ILogger<AiAvailabilityService> logger,
+        Func<CancellationToken, Task>? checkDelay = null)
     {
         _settings = settings;
         _capabilities = capabilities;
         _credentials = credentials;
         _endpointGuard = endpointGuard;
-        _dispatcher = dispatcher;
+        _dispatch = dispatch;
         _logger = logger;
-        _checks = new AiAutomaticCapabilityCheck(CheckAsync);
+        _checks = new AiAutomaticCapabilityCheck(CheckAsync, checkDelay);
         _checks.Changed += OnCapabilitiesChanged;
 
         _settings.Changed += OnSettingsChanged;
@@ -61,7 +78,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         // Without this the badge could show caution while a turn had just observed tool support.
         _capabilities.Changed += OnCapabilitiesChanged;
 
-        // Startup only reads metadata; an existing unverified setup is checked when the user opens the assistant.
+        // Check metadata first; startup generation is needed only if metadata cannot establish availability.
         _identity = CaptureIdentity();
         _checks.Update(_identity, checkChanged: false);
         ScheduleRefresh();
@@ -72,7 +89,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     /// </summary>
     public bool IsAvailable => Observation?.CanChat == true;
     /// <inheritdoc/>
-    public bool CanOpenAssistant => CaptureIdentity() is not null;
+    public bool CanOpenAssistant => Observation?.CanOpenAssistant == true;
     /// <summary>
     /// Gets whether callers can use tools for the current app or engine state.
     /// </summary>
@@ -89,6 +106,19 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     public bool NeedsCliConfirmation => IsConfigured() && _settings.AiProvider == AiProviderKind.GitHubCopilot
         && !CopilotCliLocator.IsApprovedForAutomaticUse(
             AiConversationContext.Capture(_settings, AiProviderKind.GitHubCopilot).CopilotCliPath);
+    /// <inheritdoc/>
+    public bool NeedsSecureCredentialEndpoint
+    {
+        get
+        {
+            if (!IsConfigured() || _settings.AiProvider is not (AiProviderKind.OpenAi or AiProviderKind.AzureOpenAi))
+                return false;
+            var config = AiConversationContext.Capture(_settings, _settings.AiProvider);
+            return Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var uri)
+                && _credentials.TryReadSecret(config.Kind, out var key)
+                && !AiHttpClient.CanSendCredential(uri, key);
+        }
+    }
     /// <summary>
     /// Gets the latest capability observation when an AI provider is configured.
     /// </summary>
@@ -101,12 +131,12 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     public event EventHandler? Changed;
 
     private void OnCapabilitiesChanged(object? sender, EventArgs e) =>
-        _dispatcher.TryEnqueue(() => Changed?.Invoke(this, EventArgs.Empty));
+        _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));
 
     private void OnSettingsChanged(object? sender, EventArgs e)
     {
         if (SynchronizeIdentity(checkChanged: true)) ScheduleRefresh();
-        else _dispatcher.TryEnqueue(() => Changed?.Invoke(this, EventArgs.Empty));
+        else _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));
     }
 
     private bool SynchronizeIdentity(bool checkChanged)
@@ -116,7 +146,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         _identity = current;
         _capabilities.Invalidate();
         _checks.Update(current, checkChanged);
-        _dispatcher.TryEnqueue(() => Changed?.Invoke(this, EventArgs.Empty));
+        _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));
         return true;
     }
 
@@ -135,6 +165,9 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         {
             await Task.Delay(DebounceDelay, ct).ConfigureAwait(false);
             await RefreshAsync(ct).ConfigureAwait(false);
+            if (Observation is { CanOpenAssistant: false } observation
+                && AiAutomaticCapabilityCheck.NeedsProbe(observation))
+                _checks.Ensure();
         }
         catch (OperationCanceledException)
         {
@@ -172,6 +205,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
             _credentials.TryReadSecret(config.Kind, out var value);
             secret = value ?? "";
             if (config.Kind == AiProviderKind.AzureOpenAi && string.IsNullOrWhiteSpace(secret)) return null;
+            if (!AiHttpClient.CanSendCredential(new Uri(config.Endpoint), secret)) return null;
         }
         return new AiCheckIdentity(config, AiCapabilityService.HashIdentity(secret), runtime);
     }
@@ -231,7 +265,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
                     throw new OperationCanceledException("AI configuration changed.");
             }
             ct.ThrowIfCancellationRequested();
-            _dispatcher.TryEnqueue(() => Changed?.Invoke(this, EventArgs.Empty));
+            _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));
         }
         finally
         {

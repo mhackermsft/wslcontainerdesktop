@@ -540,6 +540,73 @@ public sealed class AiCapabilityContractTests
     [InlineData(1_000_000, 262_144)] // implausible reports are clamped
     public void ContextWindowConversionIsBoundedAtBothEnds(long tokens, int expected) =>
         Assert.Equal(expected, AiConversationContext.DeriveByteLimitFromContextTokens(tokens));
+
+    [Theory]
+    [InlineData("https://remote.invalid/v1", true)]
+    [InlineData("http://localhost:1234/v1", true)]
+    [InlineData("http://127.0.0.1:1234/v1", true)]
+    [InlineData("http://[::1]:1234/v1", true)]
+    [InlineData("http://remote.invalid/v1", false)]
+    [InlineData("http://192.168.1.5/v1", false)]
+    public void StoredCredentialsRequireHttpsOrLoopback(string endpoint, bool allowed)
+    {
+        Assert.Equal(allowed, AiHttpClient.CanSendCredential(new Uri(endpoint), "synthetic-key"));
+        Assert.True(AiHttpClient.CanSendCredential(new Uri(endpoint), null));
+    }
+
+    [Theory]
+    [InlineData(AiProviderKind.OpenAi)]
+    [InlineData(AiProviderKind.AzureOpenAi)]
+    public async Task RemoteHttpNeverReceivesCredentialsFromMetadataProbeOrDiagnosis(AiProviderKind kind)
+    {
+        var h = new AiContractHarness();
+        using var handler = new AiContractHarness.ScriptedHttpHandler();
+        using var http = new AiHttpClient(handler);
+        var credentials = new AiContractHarness.Credentials();
+        var configuration = Configuration(kind) with { Endpoint = "http://remote.invalid/v1" };
+        var observer = new HttpAiCapabilityObserver(kind, http, credentials);
+        var metadata = await observer.ReadMetadataAsync(configuration, default);
+        Assert.Equal(AiEndpointState.InvalidConfiguration, metadata.Endpoint);
+        Assert.Equal(AiEndpointState.InvalidConfiguration, (await observer.ProbeAsync(metadata, default)).Endpoint);
+        IAiProvider provider = kind == AiProviderKind.OpenAi
+            ? new OpenAiProvider(http, h.Settings, credentials, h.Capabilities)
+            : new AzureOpenAiProvider(http, h.Settings, credentials, h.Capabilities);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.CompleteAsync(new("system", "synthetic"), configuration, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ((IAiChatProvider)provider).RunTurnAsync(new(configuration, [new() { Role = "user", Content = "synthetic" }]),
+                [], (_, _) => throw new InvalidOperationException(), default));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:1234/v1")]
+    [InlineData("https://remote.invalid/v1")]
+    public async Task PermittedEndpointsCanReceiveSavedCredential(string endpoint)
+    {
+        using var handler = new AiContractHarness.ScriptedHttpHandler();
+        using var http = new AiHttpClient(handler);
+        handler.Enqueue("""{"data":[{"id":"model"}]}""");
+        var config = Configuration() with { Endpoint = endpoint, Model = "model" };
+        var result = await new HttpAiCapabilityObserver(AiProviderKind.OpenAi, http, new AiContractHarness.Credentials("synthetic"))
+            .ReadMetadataAsync(config, default);
+        Assert.Equal(AiEndpointState.Reachable, result.Endpoint);
+        Assert.Equal("Bearer synthetic", Assert.Single(handler.Requests).Headers["Authorization"]);
+    }
+
+    [Theory]
+    [InlineData("Authorization")]
+    [InlineData("api-key")]
+    public async Task SharedAiTransportRejectsCredentialsOnRemoteHttp(string header)
+    {
+        using var handler = new AiContractHarness.ScriptedHttpHandler();
+        using var http = new AiHttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://remote.invalid/v1");
+        request.Headers.TryAddWithoutValidation(header, "synthetic");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => http.SendAsync(request));
+        Assert.Empty(handler.Requests);
+    }
+
     [Theory]
     [MemberData(nameof(Providers))]
     public async Task DiagnosisOmitsUnprovenJsonModeButStillParsesJsonAndChatOmitsToolOptions(AiProviderKind kind)

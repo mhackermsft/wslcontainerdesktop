@@ -26,15 +26,34 @@ namespace WslContainerDesktop.Services;
 public sealed class AiHttpClient : HttpClient
 {
     /// <summary>Creates the long-timeout AI HTTP client using the default handler.</summary>
-    public AiHttpClient()
+    public AiHttpClient() : this(new HttpClientHandler { AllowAutoRedirect = false }) { }
+
+    /// <summary>Creates the long-timeout AI HTTP client with an injected handler for tests or custom transports.</summary>
+    /// <param name="handler">The HTTP message handler to wrap.</param>
+    public AiHttpClient(HttpMessageHandler handler) : base(new CredentialGuardHandler { InnerHandler = handler })
     {
         Timeout = TimeSpan.FromMinutes(5);
     }
 
-    /// <summary>Creates the long-timeout AI HTTP client with an injected handler for tests or custom transports.</summary>
-    /// <param name="handler">The HTTP message handler to wrap.</param>
-    public AiHttpClient(HttpMessageHandler handler) : base(handler)
+    internal static bool CanSendCredential(Uri endpoint, string? credential) =>
+        string.IsNullOrWhiteSpace(credential)
+        || endpoint.Scheme == Uri.UriSchemeHttps
+        || endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback;
+
+    internal static void RequireSecureCredentialEndpoint(Uri endpoint, string? credential)
     {
-        Timeout = TimeSpan.FromMinutes(5);
+        if (!CanSendCredential(endpoint, credential))
+            throw new InvalidOperationException(UiText.Get("AiCheck_InsecureCredential",
+                "A saved API key requires HTTPS for remote endpoints. HTTP is allowed only for loopback addresses."));
+    }
+
+    private sealed class CredentialGuardHandler : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Headers.Authorization is not null || request.Headers.Contains("api-key"))
+                RequireSecureCredentialEndpoint(request.RequestUri ?? throw new InvalidOperationException("The AI endpoint is missing."), "present");
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 }
