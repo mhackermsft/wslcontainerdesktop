@@ -556,13 +556,19 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <ComboBox
+                                                x:Name="CopilotCliComboBox"
                                                 AutomationProperties.AutomationId="AiCopilotCliComboBox"
                                                 Grid.Column="0"
                                                 HorizontalAlignment="Stretch"
+                                                MaxWidth="520"
+                                                HorizontalContentAlignment="Stretch"
                                                 DisplayMemberPath="LocalizedDisplayName"
                                                 x:Uid="Settings_Ai_CopilotCli_Picker" i18n:Localization.Uid="Settings_Ai_CopilotCli_Picker"
                                                 ItemsSource="{x:Bind ViewModel.GitHubCopilotCliOptions, Mode=OneWay}"
-                                                SelectedValue="{x:Bind ViewModel.AiGitHubCopilotCliPath, Mode=TwoWay}"
+                                                IsEnabled="{x:Bind ViewModel.CanRefreshGitHubCopilotCliCandidates, Mode=OneWay}"
+                                                DropDownClosed="CopilotCliComboBox_DropDownClosed"
+                                                SelectionChanged="CopilotCliComboBox_SelectionChanged"
+                                                SelectedValue="{x:Bind ViewModel.AiGitHubCopilotCliPath, Mode=OneWay}"
                                                 SelectedValuePath="Id" />
                                             <Button
                                                 AutomationProperties.AutomationId="BrowseCopilotCliButton"
@@ -580,13 +586,17 @@
                                         </Grid>
                                         <TextBlock
                                             Style="{StaticResource CaptionTextBlockStyle}"
+                                            IsTextSelectionEnabled="True"
+                                            Text="{x:Bind ViewModel.GitHubCopilotCliSelectedPath, Mode=OneWay}"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="{x:Bind ViewModel.GitHubCopilotCliSelectedVersionWarning, Mode=OneWay}"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Style="{StaticResource CaptionTextBlockStyle}"
                                             Text="{x:Bind ViewModel.GitHubCopilotCliHelp, Mode=OneWay}"
                                             TextWrapping="Wrap" />
-                                        <Button
-                                            AutomationProperties.AutomationId="CheckCopilotCliVersionsButton"
-                                            Click="CheckCopilotCliVersions_Click"
-                                            IsEnabled="{x:Bind ViewModel.CanCheckGitHubCopilotCliVersions, Mode=OneWay}"
-                                            x:Uid="Settings_Ai_CopilotCli_CheckVersions" i18n:Localization.Uid="Settings_Ai_CopilotCli_CheckVersions" />
                                         <Button
                                             AutomationProperties.AutomationId="RemoveCopilotCliButton"
                                             Click="RemoveCopilotCli_Click"

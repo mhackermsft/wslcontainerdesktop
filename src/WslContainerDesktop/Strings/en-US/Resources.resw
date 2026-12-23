@@ -10921,17 +10921,32 @@ Setup needs the network. Cancelling partway does not undo what already completed
   <data name="Settings_Ai_CopilotCli_Refresh.Content" xml:space="preserve">
     <value>Refresh list</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_CheckVersions.Content" xml:space="preserve">
-    <value>Check external versions</value>
+  <data name="Settings_Ai_CopilotCli_SelectExternalTitle" xml:space="preserve">
+    <value>Use this external Copilot CLI?</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_CheckVersionsTitle" xml:space="preserve">
-    <value>Check external CLI versions</value>
+  <data name="Settings_Ai_CopilotCli_SelectExternalConfirm" xml:space="preserve">
+    <value>This runs the selected file to check its version and uses it for Copilot. Verify the file meets your security policy before continuing.</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_CheckVersionsConfirm" xml:space="preserve">
-    <value>This runs each file below to read its version. Verify that every file meets your security policy before continuing.</value>
+  <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
+    <value>Use this CLI</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_CheckVersionsAction" xml:space="preserve">
-    <value>Check versions</value>
+  <data name="Settings_Ai_CopilotCli_SelectedPath" xml:space="preserve">
+    <value>CLI file: {0}</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoSelectedPath" xml:space="preserve">
+    <value>No CLI file found.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SelectionChangedTitle" xml:space="preserve">
+    <value>CLI selection changed</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SelectionChangedMessage" xml:space="preserve">
+    <value>The available CLI changed. Refresh the list and choose again.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_VersionUnknownTitle" xml:space="preserve">
+    <value>CLI version unavailable</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_VersionUnknownMessage" xml:space="preserve">
+    <value>The selected CLI did not report a version. Its compatibility is unknown.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
     <value>Use recommended setup ({0})</value>
@@ -10940,10 +10955,10 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Set up GitHub Copilot (recommended, {0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_HelpUnknown" xml:space="preserve">
-    <value>Choose which Copilot CLI WSL Container Desktop starts. Automatic uses the first one found. External versions are checked only when you request it.</value>
+    <value>Choose a Copilot CLI. Automatic uses the first one found. Selecting an external CLI asks before running it.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Help" xml:space="preserve">
-    <value>Choose which Copilot CLI WSL Container Desktop starts. Automatic uses the first one found. External versions are checked only when you request it. This version of the app needs Copilot CLI {0}, or another version that uses the same protocol. Install downloads that exact version for this app only, so the CLI's self-updates cannot replace it.</value>
+    <value>Choose a Copilot CLI. Automatic uses the first one found. Selecting an external CLI asks before running it. This app needs CLI {0} or another version using the same protocol.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstalledTitle" xml:space="preserve">
     <value>Copilot CLI installed</value>
@@ -10964,7 +10979,7 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Automatic: {0}</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Missing" xml:space="preserve">
-    <value>Not found: {0}</value>
+    <value>Selected CLI not found</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceEnvironment" xml:space="preserve">
     <value>COPILOT_CLI_PATH</value>

@@ -180,6 +180,25 @@ public static partial class CopilotCliLocator
             : probe(path, ct);
     }
 
+    internal static async Task<(bool Accepted, bool Changed, string? Version)> ConfirmSelectionAsync(
+        string? path, Func<string?> resolveCurrent, Func<string, Task<bool>> confirmExternal,
+        Func<string, CancellationToken, Task<string?>> probe, CancellationToken ct)
+    {
+        if (path is null)
+            return (true, false, null);
+        var managedVersion = CopilotCliInstaller.TryReadInstalledVersion(path);
+        if (managedVersion is not null)
+            return (true, false, managedVersion);
+        if (!await confirmExternal(path).ConfigureAwait(false))
+            return (false, false, null);
+        if (!string.Equals(path, resolveCurrent(), StringComparison.OrdinalIgnoreCase))
+            return (false, true, null);
+        var version = await ReadVersionAsync(path, true, probe, ct).ConfigureAwait(false);
+        return string.Equals(path, resolveCurrent(), StringComparison.OrdinalIgnoreCase)
+            ? (true, false, version)
+            : (false, true, null);
+    }
+
     /// <summary>
     /// Returns the version a candidate runs when the Copilot SDK starts it, or <c>null</c> if it cannot be read.
     /// The SDK always passes <c>--no-auto-update</c>, which makes <c>copilot.exe</c> run its installed version instead

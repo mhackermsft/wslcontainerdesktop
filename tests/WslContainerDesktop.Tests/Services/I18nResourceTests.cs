@@ -25,6 +25,19 @@ namespace WslContainerDesktop.Tests.Services;
 public sealed class I18nResourceTests
 {
     [Fact]
+    public void CopilotCliSelectionDoesNotWriteBeforeConfirmation()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        var picker = page.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "AiCopilotCliComboBox");
+        Assert.Equal("{x:Bind ViewModel.AiGitHubCopilotCliPath, Mode=OneWay}", (string?)picker.Attribute("SelectedValue"));
+        Assert.NotNull(picker.Attribute("DropDownClosed"));
+        Assert.NotNull(picker.Attribute("SelectionChanged"));
+        Assert.DoesNotContain(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "CheckCopilotCliVersionsButton");
+    }
+
+    [Fact]
     public void AiProviderSetupKeepsRequiredControlsOutsideExpanders()
     {
         var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));

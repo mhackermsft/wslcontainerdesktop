@@ -144,6 +144,65 @@ public sealed class CopilotCliTests : IDisposable
         Assert.Equal([external], calls);
     }
 
+    [Fact]
+    public async Task SelectingManagedCliDoesNotConfirmOrProbe()
+    {
+        var install = Path.Combine(_root, "1.0.114");
+        Directory.CreateDirectory(install);
+        File.WriteAllText(Path.Combine(install, CopilotCliLocator.CompleteMarker), "1.0.114");
+        File.WriteAllText(Path.Combine(install, "package.json"), "{\"version\":\"1.0.114\"}");
+        var managed = CopilotCliInstaller.RuntimeExecutablePath(install, "win32-x64");
+        var result = await CopilotCliLocator.ConfirmSelectionAsync(managed, () => managed,
+            _ => throw new InvalidOperationException("Managed selection must not prompt."),
+            (_, _) => throw new InvalidOperationException("Managed selection must not execute."), default);
+
+        Assert.Equal((true, false, "1.0.114"), result);
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "1.0.113")]
+    [InlineData(true, null)]
+    public async Task SelectingExternalCliOnlyProbesAfterConfirmation(bool approved, string? reportedVersion)
+    {
+        var chosen = Path.Combine(_root, "chosen.cmd");
+        var confirmations = new List<string>();
+        var probes = new List<string>();
+        var result = await CopilotCliLocator.ConfirmSelectionAsync(chosen, () => chosen,
+            path => { confirmations.Add(path); return Task.FromResult(approved); },
+            (path, _) => { probes.Add(path); return Task.FromResult(reportedVersion); }, default);
+
+        Assert.Equal((approved, false, approved ? reportedVersion : null), result);
+        Assert.Equal([chosen], confirmations);
+        Assert.Equal(approved ? [chosen] : Array.Empty<string>(), probes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChangedAutomaticCandidateIsRejectedBeforeOrAfterProbe(bool changesDuringConfirmation)
+    {
+        var chosen = Path.Combine(_root, "chosen.cmd");
+        var replacement = Path.Combine(_root, "replacement.cmd");
+        var current = chosen;
+        var probes = new List<string>();
+        var result = await CopilotCliLocator.ConfirmSelectionAsync(chosen, () => current,
+            _ =>
+            {
+                if (changesDuringConfirmation) current = replacement;
+                return Task.FromResult(true);
+            },
+            (path, _) =>
+            {
+                probes.Add(path);
+                current = replacement;
+                return Task.FromResult<string?>("1.0.114");
+            }, default);
+
+        Assert.Equal((false, true, (string?)null), result);
+        Assert.Equal(changesDuringConfirmation ? Array.Empty<string>() : [chosen], probes);
+    }
+
     [Theory]
     [InlineData("GitHub Copilot CLI 1.0.114.\nRun 'copilot update' to check for updates.", "1.0.114")]
     [InlineData("copilot 0.0.423", "0.0.423")]
