@@ -75,6 +75,10 @@ internal sealed record CopilotCliProbeEnvironment(
 /// <summary>Finds Copilot CLI executables and resolves which one the Copilot SDK should start.</summary>
 public static partial class CopilotCliLocator
 {
+    private static readonly object ConfirmationGate = new();
+    private static string? _confirmedExternal;
+    private static (long Length, DateTime LastWriteUtc)? _confirmedFingerprint;
+
     /// <summary>Environment variable that forces a specific Copilot CLI executable.</summary>
     public const string EnvironmentVariable = "COPILOT_CLI_PATH";
 
@@ -347,6 +351,26 @@ public static partial class CopilotCliLocator
         {
             return null;
         }
+    }
+
+    internal static void ConfirmExternalForSession(string path, (long Length, DateTime LastWriteUtc) fingerprint)
+    {
+        lock (ConfirmationGate)
+        {
+            _confirmedExternal = path;
+            _confirmedFingerprint = fingerprint;
+        }
+    }
+
+    internal static bool IsApprovedForAutomaticUse(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !IsSafeCliPath(path))
+            return false;
+        if (string.Equals(path, CopilotCliInstaller.FindInstalled(), StringComparison.OrdinalIgnoreCase))
+            return true;
+        lock (ConfirmationGate)
+            return string.Equals(path, _confirmedExternal, StringComparison.OrdinalIgnoreCase)
+                && _confirmedFingerprint is not null && _confirmedFingerprint == FileFingerprint(path);
     }
 
     /// <summary>Parses the numeric part of a version for ordering; unparseable values sort last.</summary>

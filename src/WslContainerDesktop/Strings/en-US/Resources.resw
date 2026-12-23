@@ -329,7 +329,7 @@
     <value>See the status above; the full report is in Technical details.</value>
   </data>
   <data name="Settings_Ai_Copilot_RecommendedHelp.Text" xml:space="preserve">
-    <value>Set up the compatible Copilot CLI for this app, then sign in and test capabilities. Setup selects the app-managed runtime; it does not change your selection until you choose it.</value>
+    <value>Set up the compatible Copilot CLI for this app, then sign in. Setup selects the app-managed runtime; it does not change your selection until you choose it.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
     <value>Advanced: CLI details and removal</value>
@@ -398,7 +398,7 @@
     <value>Save key</value>
   </data>
   <data name="Settings_Ai_Capabilities_Help.Text" xml:space="preserve">
-    <value>Check to enable supported features. The test uses synthetic prompts, not container data or app actions; provider charges may apply.</value>
+    <value>Capabilities are checked automatically when needed using synthetic prompts. No container data or app actions are sent; provider charges may apply.</value>
   </data>
   <data name="Settings_Ai_TestCapabilities.Content" xml:space="preserve">
     <value>Test capabilities</value>
@@ -6506,10 +6506,10 @@ Some steps reported errors:
     <value>Using model '{0}', but tool calling was not confirmed, so the assistant stays hidden. </value>
   </data>
   <data name="Common_Text0130" xml:space="preserve">
-    <value>Try a tool-capable model such as qwen2.5:7b, or use Test capabilities for details.</value>
+    <value>Try a tool-capable model such as qwen2.5:7b, or review the capability details.</value>
   </data>
   <data name="Common_Text0131" xml:space="preserve">
-    <value>Using model '{0}'. Capabilities were not checked; use Test capabilities below.</value>
+    <value>Using model '{0}'. Capabilities will be checked when needed.</value>
   </data>
   <data name="Common_Text0132" xml:space="preserve">
     <value>Setup was cancelled. The owned container may still be running and model data may be retained. Check the runtime before retrying or removing local AI. No model download or warm-up was requested.</value>
@@ -6651,7 +6651,7 @@ Enter an exact model ID advertised by this server, then discover again. No model
 Settings and runtime were not changed. Enter the actual endpoint manually or inspect the standalone installation.</value>
   </data>
   <data name="Common_Text0176" xml:space="preserve">
-    <value>Confirmed endpoint saved. Model selection preserved; no runtime or model was changed. Refresh metadata and test capabilities before inference.</value>
+    <value>Confirmed endpoint saved. Model selection preserved; no runtime or model was changed. Capabilities are checked when needed.</value>
   </data>
   <data name="Common_Text0177" xml:space="preserve">
     <value>Connection was not confirmed. Inspect settings and discover again.</value>
@@ -10970,11 +10970,36 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>This model does not support assistant chat. Choose a chat-capable model in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Assistant_ChatOnly" xml:space="preserve">
-    <value>Chat is available, but assistant tool support is not confirmed. Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics to check it.</value>
+    <value>Chat is available, but assistant tool support is not confirmed. Review settings or retry the check in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Assistant_ToolsUnconfirmed" xml:space="preserve">
-    <value>Assistant chat and tool support are not confirmed. Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics to check them.</value>
+    <value>Assistant chat and tool support are not confirmed. Review settings or retry the check in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
+  <data name="Assistant_CliConfirmationTitle" xml:space="preserve"><value>Copilot CLI setup needed</value></data>
+  <data name="Assistant_CliConfirmation" xml:space="preserve"><value>Use the recommended setup, or confirm an existing Copilot CLI before checking capabilities.</value></data>
+  <data name="Assistant_Checking" xml:space="preserve"><value>Checking chat and tool support. This may use provider quota.</value></data>
+  <data name="Assistant_NotChecked" xml:space="preserve"><value>The provider is not ready to check. Review its configuration in Settings &gt; AI assistant &amp; diagnostics.</value></data>
+  <data name="Assistant_ReviewSettings" xml:space="preserve"><value>Review the provider settings, then retry the check if needed.</value></data>
+  <data name="Settings_Ai_CheckingAutomatic" xml:space="preserve"><value>Checking AI capabilities…</value></data>
+  <data name="Settings_Ai_CheckCancelled" xml:space="preserve"><value>AI capability check cancelled. Retry when ready.</value></data>
+  <data name="Settings_Ai_CheckUnconfirmed" xml:space="preserve"><value>AI capabilities could not be confirmed. Check your settings or retry.</value></data>
+  <data name="Settings_Ai_ToolsUnsupported" xml:space="preserve"><value>AI capabilities: chat ready, tools unsupported; choose another model.</value></data>
+  <data name="Settings_Ai_RetryCheck.Content" xml:space="preserve"><value>Retry check</value></data>
+  <data name="AiNext_FixEndpoint" xml:space="preserve"><value>Fix the endpoint in Settings: enter a valid absolute HTTP(S) URL without embedded credentials. Save any API key separately.</value></data>
+  <data name="AiNext_Credentials" xml:space="preserve"><value>Save valid credentials or sign in, then retry the check in Settings.</value></data>
+  <data name="AiNext_FoundryModel" xml:space="preserve"><value>Use Foundry Local initial-model setup to prepare and verify the pinned CPU model. Runtime-only package registration does not make a model ready.</value></data>
+  <data name="AiNext_Downloading" xml:space="preserve"><value>Wait for the separately started model download to finish, then retry the check in Settings.</value></data>
+  <data name="AiNext_Warming" xml:space="preserve"><value>The model may still be warming up. Wait for the runtime to finish loading, then retry the check in Settings. No automatic generation retry or download was started.</value></data>
+  <data name="AiNext_Endpoint" xml:space="preserve"><value>Check the configured endpoint and start your runtime, then retry the check in Settings.</value></data>
+  <data name="AiNext_Runtime" xml:space="preserve"><value>Start or repair the configured runtime. For Copilot, check CLI installation, sign-in and entitlement, then retry the check in Settings.</value></data>
+  <data name="AiNext_FoundryLoad" xml:space="preserve"><value>Use Foundry Local initial-model setup (or prepare/reload) to establish current load evidence. Catalog access requires network; starting the vendor runtime may install Microsoft-selected execution providers.</value></data>
+  <data name="AiNext_Unknown" xml:space="preserve"><value>Review capability details in Settings and retry the check if needed. Unknown or unsupported tools cannot enable assistant actions; chat-only diagnosis remains separate.</value></data>
+  <data name="AiCheck_AssistantRequired" xml:space="preserve"><value>Assistant actions require confirmed chat and tool support. Review the capability status in Settings.</value></data>
+  <data name="AiCheck_Changed" xml:space="preserve"><value>Capability evidence changed or expired. Review the capability status in Settings before trying again.</value></data>
+  <data name="AiCheck_DiagnosisRequired" xml:space="preserve"><value>Diagnosis requires confirmed chat support. Review the capability status in Settings.</value></data>
+  <data name="AiCheck_FoundryProof" xml:space="preserve"><value>Capability evidence is missing or changed. Review the capability status in Settings before starting a new turn.</value></data>
+  <data name="AiCheck_FoundryRuntime" xml:space="preserve"><value>The runtime or model changed, or the selected model is not loaded. Use an externally prepared, already-loaded host and review the capability status in Settings. In-app model loading and acquisition are blocked.</value></data>
+  <data name="LocalAi_CapabilityStatusAbove" xml:space="preserve"><value>{0} See the capability status above.</value></data>
   <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
     <value>Source: {0}
 CLI file: {1}</value>

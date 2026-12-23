@@ -728,6 +728,7 @@ protected override void OnLaunched(LaunchActivatedEventArgs args)
         services.AddSingleton<IAiAvailabilityService>(sp => new AiAvailabilityService(
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<IAiCapabilityService>(),
+            sp.GetRequiredService<IAiCredentialStore>(),
             sp.GetRequiredService<AiLocalEndpointGuard>(),
             DispatcherQueue.GetForCurrentThread()
                 ?? throw new InvalidOperationException("AiAvailabilityService must first be resolved on the UI thread."),

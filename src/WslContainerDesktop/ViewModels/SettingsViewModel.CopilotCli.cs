@@ -225,8 +225,11 @@ public partial class SettingsViewModel
             }
             if (customPath is null)
                 _copilotCliCandidates = candidates;
+            CopilotCliLocator.ConfirmExternalForSession(candidate.Path, fingerprint!.Value);
             _copilotCliVersions[candidate.Path] = compatibleVersion;
+            var alreadySelected = string.Equals(AiGitHubCopilotCliPath, candidate.Path, StringComparison.Ordinal);
             AiGitHubCopilotCliPath = candidate.Path;
+            if (alreadySelected) _settings.Save();
             RefreshGitHubCopilotCliText();
             SetCopilotCliSearchState(CopilotCliSearchState.None);
         }
@@ -265,7 +268,9 @@ public partial class SettingsViewModel
         try
         {
             var path = await _copilotCliInstaller.InstallAsync(progress, _copilotCliInstallCts.Token).ConfigureAwait(true);
+            var alreadySelected = string.Equals(AiGitHubCopilotCliPath, path, StringComparison.Ordinal);
             AiGitHubCopilotCliPath = path;
+            if (alreadySelected) _settings.Save();
             await RefreshGitHubCopilotCliCandidatesAsync().ConfigureAwait(true);
             OnPropertyChanged(nameof(InstallGitHubCopilotCliLabel));
             ProviderFeedback = AiFeedback.Success(

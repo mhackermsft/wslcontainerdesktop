@@ -302,6 +302,21 @@ public sealed class CopilotCliTests : IDisposable
     }
 
     [Fact]
+    public void ExternalCliRequiresFreshSessionConfirmationAndUnchangedFile()
+    {
+        Directory.CreateDirectory(_root);
+        var path = Path.Combine(_root, "copilot.exe");
+        File.WriteAllText(path, "first");
+        Assert.False(CopilotCliLocator.IsApprovedForAutomaticUse(path));
+        var fingerprint = CopilotCliLocator.FileFingerprint(path);
+        Assert.NotNull(fingerprint);
+        CopilotCliLocator.ConfirmExternalForSession(path, fingerprint.Value);
+        Assert.True(CopilotCliLocator.IsApprovedForAutomaticUse(path));
+        File.WriteAllText(path, "different contents");
+        Assert.False(CopilotCliLocator.IsApprovedForAutomaticUse(path));
+    }
+
+    [Fact]
     public void ManagedVersionMustMatchPinEvenWhenRecommendedInstallIsUnavailable()
     {
         var pinned = CopilotCliInstaller.PinnedCliVersion!;

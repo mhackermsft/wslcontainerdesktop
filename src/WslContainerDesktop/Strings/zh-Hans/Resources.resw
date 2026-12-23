@@ -329,7 +329,7 @@
     <value>请查看上方状态；完整报告位于“技术细节”中。</value>
   </data>
   <data name="Settings_Ai_Copilot_RecommendedHelp.Text" xml:space="preserve">
-    <value>为此应用配置兼容的 Copilot CLI，然后登录并测试功能。选择配置后才会切换到应用管理的运行时。</value>
+    <value>为此应用配置兼容的 Copilot CLI，然后登录。选择配置后才会切换到应用管理的运行时。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
     <value>高级：CLI 详细信息和移除</value>
@@ -398,7 +398,7 @@
     <value>保存密钥</value>
   </data>
   <data name="Settings_Ai_Capabilities_Help.Text" xml:space="preserve">
-    <value>检查以启用受支持的功能。测试使用合成提示词，不涉及容器数据或应用操作；提供方可能会收费。</value>
+    <value>需要时将使用合成提示词自动检查能力。不会发送容器数据或执行应用操作；提供方可能会收费。</value>
   </data>
   <data name="Settings_Ai_TestCapabilities.Content" xml:space="preserve">
     <value>测试能力</value>
@@ -6506,10 +6506,10 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>正在使用模型“{0}”，但尚未确认工具调用能力，因此助手保持隐藏。</value>
   </data>
   <data name="Common_Text0130" xml:space="preserve">
-    <value>请尝试 qwen2.5:7b 等支持工具的模型，或使用“测试能力”查看详情。</value>
+    <value>请尝试 qwen2.5:7b 等支持工具的模型，或查看能力详情。</value>
   </data>
   <data name="Common_Text0131" xml:space="preserve">
-    <value>正在使用模型“{0}”。尚未检查能力，请使用下方“测试能力”。</value>
+    <value>正在使用模型“{0}”。需要时将检查能力。</value>
   </data>
   <data name="Common_Text0132" xml:space="preserve">
     <value>配置已取消。应用管理的容器可能仍在运行，模型数据也可能已保留。请先检查运行时，再重试或移除本地 AI。未请求模型下载或预热。</value>
@@ -6651,7 +6651,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
 未更改设置或运行时。请手动输入实际端点，或检查独立安装。</value>
   </data>
   <data name="Common_Text0176" xml:space="preserve">
-    <value>已保存确认的端点。模型选择已保留，未更改运行时或模型。推理前请刷新元数据并测试能力。</value>
+    <value>已保存确认的端点。模型选择已保留，未更改运行时或模型。需要时将检查能力。</value>
   </data>
   <data name="Common_Text0177" xml:space="preserve">
     <value>连接尚未确认。请检查设置并重新发现。</value>
@@ -10970,11 +10970,36 @@ License: {2} — {3}
     <value>此模型不支持助手对话。请在“设置 &gt; AI 助手与诊断”中选择支持对话的模型。</value>
   </data>
   <data name="Assistant_ChatOnly" xml:space="preserve">
-    <value>对话可用，但尚未确认助手工具支持。请在“设置 &gt; AI 助手与诊断”中使用“测试能力”进行检查。</value>
+    <value>对话可用，但尚未确认助手工具支持。请检查设置，或在“设置 &gt; AI 助手与诊断”中重试检查。</value>
   </data>
   <data name="Assistant_ToolsUnconfirmed" xml:space="preserve">
-    <value>尚未确认助手对话和工具支持。请在“设置 &gt; AI 助手与诊断”中使用“测试能力”进行检查。</value>
+    <value>尚未确认助手对话和工具支持。请检查设置，或在“设置 &gt; AI 助手与诊断”中重试检查。</value>
   </data>
+  <data name="Assistant_CliConfirmationTitle" xml:space="preserve"><value>需要设置 Copilot CLI</value></data>
+  <data name="Assistant_CliConfirmation" xml:space="preserve"><value>请使用推荐配置，或先确认现有 Copilot CLI，再检查能力。</value></data>
+  <data name="Assistant_Checking" xml:space="preserve"><value>正在检查对话和工具支持，可能会使用提供方配额。</value></data>
+  <data name="Assistant_NotChecked" xml:space="preserve"><value>提供方尚未准备好接受检查。请在“设置 &gt; AI 助手与诊断”中检查其配置。</value></data>
+  <data name="Assistant_ReviewSettings" xml:space="preserve"><value>请检查提供方设置，然后根据需要重试检查。</value></data>
+  <data name="Settings_Ai_CheckingAutomatic" xml:space="preserve"><value>正在检查 AI 能力…</value></data>
+  <data name="Settings_Ai_CheckCancelled" xml:space="preserve"><value>AI 能力检查已取消。准备好后可重试。</value></data>
+  <data name="Settings_Ai_CheckUnconfirmed" xml:space="preserve"><value>无法确认 AI 能力。请检查设置或重试。</value></data>
+  <data name="Settings_Ai_ToolsUnsupported" xml:space="preserve"><value>AI 能力：对话已就绪，但不支持工具；请选择其他模型。</value></data>
+  <data name="Settings_Ai_RetryCheck.Content" xml:space="preserve"><value>重试检查</value></data>
+  <data name="AiNext_FixEndpoint" xml:space="preserve"><value>请在设置中修正端点：输入不含内嵌凭据的有效绝对 HTTP(S) URL。API 密钥请单独保存。</value></data>
+  <data name="AiNext_Credentials" xml:space="preserve"><value>请保存有效凭据或登录，然后在设置中重试检查。</value></data>
+  <data name="AiNext_FoundryModel" xml:space="preserve"><value>请使用 Foundry Local 初始模型设置准备并验证固定的 CPU 模型。仅注册运行时包并不能使模型就绪。</value></data>
+  <data name="AiNext_Downloading" xml:space="preserve"><value>请等待单独启动的模型下载完成，然后在设置中重试检查。</value></data>
+  <data name="AiNext_Warming" xml:space="preserve"><value>模型可能仍在预热。请等待运行时加载完成，然后在设置中重试检查。未自动重试生成或开始下载。</value></data>
+  <data name="AiNext_Endpoint" xml:space="preserve"><value>请检查配置的端点并启动运行时，然后在设置中重试检查。</value></data>
+  <data name="AiNext_Runtime" xml:space="preserve"><value>请启动或修复配置的运行时。对于 Copilot，请检查 CLI 安装、登录和使用权限，然后在设置中重试检查。</value></data>
+  <data name="AiNext_FoundryLoad" xml:space="preserve"><value>请使用 Foundry Local 初始模型设置（或准备/重新加载）确认当前加载状态。访问目录需要网络；启动供应商运行时可能安装 Microsoft 选择的执行提供程序。</value></data>
+  <data name="AiNext_Unknown" xml:space="preserve"><value>请在设置中查看能力详情，并根据需要重试检查。未知或不支持的工具不能启用助手操作；仅对话诊断独立处理。</value></data>
+  <data name="AiCheck_AssistantRequired" xml:space="preserve"><value>助手操作需要已确认的对话和工具支持。请在设置中查看能力状态。</value></data>
+  <data name="AiCheck_Changed" xml:space="preserve"><value>能力确认信息已更改或过期。请在重试前查看设置中的能力状态。</value></data>
+  <data name="AiCheck_DiagnosisRequired" xml:space="preserve"><value>诊断需要已确认的对话支持。请在设置中查看能力状态。</value></data>
+  <data name="AiCheck_FoundryProof" xml:space="preserve"><value>能力确认信息缺失或已更改。请在开始新一轮对话前查看设置中的能力状态。</value></data>
+  <data name="AiCheck_FoundryRuntime" xml:space="preserve"><value>运行时或模型已更改，或所选模型未加载。请使用在应用外准备并已加载的主机，并在设置中查看能力状态。应用内模型加载和获取已被阻止。</value></data>
+  <data name="LocalAi_CapabilityStatusAbove" xml:space="preserve"><value>{0} 请参阅上方的能力状态。</value></data>
   <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
     <value>来源：{0}
 CLI 文件：{1}</value>

@@ -38,7 +38,6 @@ public partial class SettingsViewModel : ObservableObject
     private readonly DialogService _dialogs;
     private readonly StartupService _startup;
     private readonly FileLoggerProvider _fileLogger;
-    private readonly IAiDiagnosticsService _aiDiagnostics;
     private readonly IAiCredentialStore _aiCredentials;
     private readonly LocalAiSessionCoordinator _localAiSessions;
     private readonly AiRuntimeLifecycleGuard _aiRuntimeGuard;
@@ -624,7 +623,7 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Creates the Settings view model and stores its injected services.</summary>
-    public SettingsViewModel(ISettingsService settings, ITextLocalizer localizer, IWslcService wslc, DialogService dialogs, StartupService startup, FileLoggerProvider fileLogger, IAiDiagnosticsService aiDiagnostics, IAiCredentialStore aiCredentials, IAiAvailabilityService aiAvailability, IAiCapabilityService aiCapabilities, HttpClient http, ILogger<SettingsViewModel> logger, FoundryLocalSettingsViewModel foundryLocal, WslcSessionContext sessionContext, LocalAiSessionCoordinator localAiSessions, AiRuntimeLifecycleGuard aiRuntimeGuard, AiLocalEndpointGuard localEndpointGuard, CopilotCliInstaller copilotCliInstaller)
+    public SettingsViewModel(ISettingsService settings, ITextLocalizer localizer, IWslcService wslc, DialogService dialogs, StartupService startup, FileLoggerProvider fileLogger, IAiCredentialStore aiCredentials, IAiAvailabilityService aiAvailability, IAiCapabilityService aiCapabilities, HttpClient http, ILogger<SettingsViewModel> logger, FoundryLocalSettingsViewModel foundryLocal, WslcSessionContext sessionContext, LocalAiSessionCoordinator localAiSessions, AiRuntimeLifecycleGuard aiRuntimeGuard, AiLocalEndpointGuard localEndpointGuard, CopilotCliInstaller copilotCliInstaller)
     {
         FoundryLocal = foundryLocal;
         _settings = settings;
@@ -637,7 +636,6 @@ public partial class SettingsViewModel : ObservableObject
         _sessionContext.SelectionLockChanged += OnSessionSelectionLockChanged;
         _startup = startup;
         _fileLogger = fileLogger;
-        _aiDiagnostics = aiDiagnostics;
         _aiCredentials = aiCredentials;
         _localAiSessions = localAiSessions;
         _aiRuntimeGuard = aiRuntimeGuard;
@@ -650,6 +648,8 @@ public partial class SettingsViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(AiCapabilityStatus));
             OnPropertyChanged(nameof(AiCapabilityHeadline));
+            OnPropertyChanged(nameof(IsCheckingAiCapabilities));
+            OnPropertyChanged(nameof(CanRetryAiCapabilities));
         };
         _http = http;
         _logger = logger;
@@ -1229,6 +1229,14 @@ public partial class SettingsViewModel : ObservableObject
     {
         get
         {
+            if (_aiAvailability.NeedsCliConfirmation)
+                return UiText.Get("Assistant_CliConfirmation", "Use the recommended setup, or confirm an existing Copilot CLI before checking capabilities.");
+            if (_aiAvailability.IsChecking)
+                return UiText.Get("Settings_Ai_CheckingAutomatic", "Checking AI capabilities…");
+            if (_aiAvailability.CheckWasCancelled)
+                return UiText.Get("Settings_Ai_CheckCancelled", "AI capability check cancelled. Retry when ready.");
+            if (_aiAvailability.CanRetryCheck)
+                return UiText.Get("Settings_Ai_CheckUnconfirmed", "AI capabilities could not be confirmed. Check your settings or retry.");
             var observation = _aiAvailability.Observation;
             if (observation is null)
                 return UiText.Get("Common_Text0057", "AI capabilities: not checked yet");
@@ -1237,6 +1245,7 @@ public partial class SettingsViewModel : ObservableObject
             return chat switch
             {
                 AiSupport.Supported when tools == AiSupport.Supported => UiText.Get("Common_Text0058", "AI capabilities: chat and tools ready"),
+                AiSupport.Supported when tools == AiSupport.Unsupported => UiText.Get("Settings_Ai_ToolsUnsupported", "AI capabilities: chat ready, tools unsupported; choose another model."),
                 AiSupport.Supported => UiText.Get("Common_Text0059", "AI capabilities: chat ready, tools unconfirmed"),
                 AiSupport.Unsupported => UiText.Get("Common_Text0060", "AI capabilities: provider not usable — see details"),
                 _ => UiText.Get("Common_Text0061", "AI capabilities: unconfirmed — see details"),
@@ -1244,37 +1253,14 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Command handler for test ai provider actions triggered from the view.</summary>
-    [RelayCommand(IncludeCancelCommand = true)]
-    private async Task TestAiProviderAsync(CancellationToken ct)
-    {
-        IsBusy = true;
-        ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0062", "Testing capabilities"),
-            UiText.Get("Common_Text0063", "Checking metadata and bounded synthetic chat/tool/JSON requests. Cold starts may take up to 90 seconds. No app actions or downloads run; cancel at any time."));
-        try
-        {
-            var result = await _aiDiagnostics.TestProviderAsync(ct);
-            await _aiAvailability.RefreshAsync(ct);
-            ProviderFeedback = AiFeedback.Informational(
-                UiText.Get("Settings_Ai_CapabilityCheckCompleteTitle", "Capability check completed"),
-                UiText.Get("Settings_Ai_CapabilityCheckCompleteMessage", "See the status above; the full report is in Technical details."),
-                AiTextSanitizer.Sanitize(result));
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0065", "Test cancelled"),
-                UiText.Get("Common_Text0066", "The test stopped. Only completed checks can remain cached. No model download or app action was started."));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning("AI capability test could not complete.");
-            ProviderFeedback = AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0067", "Provider test")));
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+    /// <summary>Whether the current automatic check can be cancelled.</summary>
+    public bool IsCheckingAiCapabilities => _aiAvailability.IsChecking;
+    /// <summary>Whether a failed or cancelled check offers a retry.</summary>
+    public bool CanRetryAiCapabilities => _aiAvailability.CanRetryCheck;
+    [RelayCommand]
+    private void CancelAiCapabilityCheck() => _aiAvailability.CancelCheck();
+    [RelayCommand]
+    private void RetryAiCapabilityCheck() => _aiAvailability.RetryCheck();
 
     /// <summary>Command handler for refresh git hub copilot models actions triggered from the view.</summary>
     [RelayCommand]
@@ -1294,6 +1280,13 @@ public partial class SettingsViewModel : ObservableObject
             ? "auto"
             : configuration.Model;
         SeedGitHubCopilotModels(persisted);
+        if (!CopilotCliLocator.IsApprovedForAutomaticUse(configuration.CopilotCliPath))
+        {
+            ProviderFeedback = AiFeedback.Warning(
+                UiText.Get("Assistant_CliConfirmationTitle", "Copilot CLI setup needed"),
+                UiText.Get("Assistant_CliConfirmation", "Use the recommended setup, or confirm an existing Copilot CLI before checking capabilities."));
+            return;
+        }
 
         try
         {
@@ -1845,30 +1838,7 @@ public partial class SettingsViewModel : ObservableObject
             LocalAiFeedback = AiFeedback.Success(UiText.Get("Common_Text0125", "Ollama is ready"),
                 string.IsNullOrEmpty(model)
                     ? modelMessage
-                    : UiText.Get("Common_Text0126", "{0} Checking what this model supports…", modelMessage));
-
-            // Setup is only useful once capabilities are observed: the assistant button stays hidden
-            // until tool support is confirmed, so check now instead of leaving the user wondering.
-            if (!string.IsNullOrEmpty(model))
-            {
-                try
-                {
-                    await _aiAvailability.RefreshAsync(ct);
-                    var observation = _aiAvailability.Observation;
-                    LocalAiFeedback = observation?.CanUseTools == true
-                        ? AiFeedback.Success(UiText.Get("Common_Text0125", "Ollama is ready"),
-                            UiText.Get("Common_Text0127", "Using model '{0}'. Tool calling is supported, so the AI assistant is available from the toolbar.", model))
-                        : AiFeedback.Warning(UiText.Get("Common_Text0128", "Ollama is ready, assistant unavailable"),
-                            UiText.Get("Common_Text0129", "Using model '{0}', but tool calling was not confirmed, so the assistant stays hidden. ", model) +
-                            UiText.Get("Common_Text0130", "Try a tool-capable model such as qwen2.5:7b, or use Test capabilities for details."));
-                }
-                catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
-                {
-                    _logger.LogDebug(ex, "Capability check after local AI setup was unavailable.");
-                    LocalAiFeedback = AiFeedback.Success(UiText.Get("Common_Text0125", "Ollama is ready"),
-                        UiText.Get("Common_Text0131", "Using model '{0}'. Capabilities were not checked; use Test capabilities below.", model));
-                }
-            }
+                    : UiText.Get("LocalAi_CapabilityStatusAbove", "{0} See the capability status above.", modelMessage));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

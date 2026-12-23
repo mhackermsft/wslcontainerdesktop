@@ -129,7 +129,7 @@ public sealed class AiDiagnosticsService(
                 || AiConversationContext.Capture(settings, configuration.Kind) != configuration)
                 throw new OperationCanceledException("AI configuration changed. Review the destination before sending diagnostics again.");
             if (!observation.CanChat)
-                throw new InvalidOperationException("Diagnosis needs observed chat support. " + observation.NextStep);
+                throw new InvalidOperationException(UiText.Get("AiCheck_DiagnosisRequired", "Diagnosis requires confirmed chat support. Review the capability status in Settings."));
         }
         var safeRequest = new AiPromptRequest(request.SystemPrompt, AiTextSanitizer.Sanitize(request.UserPrompt, AiTextSanitizer.DiagnosticLimit));
         return await provider.CompleteAsync(safeRequest, configuration, ct).ConfigureAwait(false);

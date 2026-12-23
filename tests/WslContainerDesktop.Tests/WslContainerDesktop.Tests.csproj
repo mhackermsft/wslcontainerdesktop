@@ -52,6 +52,7 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\ImagePullProgress.cs" Link="Services\ImagePullProgress.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Models\LocalRuntimeResourceState.cs" Link="Models\LocalRuntimeResourceState.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\AiCapabilityService.cs" Link="Services\AiCapabilityService.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\Services\AiAutomaticCapabilityCheck.cs" Link="Services\AiAutomaticCapabilityCheck.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\HttpAiCapabilityObserver.cs" Link="Services\HttpAiCapabilityObserver.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\CopilotCapabilityProbe.cs" Link="Services\CopilotCapabilityProbe.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Models\ActivityEvent.cs" Link="Models\ActivityEvent.cs" />

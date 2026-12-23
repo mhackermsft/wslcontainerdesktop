@@ -735,12 +735,14 @@
                             TextWrapping="Wrap" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                             <Button
-                                AutomationProperties.AutomationId="TestAiProviderButton"
-                                Command="{x:Bind ViewModel.TestAiProviderCommand}"
-                                x:Uid="Settings_Ai_TestCapabilities" i18n:Localization.Uid="Settings_Ai_TestCapabilities" />
+                                AutomationProperties.AutomationId="RetryAiCapabilityCheckButton"
+                                Command="{x:Bind ViewModel.RetryAiCapabilityCheckCommand}"
+                                Visibility="{x:Bind ViewModel.CanRetryAiCapabilities, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                x:Uid="Settings_Ai_RetryCheck" i18n:Localization.Uid="Settings_Ai_RetryCheck" />
                             <Button
                                 AutomationProperties.AutomationId="CancelAiCapabilityTestButton"
-                                Command="{x:Bind ViewModel.TestAiProviderCancelCommand}"
+                                Command="{x:Bind ViewModel.CancelAiCapabilityCheckCommand}"
+                                Visibility="{x:Bind ViewModel.IsCheckingAiCapabilities, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                 x:Uid="Settings_Ai_CancelTest" i18n:Localization.Uid="Settings_Ai_CancelTest" />
                         </StackPanel>
                     </Grid>

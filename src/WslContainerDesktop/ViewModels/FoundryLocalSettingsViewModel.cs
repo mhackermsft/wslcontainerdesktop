@@ -428,7 +428,7 @@ public partial class FoundryLocalSettingsViewModel : ObservableObject
             Endpoint = plan.Discovery.Endpoint;
             _connectionPlan = null;
             CanUseDiscoveredEndpoint = false;
-            SetupStatus = UiText.Get("Common_Text0176", "Confirmed endpoint saved. Model selection preserved; no runtime or model was changed. Refresh metadata and test capabilities before inference.");
+            SetupStatus = UiText.Get("Common_Text0176", "Confirmed endpoint saved. Model selection preserved; no runtime or model was changed. Capabilities are checked when needed.");
         }
         catch (Exception ex)
         {

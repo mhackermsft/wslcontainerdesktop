@@ -30,6 +30,26 @@ public interface IAiAvailabilityService
     /// <summary>True when the currently selected provider can run assistant tool calls.</summary>
     bool CanUseTools { get; }
 
+    /// <summary>Whether an automatic capability check is scheduled or running.</summary>
+    bool IsChecking { get; }
+
+    /// <summary>Whether an unsuccessful check can be retried explicitly.</summary>
+    bool CanRetryCheck { get; }
+    /// <summary>Whether the current check was cancelled by the user.</summary>
+    bool CheckWasCancelled { get; }
+
+    /// <summary>Whether the selected Copilot CLI needs explicit confirmation.</summary>
+    bool NeedsCliConfirmation { get; }
+
+    /// <summary>Checks an unverified configuration once when the assistant is opened.</summary>
+    void EnsureCheckWhenNeeded();
+
+    /// <summary>Retries an unsuccessful check at the user's request.</summary>
+    void RetryCheck();
+
+    /// <summary>Cancels a scheduled or active check.</summary>
+    void CancelCheck();
+
     /// <summary>Most recent capability probe, used by Settings and assistant entry points to explain availability.</summary>
     Models.AiCapabilitySnapshot? Observation { get; }
 

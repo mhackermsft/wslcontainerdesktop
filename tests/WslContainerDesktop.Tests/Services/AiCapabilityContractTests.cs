@@ -278,7 +278,7 @@ public sealed class AiCapabilityContractTests
         h.Capabilities.Tools = support;
         h.Tools.Definitions = _ => throw new InvalidOperationException("Must not load definitions.");
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => h.Assistant.SendAsync("stop a container"));
-        Assert.Contains("require observed", error.Message);
+        Assert.Contains("require confirmed", error.Message);
         Assert.Empty(h.Provider.Requests);
         Assert.Empty(h.Tools.Resolved);
         Assert.Empty(h.Tools.Executed);
@@ -605,7 +605,7 @@ public sealed class AiCapabilityContractTests
         Assert.True(state.ProbeTimedOut);
         Assert.Equal(AiLoadState.Unknown, state.Load); // timeout alone cannot prove loading
         Assert.Equal(AiSupport.Unknown, state.Chat.Support);
-        Assert.Contains("one-minute cooldown", state.NextStep);
+        Assert.Contains("retry the check", state.NextStep);
         await service.GetAsync(Configuration(), true);
         Assert.Equal(1, observer.ProbeCalls);
         clock.Advance(TimeSpan.FromMinutes(2));

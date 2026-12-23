@@ -74,7 +74,7 @@ public sealed class I18nResourceTests
             "Settings_Ai_Ollama_Endpoint_Header", "Settings_Ai_Ollama_Model_Header",
             "Settings_Ai_Azure_Endpoint_Header", "Settings_Ai_Azure_Deployment_Header",
             "Settings_Ai_OpenAI_Endpoint_Header", "Settings_Ai_OpenAI_Model_Header",
-            "Settings_Ai_ApiKey", "Settings_Ai_TestCapabilities",
+            "Settings_Ai_ApiKey", "Settings_Ai_RetryCheck",
         };
         foreach (var uid in required)
         {
@@ -88,6 +88,20 @@ public sealed class I18nResourceTests
         var existing = Assert.Single(page.Descendants(), element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") == "UseExistingCopilotCliButton");
         Assert.DoesNotContain(existing.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
+    }
+
+    [Fact]
+    public void CapabilityCheckOffersOnlyContextualRetryAndCancel()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        Assert.DoesNotContain(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "TestAiProviderButton");
+        var retry = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RetryAiCapabilityCheckButton");
+        var cancel = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "CancelAiCapabilityTestButton");
+        Assert.Contains("CanRetryAiCapabilities", (string?)retry.Attribute("Visibility"));
+        Assert.Contains("IsCheckingAiCapabilities", (string?)cancel.Attribute("Visibility"));
     }
 
     [Fact]
