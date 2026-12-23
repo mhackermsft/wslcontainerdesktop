@@ -53,6 +53,10 @@ where the signed MSIX and installation steps live.
 
 ### Changed
 
+- **Windows proxy defaults are documented.** WSLC 3.1+ can discover Windows proxy settings for
+  new containers and sessions. Explicit `HTTP_PROXY`, `HTTPS_PROXY`, or `NO_PROXY` environment
+  entries still take precedence, including empty values used to clear an inherited setting.
+
 - **WSL 3.1 or later is now required.** Update with `wsl --update` before using this
   version. If you need WSL below 3.1, install an older WSL Container Desktop release.
 - Source builds no longer require a repository-pinned .NET SDK. Use a compatible .NET 10

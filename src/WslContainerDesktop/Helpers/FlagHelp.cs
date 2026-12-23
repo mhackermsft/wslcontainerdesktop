@@ -105,6 +105,14 @@ public static class FlagHelp
         "--restart",
         UiText.Get("RestartPolicy_FlagHelp", "WSLC owns exit restarts, so the desktop app can be closed while the WSLC session is running. None is the default. On failure can limit retries; blank or 0 is unlimited. A non-None policy cannot be combined with Remove when it exits (--rm). Health-check auto-heal is a separate app-owned setting."));
 
+    /// <summary>Help entry for explicit container environment variables and WSLC proxy inheritance.</summary>
+    public static FlagHelpEntry RunEnvironment => Entry(
+        "run-environment",
+        UiText.Get("Workload_Text_Environment_variables_one_KEY_VALUE_per_73ca3b", "Environment variables"),
+        "-e",
+        UiText.Get("ProxyEnvironment_FlagHelp",
+            "WSLC 3.1 uses Windows proxy discovery as a default for newly created containers and WSLC sessions. Add HTTP_PROXY, HTTPS_PROXY, or NO_PROXY here to override an inherited name explicitly. An empty value such as NO_PROXY= also overrides it."));
+
     /// <summary>Help entry for creating an internal-only network.</summary>
     public static FlagHelpEntry NetworkInternal => Entry(
         "network-internal",

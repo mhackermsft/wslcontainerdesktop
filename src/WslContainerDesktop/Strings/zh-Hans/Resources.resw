@@ -1883,6 +1883,9 @@
   <data name="Workload_Text_Environment_variables_one_KEY_VALUE_per_73ca3b" xml:space="preserve">
     <value>环境变量（每行一个 KEY=VALUE）</value>
   </data>
+  <data name="ProxyEnvironment_FlagHelp" xml:space="preserve">
+    <value>WSLC 3.1 会使用 Windows 中发现的代理作为新建容器和 WSLC 会话的默认值。在此添加 HTTP_PROXY、HTTPS_PROXY 或 NO_PROXY 可显式覆盖继承的同名值；NO_PROXY= 等空值也会覆盖继承值。</value>
+  </data>
   <data name="Workload_Text_Error_54a0e8" xml:space="preserve">
     <value>错误</value>
   </data>
