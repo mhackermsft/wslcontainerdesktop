@@ -323,7 +323,7 @@ Or open `WslContainerDesktop.slnx` in Visual Studio 2022/2026, select the **x64*
 3. Go to **Containers → Run a container**, pick the image, map a port, and click **Run**.
 4. *(Optional)* Open **Kubernetes** and click **Install** to spin up a local k3s cluster.
 5. *(Optional)* Open **Registries** to add a private registry or an Azure Container Registry.
-6. *(Optional)* Open **Settings → AI diagnostics** and click **Set up Ollama** to run AI entirely on your own machine. The first setup downloads the Ollama image (a few GB) and offers to download a model.
+6. *(Optional)* Open **Settings → AI assistant & diagnostics** and click **Set up Ollama** to run AI entirely on your own machine. The first setup downloads the Ollama image (a few GB) and offers to download a model.
 
 ---
 
@@ -615,7 +615,7 @@ directory. Workspaces without host initialization commands are unaffected.
 - **Distributions** — every installed distro with its state and version. Having none is fine: WSL containers run in their own VM and don't need a distribution.
 
 ### AI features *(optional — off by default)*
-AI is entirely opt-in: nothing is enabled, and **no data leaves your machine**, until you turn it on in **Settings → AI diagnostics** and pick a provider.
+AI is entirely opt-in: nothing is enabled, and **no data leaves your machine**, until you turn it on in **Settings → AI assistant & diagnostics** and pick a provider.
 
 #### Providers
 - **Choose your provider** — **GitHub Copilot** (uses your Copilot CLI sign-in), **Azure OpenAI**, any **OpenAI-compatible** endpoint, or **Ollama** for fully local inference. API keys are stored in **Windows Credential Manager**, never in plain text.
@@ -672,7 +672,7 @@ Raw approved values stay in execution memory and may be passed to workload servi
 - Close-to-tray and start-minimized toggles.
 - **Notification toggles** — master switch plus per-category (images, containers, engine).
 - Auto-refresh interval.
-- **AI diagnostics** *(off by default)* — enable AI, choose a provider (GitHub Copilot / Ollama / Azure OpenAI / OpenAI-compatible), set the OpenAI-compatible base URL for a local or self-hosted server, set up or remove an app-managed local Ollama, and configure **Container AI Assistant permissions**: whether the assistant may delete things at all, whether it may act without asking, and per-tool auto-approve.
+- **AI assistant & diagnostics** *(off by default)* — enable AI, choose a provider (GitHub Copilot / Ollama / Azure OpenAI / OpenAI-compatible), set the OpenAI-compatible base URL for a local or self-hosted server, set up or remove an app-managed local Ollama, and configure **Container AI Assistant permissions**: whether the assistant may delete things at all, whether it may act without asking, and per-tool auto-approve.
 - Light / Dark / System theme, applied instantly.
 - **Language** — choose System default, English, or Simplified Chinese. Switching language updates the interface and displayed dates without restarting the app.
 - **Updates** (About section) — *Check for updates when the app starts* (on by default) and a **Check for updates** button.

@@ -239,7 +239,7 @@
     <value>Notify when the Default CLI session becomes unavailable or recovers. Check other sessions on the WSL engine page.</value>
   </data>
   <data name="Settings_Ai_Header.Text" xml:space="preserve">
-    <value>AI diagnostics</value>
+    <value>AI assistant &amp; diagnostics</value>
   </data>
   <data name="Settings_Ai_Enable_Label.Text" xml:space="preserve">
     <value>Enable AI features</value>
@@ -6721,17 +6721,17 @@ No fallback or acquisition was attempted. Refresh state before retrying.</value>
   <data name="Common_Text0196" xml:space="preserve">
     <value>AI features are turned off.
 
-Turn them on in Settings &gt; AI.</value>
+Turn them on in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Common_Text0197" xml:space="preserve">
     <value>No AI provider is configured.
 
-Choose one in Settings &gt; AI.</value>
+Choose one in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Common_Text0198" xml:space="preserve">
     <value>The provider has not been checked yet.
 
-Use Test capabilities in Settings &gt; AI diagnostics.</value>
+Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Common_Text0199" xml:space="preserve">
     <value>Tool support observed. Every action still passes through the approval gate.</value>
@@ -9737,19 +9737,19 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>AI features are turned off.</value>
   </data>
   <data name="Common_Complete0049" xml:space="preserve">
-    <value>Turn them on in Settings &gt; AI.</value>
+    <value>Turn them on in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Common_Complete0050" xml:space="preserve">
     <value>No AI provider is configured.</value>
   </data>
   <data name="Common_Complete0051" xml:space="preserve">
-    <value>Choose one in Settings &gt; AI.</value>
+    <value>Choose one in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Common_Complete0052" xml:space="preserve">
     <value>The provider has not been checked yet.</value>
   </data>
   <data name="Common_Complete0053" xml:space="preserve">
-    <value>Use Test capabilities in Settings &gt; AI diagnostics.</value>
+    <value>Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics.</value>
   </data>
   <data name="Common_Complete0054" xml:space="preserve">
     <value>Foundry Local returned an unrecognized CLI version.</value>

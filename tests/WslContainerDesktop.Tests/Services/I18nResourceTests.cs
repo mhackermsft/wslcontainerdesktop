@@ -24,6 +24,29 @@ namespace WslContainerDesktop.Tests.Services;
 
 public sealed class I18nResourceTests
 {
+    [Theory]
+    [InlineData("en-US", "AI assistant & diagnostics")]
+    [InlineData("zh-Hans", "AI 助手与诊断")]
+    public void AiSettingsHeadingAndGuidanceUseTheLocalizedSectionName(string locale, string heading)
+    {
+        var source = SourceDirectory();
+        var page = XDocument.Load(Path.Combine(source, "Views", "SettingsPage.xaml"));
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var localization = XNamespace.Get("using:WslContainerDesktop.Helpers");
+        var control = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute(xaml + "Uid") == "Settings_Ai_Header");
+        Assert.Equal("TextBlock", control.Name.LocalName);
+        Assert.Equal("Settings_Ai_Header", (string?)control.Attribute(localization + "Localization.Uid"));
+
+        var resources = XDocument.Load(Path.Combine(source, "Strings", locale, "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        Assert.Equal(heading, resources["Settings_Ai_Header.Text"]);
+        foreach (var key in new[] { "Common_Text0196", "Common_Text0197", "Common_Text0198",
+                                   "Common_Complete0049", "Common_Complete0051", "Common_Complete0053" })
+            Assert.Contains(heading, resources[key], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ExistingCopilotCliUsesOneExplicitActionWithoutCandidatePicker()
     {

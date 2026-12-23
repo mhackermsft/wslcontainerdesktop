@@ -196,11 +196,11 @@ public partial class AssistantViewModel : ObservableObject
             && _availability.CanUseTools;
 
         ProviderStatusDetail = !_settings.AiFeaturesEnabled
-            ? UiText.Get("Common_Text0196", "AI features are turned off.\n\nTurn them on in Settings > AI.")
+            ? UiText.Get("Common_Text0196", "AI features are turned off.\n\nTurn them on in Settings > AI assistant & diagnostics.")
             : _settings.AiProvider == AiProviderKind.None
-            ? UiText.Get("Common_Text0197", "No AI provider is configured.\n\nChoose one in Settings > AI.")
+            ? UiText.Get("Common_Text0197", "No AI provider is configured.\n\nChoose one in Settings > AI assistant & diagnostics.")
             : _availability.Observation is not { } observation
-            ? UiText.Get("Common_Text0198", "The provider has not been checked yet.\n\nUse Test capabilities in Settings > AI diagnostics.")
+            ? UiText.Get("Common_Text0198", "The provider has not been checked yet.\n\nUse Test capabilities in Settings > AI assistant & diagnostics.")
             : observation.CanUseTools
             ? UiText.Get("Common_Text0199", "Tool support observed. Every action still passes through the approval gate.")
             : UiText.Translate(observation.Blocker) + "\n\n" + UiText.Translate(observation.NextStep);

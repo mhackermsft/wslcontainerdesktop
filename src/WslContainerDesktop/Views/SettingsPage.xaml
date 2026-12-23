@@ -363,7 +363,7 @@
                 </StackPanel>
             </Border>
 
-            <!--  AI diagnostics  -->
+            <!--  AI assistant and diagnostics  -->
             <TextBlock
                 Margin="2,4,0,0"
                 Style="{ThemeResource BodyStrongTextBlockStyle}"

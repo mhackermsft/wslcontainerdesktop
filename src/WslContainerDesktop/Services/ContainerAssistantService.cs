@@ -481,7 +481,7 @@ public sealed class ContainerAssistantService(
             // offering an approval button here would turn a Settings decision into a reflex click.
             Audit(ActivityKind.AssistantToolInvoked, $"Not permitted: {call.Name}", resolved.Details);
             return "Destructive actions are turned off for the assistant. This action was not performed and nothing "
-                + "was changed. Tell the user they can allow destructive actions under Settings > AI diagnostics > "
+                + "was changed. Tell the user they can allow destructive actions under Settings > AI assistant & diagnostics > "
                 + "Container AI Assistant permissions, then ask again. Do not retry until they confirm they enabled it.";
         }
 

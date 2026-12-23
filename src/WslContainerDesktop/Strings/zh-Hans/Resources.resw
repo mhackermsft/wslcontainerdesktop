@@ -239,7 +239,7 @@
     <value>默认 CLI 会话不可用或恢复时通知。请在 WSL 引擎页面检查其他会话。</value>
   </data>
   <data name="Settings_Ai_Header.Text" xml:space="preserve">
-    <value>AI 诊断</value>
+    <value>AI 助手与诊断</value>
   </data>
   <data name="Settings_Ai_Enable_Label.Text" xml:space="preserve">
     <value>启用 AI 功能</value>
@@ -6721,17 +6721,17 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
   <data name="Common_Text0196" xml:space="preserve">
     <value>AI 功能已关闭。
 
-请在“设置 &gt; AI”中启用。</value>
+请在“设置 &gt; AI 助手与诊断”中启用。</value>
   </data>
   <data name="Common_Text0197" xml:space="preserve">
     <value>尚未配置 AI 提供方。
 
-请在“设置 &gt; AI”中选择。</value>
+请在“设置 &gt; AI 助手与诊断”中选择。</value>
   </data>
   <data name="Common_Text0198" xml:space="preserve">
     <value>尚未检查提供方。
 
-请在“设置 &gt; AI 诊断”中使用“测试能力”。</value>
+请在“设置 &gt; AI 助手与诊断”中使用“测试能力”。</value>
   </data>
   <data name="Common_Text0199" xml:space="preserve">
     <value>已确认工具支持。每项操作仍须通过批准检查。</value>
@@ -9737,19 +9737,19 @@ License: {2} — {3}
     <value>AI 功能已关闭。</value>
   </data>
   <data name="Common_Complete0049" xml:space="preserve">
-    <value>请在“设置 &gt; AI”中启用。</value>
+    <value>请在“设置 &gt; AI 助手与诊断”中启用。</value>
   </data>
   <data name="Common_Complete0050" xml:space="preserve">
     <value>尚未配置 AI 提供方。</value>
   </data>
   <data name="Common_Complete0051" xml:space="preserve">
-    <value>请在“设置 &gt; AI”中选择。</value>
+    <value>请在“设置 &gt; AI 助手与诊断”中选择。</value>
   </data>
   <data name="Common_Complete0052" xml:space="preserve">
     <value>尚未检查提供方。</value>
   </data>
   <data name="Common_Complete0053" xml:space="preserve">
-    <value>请在“设置 &gt; AI 诊断”中使用“测试能力”。</value>
+    <value>请在“设置 &gt; AI 助手与诊断”中使用“测试能力”。</value>
   </data>
   <data name="Common_Complete0054" xml:space="preserve">
     <value>Foundry Local 返回了无法识别的 CLI 版本。</value>
