@@ -175,6 +175,7 @@ public partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowOpenAiSettings))]
     [NotifyPropertyChangedFor(nameof(ShowFoundryLocalSettings))]
     [NotifyPropertyChangedFor(nameof(ShowAiSecretSettings))]
+    [NotifyPropertyChangedFor(nameof(ShowLocalAiQuickStart))]
     [NotifyPropertyChangedFor(nameof(ActiveProviderName))]
     [NotifyPropertyChangedFor(nameof(ActiveProviderDetail))]
     [NotifyPropertyChangedFor(nameof(CanQuickStartOllama))]
@@ -203,11 +204,13 @@ public partial class SettingsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SetUpLocalAiCommand))]
     [NotifyCanExecuteChangedFor(nameof(RemoveLocalAiCommand))]
     [NotifyPropertyChangedFor(nameof(CanQuickStartOllama))]
+    [NotifyPropertyChangedFor(nameof(ShowLocalAiQuickStart))]
     private bool _isOllamaBusy;
 
     /// <summary>Whether provider settings are locked while a local runtime is being removed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditAiProvider))]
+    [NotifyPropertyChangedFor(nameof(ShowLocalAiQuickStart))]
     private bool _isRemovingLocalAi;
 
     /// <summary>Whether the selected AI provider and its settings can be edited.</summary>
@@ -293,6 +296,10 @@ public partial class SettingsViewModel : ObservableObject
         ? (AiProviderKind)SelectedAiProviderIndex
         : AiProviderKind.None;
 
+    /// <summary>Show local setup when relevant or while a local operation is in progress.</summary>
+    public bool ShowLocalAiQuickStart => CurrentAiProvider is AiProviderKind.None or AiProviderKind.Ollama
+        || IsRemovingLocalAi || (IsOllamaBusy && SetUpLocalAiCommand.IsRunning);
+
     /// <summary>Quick start is driven by what is installed, not by the Provider list, which is for
     /// manual configuration. Foundry Local is implemented but hidden from the UI for now.</summary>
     public bool ShowLocalSetupButtons => !IsOllamaRuntimePresent;
@@ -306,7 +313,7 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Bindable state for quick start hint used by the view.</summary>
     public string QuickStartHint => IsOllamaRuntimePresent
         ? UiText.Get("Common_Text0004", "A container named wslcd-ollama was found. The app checks ownership before managing it.")
-        : UiText.Get("Common_Text0005", "Run a model on this machine, or use Provider below to configure a service yourself.");
+        : UiText.Get("Common_Text0005", "Run a model on this machine, or choose another provider above.");
 
     /// <summary>Refreshes which local runtimes exist, so setup and removal reflect reality.</summary>
     public async Task RefreshLocalRuntimePresenceAsync(CancellationToken ct = default)
@@ -1248,7 +1255,10 @@ public partial class SettingsViewModel : ObservableObject
         {
             var result = await _aiDiagnostics.TestProviderAsync(ct);
             await _aiAvailability.RefreshAsync(ct);
-            ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0064", "Capability observations"), result);
+            ProviderFeedback = AiFeedback.Informational(
+                UiText.Get("Settings_Ai_CapabilityCheckCompleteTitle", "Capability check completed"),
+                UiText.Get("Settings_Ai_CapabilityCheckCompleteMessage", "See the status above; the full report is in Technical details."),
+                AiTextSanitizer.Sanitize(result));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -1264,15 +1274,6 @@ public partial class SettingsViewModel : ObservableObject
         {
             IsBusy = false;
         }
-    }
-
-    /// <summary>Command handler for sign in git hub copilot actions triggered from the view.</summary>
-    [RelayCommand]
-    private void SignInGitHubCopilot()
-    {
-        ProviderFeedback = AiFeedback.Informational(
-            UiText.Get("Common_Text0068", "GitHub Copilot sign-in"),
-            UiText.Get("Common_Text0069", "GitHub Copilot uses your logged-in Copilot CLI account. Run `copilot login` outside the app if you need to sign in."));
     }
 
     /// <summary>Command handler for refresh git hub copilot models actions triggered from the view.</summary>

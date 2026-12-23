@@ -310,6 +310,39 @@
   <data name="Settings_Ai_Copilot_SignIn.Content" xml:space="preserve">
     <value>GitHub Copilot 登录信息</value>
   </data>
+  <data name="Settings_Ai_Copilot_SignInHelp.Text" xml:space="preserve">
+    <value>使用现有的 Copilot 登录信息。如有需要，请通过 GitHub CLI（`gh auth login`）登录；未设置更高优先级的凭据时，Copilot 可以使用该登录信息。GitHub CLI 独立于应用管理的运行时。</value>
+  </data>
+  <data name="Settings_Ai_Copilot_SignInGuide.Content" xml:space="preserve">
+    <value>GitHub 登录说明</value>
+  </data>
+  <data name="Settings_Ai_CapabilityDetails.Header" xml:space="preserve">
+    <value>功能详情</value>
+  </data>
+  <data name="Settings_Ai_CapabilityCheckCompleteTitle" xml:space="preserve">
+    <value>功能检查已完成</value>
+  </data>
+  <data name="Settings_Ai_CapabilityCheckCompleteMessage" xml:space="preserve">
+    <value>请查看上方状态；完整报告位于“技术细节”中。</value>
+  </data>
+  <data name="Settings_Ai_Copilot_RecommendedHelp.Text" xml:space="preserve">
+    <value>为此应用配置兼容的 Copilot CLI，然后登录并测试功能。选择配置后才会切换到应用管理的运行时。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
+    <value>高级：选择或管理 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">
+    <value>当前使用自动选择。要使用兼容版本，请选择推荐配置。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentMissing" xml:space="preserve">
+    <value>找不到所选 CLI。请选择推荐配置，或在“高级”中选择其他 CLI。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentRecommended" xml:space="preserve">
+    <value>当前使用推荐的应用管理 CLI。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentOther" xml:space="preserve">
+    <value>当前使用其他 CLI。要更改，请选择推荐配置或打开“高级”。</value>
+  </data>
   <data name="Settings_Ai_Copilot_Model_Header.Header" xml:space="preserve">
     <value>GitHub Copilot 模型</value>
   </data>
@@ -359,7 +392,7 @@
     <value>保存密钥</value>
   </data>
   <data name="Settings_Ai_Capabilities_Help.Text" xml:space="preserve">
-    <value>单独验证能力。测试使用合成的提示词，绝不涉及容器数据或应用操作。</value>
+    <value>检查以启用受支持的功能。测试使用合成提示词，不涉及容器数据或应用操作；提供方可能会收费。</value>
   </data>
   <data name="Settings_Ai_TestCapabilities.Content" xml:space="preserve">
     <value>测试能力</value>
@@ -6085,7 +6118,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>找到了名为 wslcd-ollama 的容器。应用会在管理它之前检查其所有权。</value>
   </data>
   <data name="Common_Text0005" xml:space="preserve">
-    <value>在本机运行模型，或在下方“提供方”中自行配置服务。</value>
+    <value>在本机运行模型，或在上方选择其他提供方。</value>
   </data>
   <data name="Common_Text0007" xml:space="preserve">
     <value>Ollama（本地容器）</value>
@@ -10895,10 +10928,10 @@ License: {2} — {3}
     <value>检查版本</value>
   </data>
   <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
-    <value>使用已安装的兼容 Copilot CLI ({0})</value>
+    <value>使用推荐配置 ({0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Install" xml:space="preserve">
-    <value>安装兼容的 Copilot CLI ({0})</value>
+    <value>配置 GitHub Copilot（推荐，{0}）</value>
   </data>
   <data name="Settings_Ai_CopilotCli_HelpUnknown" xml:space="preserve">
     <value>选择 WSL Container Desktop 启动哪个 Copilot CLI。“自动”使用找到的第一个。只有在你请求时才会检查外部版本。</value>

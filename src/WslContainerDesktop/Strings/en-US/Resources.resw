@@ -310,6 +310,39 @@
   <data name="Settings_Ai_Copilot_SignIn.Content" xml:space="preserve">
     <value>GitHub Copilot sign-in info</value>
   </data>
+  <data name="Settings_Ai_Copilot_SignInHelp.Text" xml:space="preserve">
+    <value>Uses an existing Copilot sign-in. If needed, sign in with GitHub CLI (`gh auth login`); Copilot can use it when higher-priority credentials are not set. GitHub CLI is separate from the app-managed runtime.</value>
+  </data>
+  <data name="Settings_Ai_Copilot_SignInGuide.Content" xml:space="preserve">
+    <value>GitHub sign-in instructions</value>
+  </data>
+  <data name="Settings_Ai_CapabilityDetails.Header" xml:space="preserve">
+    <value>Capability details</value>
+  </data>
+  <data name="Settings_Ai_CapabilityCheckCompleteTitle" xml:space="preserve">
+    <value>Capability check completed</value>
+  </data>
+  <data name="Settings_Ai_CapabilityCheckCompleteMessage" xml:space="preserve">
+    <value>See the status above; the full report is in Technical details.</value>
+  </data>
+  <data name="Settings_Ai_Copilot_RecommendedHelp.Text" xml:space="preserve">
+    <value>Set up the compatible Copilot CLI for this app, then sign in and test capabilities. Setup selects the app-managed runtime; it does not change your selection until you choose it.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
+    <value>Advanced: choose or manage a Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">
+    <value>Using automatic selection. For a compatible version, choose the recommended setup.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentMissing" xml:space="preserve">
+    <value>The selected CLI was not found. Choose the recommended setup or select another CLI under Advanced.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentRecommended" xml:space="preserve">
+    <value>Using the recommended app-managed CLI.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentOther" xml:space="preserve">
+    <value>Using another CLI. To change it, choose the recommended setup or open Advanced.</value>
+  </data>
   <data name="Settings_Ai_Copilot_Model_Header.Header" xml:space="preserve">
     <value>GitHub Copilot model</value>
   </data>
@@ -359,7 +392,7 @@
     <value>Save key</value>
   </data>
   <data name="Settings_Ai_Capabilities_Help.Text" xml:space="preserve">
-    <value>Verify capabilities separately. Tests use synthetic prompts, never container data or app actions.</value>
+    <value>Check to enable supported features. The test uses synthetic prompts, not container data or app actions; provider charges may apply.</value>
   </data>
   <data name="Settings_Ai_TestCapabilities.Content" xml:space="preserve">
     <value>Test capabilities</value>
@@ -6085,7 +6118,7 @@ Some steps reported errors:
     <value>A container named wslcd-ollama was found. The app checks ownership before managing it.</value>
   </data>
   <data name="Common_Text0005" xml:space="preserve">
-    <value>Run a model on this machine, or use Provider below to configure a service yourself.</value>
+    <value>Run a model on this machine, or choose another provider above.</value>
   </data>
   <data name="Common_Text0007" xml:space="preserve">
     <value>Ollama (local container)</value>
@@ -10895,10 +10928,10 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Check versions</value>
   </data>
   <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
-    <value>Use installed compatible Copilot CLI ({0})</value>
+    <value>Use recommended setup ({0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Install" xml:space="preserve">
-    <value>Install compatible Copilot CLI ({0})</value>
+    <value>Set up GitHub Copilot (recommended, {0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_HelpUnknown" xml:space="preserve">
     <value>Choose which Copilot CLI WSL Container Desktop starts. Automatic uses the first one found. External versions are checked only when you request it.</value>

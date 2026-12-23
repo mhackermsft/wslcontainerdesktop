@@ -25,6 +25,34 @@ namespace WslContainerDesktop.Tests.Services;
 public sealed class I18nResourceTests
 {
     [Fact]
+    public void AiProviderSetupKeepsRequiredControlsOutsideExpanders()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var required = new[]
+        {
+            "Settings_Ai_Provider_Header", "Settings_Ai_Copilot_Model_Header",
+            "Settings_Ai_Ollama_Endpoint_Header", "Settings_Ai_Ollama_Model_Header",
+            "Settings_Ai_Azure_Endpoint_Header", "Settings_Ai_Azure_Deployment_Header",
+            "Settings_Ai_OpenAI_Endpoint_Header", "Settings_Ai_OpenAI_Model_Header",
+            "Settings_Ai_ApiKey", "Settings_Ai_TestCapabilities",
+        };
+        foreach (var uid in required)
+        {
+            var control = Assert.Single(page.Descendants(), element => (string?)element.Attribute(xaml + "Uid") == uid);
+            Assert.DoesNotContain(control.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
+        }
+
+        var setup = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "InstallCopilotCliButton");
+        Assert.DoesNotContain(setup.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
+        var picker = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "AiCopilotCliComboBox");
+        Assert.Contains(picker.Ancestors(), ancestor =>
+            (string?)ancestor.Attribute(xaml + "Uid") == "Settings_Ai_CopilotCli_Advanced");
+    }
+
+    [Fact]
     public void SettingsUidsDoNotApplyPropertiesToDifferentControlTypes()
     {
         var source = SourceDirectory();

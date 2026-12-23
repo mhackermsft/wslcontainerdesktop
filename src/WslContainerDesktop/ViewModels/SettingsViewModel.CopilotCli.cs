@@ -73,8 +73,29 @@ public partial class SettingsViewModel
 
     /// <summary>Label for the install button, including the version it installs.</summary>
     public string InstallGitHubCopilotCliLabel => CopilotCliInstaller.FindInstalled() is not null
-        ? UiText.Get("Settings_Ai_CopilotCli_UseInstalled", "Use installed compatible Copilot CLI ({0})", GitHubCopilotCompatibleCliVersion)
-        : UiText.Get("Settings_Ai_CopilotCli_Install", "Install compatible Copilot CLI ({0})", GitHubCopilotCompatibleCliVersion);
+        ? UiText.Get("Settings_Ai_CopilotCli_UseInstalled", "Use recommended setup ({0})", GitHubCopilotCompatibleCliVersion)
+        : UiText.Get("Settings_Ai_CopilotCli_Install", "Set up GitHub Copilot (recommended, {0})", GitHubCopilotCompatibleCliVersion);
+
+    /// <summary>Summarizes the saved selection without starting any CLI.</summary>
+    public string GitHubCopilotCliSelection
+    {
+        get
+        {
+            var selected = _settings.AiGitHubCopilotCliPath;
+            if (string.IsNullOrWhiteSpace(selected))
+                return UiText.Get("Settings_Ai_CopilotCli_CurrentAutomatic",
+                    "Using automatic selection. For a compatible version, choose the recommended setup.");
+            if (!File.Exists(selected))
+                return UiText.Get("Settings_Ai_CopilotCli_CurrentMissing",
+                    "The selected CLI was not found. Choose the recommended setup or select another CLI under Advanced.");
+            var recommended = CopilotCliInstaller.FindInstalled();
+            return string.Equals(selected, recommended, StringComparison.OrdinalIgnoreCase)
+                ? UiText.Get("Settings_Ai_CopilotCli_CurrentRecommended",
+                    "Using the recommended app-managed CLI.")
+                : UiText.Get("Settings_Ai_CopilotCli_CurrentOther",
+                    "Using another CLI. To change it, choose the recommended setup or open Advanced.");
+        }
+    }
 
     /// <summary>Help text under the Copilot CLI picker.</summary>
     public string GitHubCopilotCliHelp => string.IsNullOrEmpty(GitHubCopilotCompatibleCliVersion)
@@ -307,6 +328,7 @@ public partial class SettingsViewModel
             _suppressCopilotCliWrite = false;
         }
         OnPropertyChanged(nameof(CanCheckGitHubCopilotCliVersions));
+        OnPropertyChanged(nameof(GitHubCopilotCliSelection));
     }
 
     private string DescribeCandidate(CopilotCliCandidate candidate)

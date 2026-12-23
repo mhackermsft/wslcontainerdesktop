@@ -389,38 +389,21 @@
                             MinWidth="0"
                             IsOn="{x:Bind ViewModel.AiFeaturesEnabled, Mode=TwoWay}" />
                     </Grid>
-                    <Border
-                        Padding="12"
-                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon
-                                VerticalAlignment="Center"
-                                FontSize="16"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                Glyph="&#xE9D9;" />
-                            <StackPanel Spacing="2">
-                                <TextBlock
-                                    AutomationProperties.AutomationId="ActiveAiProviderText"
-                                    FontWeight="SemiBold"
-                                    Text="{x:Bind ViewModel.ActiveProviderName, Mode=OneWay}" />
-                                <TextBlock
-                                    AutomationProperties.AutomationId="ActiveAiProviderDetailText"
-                                    FontSize="12"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Text="{x:Bind ViewModel.ActiveProviderDetail, Mode=OneWay}"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
+                    <ComboBox
+                        AutomationProperties.AutomationId="AiProviderComboBox"
+                        x:Uid="Settings_Ai_Provider_Header" i18n:Localization.Uid="Settings_Ai_Provider_Header"
+                        MinWidth="260"
+                        IsEnabled="{x:Bind ViewModel.CanEditAiProvider, Mode=OneWay}"
+                        ItemsSource="{x:Bind ViewModel.AiProviderOptions}"
+                        ItemTemplate="{StaticResource LocalizedOptionTemplate}"
+                        SelectedIndex="{x:Bind ViewModel.SelectedAiProviderIndex, Mode=TwoWay}" />
                     <Border
                         Padding="14"
                         Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
-                        CornerRadius="6">
+                        CornerRadius="6"
+                        Visibility="{x:Bind ViewModel.ShowLocalAiQuickStart, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Spacing="10">
                             <StackPanel Spacing="2">
                                 <TextBlock FontWeight="SemiBold" x:Uid="Settings_Ai_QuickStart_Title" i18n:Localization.Uid="Settings_Ai_QuickStart_Title" />
@@ -524,84 +507,26 @@
                             </Expander>
                         </StackPanel>
                     </Border>
-                    <ComboBox
-                        AutomationProperties.AutomationId="AiProviderComboBox"
-                        x:Uid="Settings_Ai_Provider_Header" i18n:Localization.Uid="Settings_Ai_Provider_Header"
-                        MinWidth="260"
-                        IsEnabled="{x:Bind ViewModel.CanEditAiProvider, Mode=OneWay}"
-                        ItemsSource="{x:Bind ViewModel.AiProviderOptions}"
-                        ItemTemplate="{StaticResource LocalizedOptionTemplate}"
-                        SelectedIndex="{x:Bind ViewModel.SelectedAiProviderIndex, Mode=TwoWay}" />
-                    <Expander
-                        HorizontalAlignment="Stretch"
+                    <ContentControl
                         HorizontalContentAlignment="Stretch"
-                        x:Uid="Settings_Ai_Privacy_Header" i18n:Localization.Uid="Settings_Ai_Privacy_Header"
-                        Visibility="{x:Bind ViewModel.ShowAiProviderSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                        <TextBlock
-                            FontSize="12"
-                            IsTextSelectionEnabled="True"
-                            x:Uid="Settings_Ai_Privacy_Help" i18n:Localization.Uid="Settings_Ai_Privacy_Help"
-                            TextWrapping="Wrap" />
-                    </Expander>
-                    <Expander
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Stretch"
-                        x:Uid="Settings_Ai_ProviderSettings_Header" i18n:Localization.Uid="Settings_Ai_ProviderSettings_Header"
                         IsEnabled="{x:Bind ViewModel.CanEditAiProvider, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.ShowAiProviderSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <StackPanel Spacing="10">
                             <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.ShowGitHubCopilotSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                                <Button
-                                    Command="{x:Bind ViewModel.SignInGitHubCopilotCommand}"
-                                    x:Uid="Settings_Ai_Copilot_SignIn" i18n:Localization.Uid="Settings_Ai_Copilot_SignIn" />
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <ComboBox
-                                        AutomationProperties.AutomationId="AiCopilotCliComboBox"
-                                        Grid.Column="0"
-                                        HorizontalAlignment="Stretch"
-                                        DisplayMemberPath="LocalizedDisplayName"
-                                        x:Uid="Settings_Ai_CopilotCli_Picker" i18n:Localization.Uid="Settings_Ai_CopilotCli_Picker"
-                                        ItemsSource="{x:Bind ViewModel.GitHubCopilotCliOptions, Mode=OneWay}"
-                                        SelectedValue="{x:Bind ViewModel.AiGitHubCopilotCliPath, Mode=TwoWay}"
-                                        SelectedValuePath="Id" />
-                                    <Button
-                                        AutomationProperties.AutomationId="BrowseCopilotCliButton"
-                                        Grid.Column="1"
-                                        VerticalAlignment="Bottom"
-                                        Click="BrowseCopilotCli_Click"
-                                        x:Uid="Settings_Ai_CopilotCli_Browse" i18n:Localization.Uid="Settings_Ai_CopilotCli_Browse" />
-                                    <Button
-                                        AutomationProperties.AutomationId="RefreshCopilotCliButton"
-                                        Grid.Column="2"
-                                        VerticalAlignment="Bottom"
-                                        Command="{x:Bind ViewModel.RefreshGitHubCopilotCliCommand}"
-                                        IsEnabled="{x:Bind ViewModel.CanRefreshGitHubCopilotCliCandidates, Mode=OneWay}"
-                                        x:Uid="Settings_Ai_CopilotCli_Refresh" i18n:Localization.Uid="Settings_Ai_CopilotCli_Refresh" />
-                                </Grid>
                                 <TextBlock
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind ViewModel.GitHubCopilotCliHelp, Mode=OneWay}"
+                                    x:Uid="Settings_Ai_Copilot_RecommendedHelp" i18n:Localization.Uid="Settings_Ai_Copilot_RecommendedHelp"
                                     TextWrapping="Wrap" />
-                                <Button
-                                    AutomationProperties.AutomationId="CheckCopilotCliVersionsButton"
-                                    Click="CheckCopilotCliVersions_Click"
-                                    IsEnabled="{x:Bind ViewModel.CanCheckGitHubCopilotCliVersions, Mode=OneWay}"
-                                    x:Uid="Settings_Ai_CopilotCli_CheckVersions" i18n:Localization.Uid="Settings_Ai_CopilotCli_CheckVersions" />
+                                <TextBlock
+                                    AutomationProperties.AutomationId="CopilotCliCurrentSelection"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.GitHubCopilotCliSelection, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button
                                         AutomationProperties.AutomationId="InstallCopilotCliButton"
                                         Command="{x:Bind ViewModel.InstallGitHubCopilotCliCommand}"
+                                        Style="{ThemeResource AccentButtonStyle}"
                                         Content="{x:Bind ViewModel.InstallGitHubCopilotCliLabel, Mode=OneWay}" />
-                                    <Button
-                                        AutomationProperties.AutomationId="RemoveCopilotCliButton"
-                                        Click="RemoveCopilotCli_Click"
-                                        Visibility="{x:Bind ViewModel.HasAppInstalledGitHubCopilotCli, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                        x:Uid="Settings_Ai_CopilotCli_Remove" i18n:Localization.Uid="Settings_Ai_CopilotCli_Remove" />
                                     <ProgressRing
                                         Width="20"
                                         Height="20"
@@ -613,6 +538,62 @@
                                         Text="{x:Bind ViewModel.GitHubCopilotCliInstallStatus, Mode=OneWay}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
+                                <TextBlock
+                                    x:Uid="Settings_Ai_Copilot_SignInHelp" i18n:Localization.Uid="Settings_Ai_Copilot_SignInHelp"
+                                    TextWrapping="Wrap" />
+                                <HyperlinkButton
+                                    x:Uid="Settings_Ai_Copilot_SignInGuide" i18n:Localization.Uid="Settings_Ai_Copilot_SignInGuide"
+                                    NavigateUri="https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli" />
+                                <Expander
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch"
+                                    x:Uid="Settings_Ai_CopilotCli_Advanced" i18n:Localization.Uid="Settings_Ai_CopilotCli_Advanced">
+                                    <StackPanel Spacing="10">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox
+                                                AutomationProperties.AutomationId="AiCopilotCliComboBox"
+                                                Grid.Column="0"
+                                                HorizontalAlignment="Stretch"
+                                                DisplayMemberPath="LocalizedDisplayName"
+                                                x:Uid="Settings_Ai_CopilotCli_Picker" i18n:Localization.Uid="Settings_Ai_CopilotCli_Picker"
+                                                ItemsSource="{x:Bind ViewModel.GitHubCopilotCliOptions, Mode=OneWay}"
+                                                SelectedValue="{x:Bind ViewModel.AiGitHubCopilotCliPath, Mode=TwoWay}"
+                                                SelectedValuePath="Id" />
+                                            <Button
+                                                AutomationProperties.AutomationId="BrowseCopilotCliButton"
+                                                Grid.Column="1"
+                                                VerticalAlignment="Bottom"
+                                                Click="BrowseCopilotCli_Click"
+                                                x:Uid="Settings_Ai_CopilotCli_Browse" i18n:Localization.Uid="Settings_Ai_CopilotCli_Browse" />
+                                            <Button
+                                                AutomationProperties.AutomationId="RefreshCopilotCliButton"
+                                                Grid.Column="2"
+                                                VerticalAlignment="Bottom"
+                                                Command="{x:Bind ViewModel.RefreshGitHubCopilotCliCommand}"
+                                                IsEnabled="{x:Bind ViewModel.CanRefreshGitHubCopilotCliCandidates, Mode=OneWay}"
+                                                x:Uid="Settings_Ai_CopilotCli_Refresh" i18n:Localization.Uid="Settings_Ai_CopilotCli_Refresh" />
+                                        </Grid>
+                                        <TextBlock
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="{x:Bind ViewModel.GitHubCopilotCliHelp, Mode=OneWay}"
+                                            TextWrapping="Wrap" />
+                                        <Button
+                                            AutomationProperties.AutomationId="CheckCopilotCliVersionsButton"
+                                            Click="CheckCopilotCliVersions_Click"
+                                            IsEnabled="{x:Bind ViewModel.CanCheckGitHubCopilotCliVersions, Mode=OneWay}"
+                                            x:Uid="Settings_Ai_CopilotCli_CheckVersions" i18n:Localization.Uid="Settings_Ai_CopilotCli_CheckVersions" />
+                                        <Button
+                                            AutomationProperties.AutomationId="RemoveCopilotCliButton"
+                                            Click="RemoveCopilotCli_Click"
+                                            Visibility="{x:Bind ViewModel.HasAppInstalledGitHubCopilotCli, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                            x:Uid="Settings_Ai_CopilotCli_Remove" i18n:Localization.Uid="Settings_Ai_CopilotCli_Remove" />
+                                    </StackPanel>
+                                </Expander>
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -737,7 +718,13 @@
                                     x:Uid="Settings_Ai_SaveKey" i18n:Localization.Uid="Settings_Ai_SaveKey" />
                             </Grid>
                         </StackPanel>
-                    </Expander>
+                    </ContentControl>
+                    <TextBlock
+                        AutomationProperties.AutomationId="AiCapabilityHeadlineText"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.AiCapabilityHeadline, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind ViewModel.ShowAiProviderSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                     <Grid ColumnSpacing="12" Visibility="{x:Bind ViewModel.ShowAiProviderSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -762,15 +749,26 @@
                     </Grid>
                     <Expander
                         AutomationProperties.AutomationId="AiCapabilityStatusExpander"
-                        AutomationProperties.Name="{x:Bind ViewModel.AiCapabilityHeadline, Mode=OneWay}"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
-                        Header="{x:Bind ViewModel.AiCapabilityHeadline, Mode=OneWay}">
+                        x:Uid="Settings_Ai_CapabilityDetails" i18n:Localization.Uid="Settings_Ai_CapabilityDetails"
+                        Visibility="{x:Bind ViewModel.ShowAiProviderSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <TextBlock
                             AutomationProperties.AutomationId="AiCapabilityStatusText"
                             FontSize="12"
                             IsTextSelectionEnabled="True"
                             Text="{x:Bind ViewModel.AiCapabilityStatus, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </Expander>
+                    <Expander
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        x:Uid="Settings_Ai_Privacy_Header" i18n:Localization.Uid="Settings_Ai_Privacy_Header"
+                        Visibility="{x:Bind ViewModel.ShowAiProviderSettings, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <TextBlock
+                            FontSize="12"
+                            IsTextSelectionEnabled="True"
+                            x:Uid="Settings_Ai_Privacy_Help" i18n:Localization.Uid="Settings_Ai_Privacy_Help"
                             TextWrapping="Wrap" />
                     </Expander>
                     <InfoBar
