@@ -24,7 +24,8 @@ where the signed MSIX and installation steps live.
 - **Assistant availability is easier to find.** The Assistant button appears when the provider and
   model are confirmed available. Capability checks run automatically when needed, with progress, cancellation
   and a contextual retry on failure; provider charges may apply. The panel explains when a different
-  model is needed before sending.
+  model is needed before sending. Availability is rechecked when returning to the app or saving settings
+  after its previous observation expires.
 - **AI credentials are protected on remote connections.** Saved API keys are sent only over HTTPS
   or to a loopback HTTP address. Endpoint and model edits take effect when the field loses focus.
 - **Install compatible Copilot CLI** downloads the exact CLI version the app's Copilot SDK expects,

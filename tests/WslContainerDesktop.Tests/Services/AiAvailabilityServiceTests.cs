@@ -68,7 +68,110 @@ public sealed class AiAvailabilityServiceTests
     }
 
     [Fact]
-    public async Task StartupDoesNotGenerateWhenMetadataAlreadyConfirmsAvailability()
+    public async Task StartupChecksUnknownToolsOnceWhenMetadataConfirmsAvailability()
+    {
+        var fixture = new Fixture();
+        fixture.Observer.Metadata = c => new(c)
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+        };
+        fixture.Observer.Probe = state => state with
+        {
+            Chat = new(AiSupport.Supported),
+            Tools = new(AiSupport.Supported),
+        };
+        using var service = fixture.Create();
+        fixture.Release.TrySetResult();
+        await WaitForAsync(() => service.CanUseTools);
+        Assert.True(service.CanOpenAssistant);
+        fixture.Save();
+        service.RefreshMetadataIfNeeded();
+        service.EnsureCheckWhenNeeded();
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, fixture.Observer.ProbeCalls);
+    }
+
+    [Fact]
+    public async Task ExpiredMetadataIsRevalidatedOnceAfterUnrelatedSettingsChanges()
+    {
+        var fixture = new Fixture();
+        fixture.Observer.Metadata = c => new(c)
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+            Chat = new(AiSupport.Supported, AiObservationSource.Metadata),
+            Tools = new(AiSupport.Supported, AiObservationSource.Metadata),
+        };
+        using var service = fixture.Create();
+        var changed = 0;
+        service.Changed += (_, _) => Interlocked.Increment(ref changed);
+        await WaitForAsync(() => service.CanOpenAssistant);
+        await Task.Delay(100);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.False(service.CanOpenAssistant);
+        var before = changed;
+        fixture.Save();
+        fixture.Save();
+        service.RefreshMetadataIfNeeded();
+        await WaitForAsync(() => service.CanOpenAssistant);
+        Assert.True(changed > before);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.Equal(2, fixture.Observer.MetadataCalls);
+        Assert.Equal(0, fixture.Observer.ProbeCalls);
+    }
+
+    [Fact]
+    public async Task FailedExpiredMetadataRefreshDoesNotLoopOnSettingsChanges()
+    {
+        var fixture = new Fixture();
+        fixture.Observer.Metadata = c => new(c)
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+            Chat = new(AiSupport.Supported, AiObservationSource.Metadata),
+            Tools = new(AiSupport.Supported, AiObservationSource.Metadata),
+        };
+        using var service = fixture.Create();
+        await WaitForAsync(() => service.CanOpenAssistant);
+        await Task.Delay(100);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        fixture.Observer.Metadata = _ => throw new InvalidOperationException("Synthetic failure");
+        fixture.Save();
+        await WaitForAsync(() => fixture.Observer.MetadataCalls == 2);
+        await Task.Delay(100);
+        fixture.Save();
+        service.RefreshMetadataIfNeeded();
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.Equal(2, fixture.Observer.MetadataCalls);
+        Assert.Equal(0, fixture.Observer.ProbeCalls);
+        Assert.False(service.CanOpenAssistant);
+    }
+
+    [Fact]
+    public async Task ReturningToAppRevalidatesExpiredMetadataWithoutGeneration()
+    {
+        var fixture = new Fixture();
+        fixture.Observer.Metadata = c => new(c)
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+            Chat = new(AiSupport.Supported, AiObservationSource.Metadata),
+            Tools = new(AiSupport.Supported, AiObservationSource.Metadata),
+        };
+        using var service = fixture.Create();
+        await WaitForAsync(() => service.CanOpenAssistant);
+        await Task.Delay(100);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.False(service.CanOpenAssistant);
+        service.RefreshMetadataIfNeeded();
+        await WaitForAsync(() => service.CanOpenAssistant);
+        Assert.Equal(2, fixture.Observer.MetadataCalls);
+        Assert.Equal(0, fixture.Observer.ProbeCalls);
+    }
+
+    [Fact]
+    public async Task CancelledStartupCheckIsNotRestartedBySettingsChanges()
     {
         var fixture = new Fixture();
         fixture.Observer.Metadata = c => new(c)
@@ -77,12 +180,14 @@ public sealed class AiAvailabilityServiceTests
             Model = AiModelState.Available,
         };
         using var service = fixture.Create();
+        await WaitForAsync(() => service.IsChecking);
+        service.CancelCheck();
         fixture.Release.TrySetResult();
-        await WaitForAsync(() => service.CanOpenAssistant);
+        fixture.Save();
+        service.RefreshMetadataIfNeeded();
         await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.True(service.CheckWasCancelled);
         Assert.Equal(0, fixture.Observer.ProbeCalls);
-        service.EnsureCheckWhenNeeded();
-        await WaitForAsync(() => fixture.Observer.ProbeCalls == 1);
     }
 
     [Fact]
@@ -165,6 +270,7 @@ public sealed class AiAvailabilityServiceTests
         internal AiProviderKind Provider = AiProviderKind.OpenAi;
         internal readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly Observer Observer = new();
+        internal readonly FakeClock Clock = new();
 
         internal AiAvailabilityService Create()
         {
@@ -181,9 +287,16 @@ public sealed class AiAvailabilityServiceTests
                 _ => throw new InvalidOperationException(method.Name),
             });
             var credentials = new AiContractHarness.Credentials(key);
-            return new(settings, new AiCapabilityService([Observer], credentials), credentials,
+            return new(settings, new AiCapabilityService([Observer], credentials, Clock), credentials,
                 new AiLocalEndpointGuard(), action => action(), NullLogger<AiAvailabilityService>.Instance,
                 ct => Release.Task.WaitAsync(ct));
+        }
+
+        internal sealed class FakeClock : TimeProvider
+        {
+            private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            public override DateTimeOffset GetUtcNow() => _now;
+            internal void Advance(TimeSpan value) => _now += value;
         }
 
         internal void Save() => _changed?.Invoke(this, EventArgs.Empty);

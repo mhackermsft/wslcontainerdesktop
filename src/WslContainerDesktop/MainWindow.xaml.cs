@@ -132,6 +132,8 @@ public sealed partial class MainWindow : Window
         if (args.WindowActivationState == WindowActivationState.Deactivated)
             return;
         Automation.RefreshNotificationPermission();
+        _aiAvailability.RefreshMetadataIfNeeded();
+        RefreshAssistantButtonVisibility();
         if (AppLanguage.Normalize(_settings.Language) != AppLanguage.SystemDefault)
             return;
         try { ApplyLanguage(_settings.Language, refreshUi: true); }

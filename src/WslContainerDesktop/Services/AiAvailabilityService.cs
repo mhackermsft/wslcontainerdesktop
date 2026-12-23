@@ -34,8 +34,10 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     private readonly ILogger<AiAvailabilityService> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly AiAutomaticCapabilityCheck _checks;
+    private readonly object _scheduleGate = new();
 
     private CancellationTokenSource? _debounceCts;
+    private bool _staleRefreshAttempted;
     private AiCheckIdentity? _identity;
 
     /// <summary>
@@ -78,10 +80,10 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         // Without this the badge could show caution while a turn had just observed tool support.
         _capabilities.Changed += OnCapabilitiesChanged;
 
-        // Check metadata first; startup generation is needed only if metadata cannot establish availability.
+        // Check metadata first, then test unknown chat and tool support once when needed.
         _identity = CaptureIdentity();
         _checks.Update(_identity, checkChanged: false);
-        ScheduleRefresh();
+        ScheduleRefresh(replace: true, checkCapabilities: true);
     }
 
     /// <summary>
@@ -135,8 +137,13 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
 
     private void OnSettingsChanged(object? sender, EventArgs e)
     {
-        if (SynchronizeIdentity(checkChanged: true)) ScheduleRefresh();
-        else _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));
+        if (SynchronizeIdentity(checkChanged: true))
+            ScheduleRefresh(replace: true, checkCapabilities: true);
+        else
+        {
+            RefreshMetadataIfNeeded();
+            _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));
+        }
     }
 
     private bool SynchronizeIdentity(bool checkChanged)
@@ -150,22 +157,40 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         return true;
     }
 
-    private void ScheduleRefresh()
+    /// <inheritdoc/>
+    public void RefreshMetadataIfNeeded()
     {
-        _debounceCts?.Cancel();
-        _debounceCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _debounceCts = cts;
-        _ = DebouncedRefreshAsync(cts.Token);
+        if (SynchronizeIdentity(checkChanged: true))
+        {
+            ScheduleRefresh(replace: true, checkCapabilities: true);
+            return;
+        }
+        if (Observation is { ObservedAt: var observedAt } && observedAt == default)
+            ScheduleRefresh(replace: false, checkCapabilities: false);
     }
 
-    private async Task DebouncedRefreshAsync(CancellationToken ct)
+    private void ScheduleRefresh(bool replace, bool checkCapabilities)
+    {
+        lock (_scheduleGate)
+        {
+            if (!replace && (_debounceCts is not null || _staleRefreshAttempted))
+                return;
+            _debounceCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _debounceCts = cts;
+            _staleRefreshAttempted = true;
+            _ = DebouncedRefreshAsync(cts, checkCapabilities);
+        }
+    }
+
+    private async Task DebouncedRefreshAsync(CancellationTokenSource source, bool checkCapabilities)
     {
         try
         {
+            var ct = source.Token;
             await Task.Delay(DebounceDelay, ct).ConfigureAwait(false);
             await RefreshAsync(ct).ConfigureAwait(false);
-            if (Observation is { CanOpenAssistant: false } observation
+            if (checkCapabilities && Observation is { } observation
                 && AiAutomaticCapabilityCheck.NeedsProbe(observation))
                 _checks.Ensure();
         }
@@ -177,6 +202,15 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         {
             // Never log provider evidence or exception objects from a background observation.
             _logger.LogDebug("AI metadata refresh could not complete.");
+        }
+        finally
+        {
+            lock (_scheduleGate)
+            {
+                if (ReferenceEquals(_debounceCts, source))
+                    _debounceCts = null;
+            }
+            source.Dispose();
         }
     }
 
@@ -263,6 +297,10 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
                 lease.Token.ThrowIfCancellationRequested();
                 if (CaptureIdentity() != identity)
                     throw new OperationCanceledException("AI configuration changed.");
+                if (Observation is { ObservedAt: var observedAt } && observedAt != default)
+                {
+                    lock (_scheduleGate) _staleRefreshAttempted = false;
+                }
             }
             ct.ThrowIfCancellationRequested();
             _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));
@@ -282,8 +320,7 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
         _capabilities.Changed -= OnCapabilitiesChanged;
         _checks.Changed -= OnCapabilitiesChanged;
         _checks.Dispose();
-        _debounceCts?.Cancel();
-        _debounceCts?.Dispose();
+        lock (_scheduleGate) _debounceCts?.Cancel();
         // An in-flight refresh may still release the semaphore after cancellation.
     }
 }

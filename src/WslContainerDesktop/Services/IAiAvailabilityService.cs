@@ -17,7 +17,7 @@
 namespace WslContainerDesktop.Services;
 
 /// <summary>
-/// Projects independent capability observations for UI entry points. Startup is metadata-only.
+/// Projects independent capability observations for UI entry points.
 /// </summary>
 public interface IAiAvailabilityService
 {
@@ -45,6 +45,9 @@ public interface IAiAvailabilityService
 
     /// <summary>Checks an unverified configuration once when the assistant is opened.</summary>
     void EnsureCheckWhenNeeded();
+
+    /// <summary>Revalidates expired metadata when the UI is revisited, without generating a response.</summary>
+    void RefreshMetadataIfNeeded();
 
     /// <summary>Retries an unsuccessful check at the user's request.</summary>
     void RetryCheck();
