@@ -1883,6 +1883,9 @@ Cancel to keep profiles unchanged, or save and review these settings after loadi
   <data name="Workload_Text_Environment_variables_one_KEY_VALUE_per_73ca3b" xml:space="preserve">
     <value>Environment variables (one KEY=VALUE per line)</value>
   </data>
+  <data name="ProxyEnvironment_FlagHelp" xml:space="preserve">
+    <value>WSLC 3.1 uses Windows proxy discovery as a default for newly created containers and WSLC sessions. Add HTTP_PROXY, HTTPS_PROXY, or NO_PROXY here to override an inherited name explicitly. An empty value such as NO_PROXY= also overrides it.</value>
+  </data>
   <data name="Workload_Text_Error_54a0e8" xml:space="preserve">
     <value>Error</value>
   </data>

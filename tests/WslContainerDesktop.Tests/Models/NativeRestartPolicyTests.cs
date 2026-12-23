@@ -24,6 +24,30 @@ namespace WslContainerDesktop.Tests.Models;
 public sealed class NativeRestartPolicyTests
 {
     [Theory]
+    [InlineData("HTTP_PROXY", "http://127.0.0.1:8080")]
+    [InlineData("HTTPS_PROXY", "https://proxy.example")]
+    [InlineData("NO_PROXY", "")]
+    [InlineData("http_proxy", "http://localhost:3128")]
+    [InlineData("https_proxy", "https://localhost:3129")]
+    [InlineData("no_proxy", "")]
+    public void ExplicitProxyEnvironmentSurvivesRunAndCreateArguments(string name, string value)
+    {
+        var variable = string.IsNullOrEmpty(value) ? name + "=" : name + "=" + value;
+        var options = new RunContainerOptions
+        {
+            Image = "fixture",
+            EnvironmentVariables = [variable],
+        };
+
+        foreach (var args in new[] { options.ToArguments(), options.ToCreateArguments() })
+        {
+            var envIndex = args.IndexOf("-e");
+            Assert.True(envIndex >= 0);
+            Assert.Equal(variable, args[envIndex + 1]);
+        }
+    }
+
+    [Theory]
     [InlineData("no")]
     [InlineData("always")]
     [InlineData("unless-stopped")]

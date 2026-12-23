@@ -287,6 +287,14 @@ wsl --version
 & "C:\Program Files\WSL\wslc.exe" version
 ```
 
+#### Windows proxy defaults
+
+WSL 3.1 and later discover Windows proxy settings for new WSLC containers and sessions. WSL Container
+Desktop does not copy host proxy variables automatically or replace the engine's discovered defaults.
+Explicit container environment entries for `HTTP_PROXY`, `HTTPS_PROXY`, or `NO_PROXY` take precedence,
+including an empty value such as `NO_PROXY=`. Proxy credentials may be present in Windows proxy data;
+do not add them to issue reports or diagnostics.
+
 #### 2. Get the code
 
 ```powershell

@@ -131,8 +131,41 @@ public sealed class AiTextSanitizerTests
         Assert.True(safe.Length <= 400);
     }
 
+    [Fact]
+    public void InlineProxyAssignmentsAreRedacted()
+    {
+        var safe = AiTextSanitizer.Sanitize(
+            "wslc run -e HTTP_PROXY=alice:synthetic-private@proxy.invalid:8080 fixture");
+
+        Assert.DoesNotContain("synthetic-private", safe);
+        Assert.DoesNotContain("alice:", safe);
+        Assert.Contains("HTTP_PROXY=<redacted>", safe);
+    }
+
+    [Fact]
+    public void InlineProxyPasswordsWithDelimitersAreFullyRedacted()
+    {
+        var safe = AiTextSanitizer.Sanitize(
+            "wslc run -e HTTP_PROXY=http://alice:p;ss@proxy.invalid:8080; ordinary-context");
+
+        Assert.DoesNotContain("p;ss", safe);
+        Assert.Contains("HTTP_PROXY=<redacted>", safe);
+    }
+
+    [Fact]
+    public void AdjacentQuotedProxySegmentsAreFullyRedacted()
+    {
+        var safe = AiTextSanitizer.Sanitize(
+            "wslc run -e HTTP_PROXY=''http://alice:synthetic-private@proxy.invalid:8080 fixture");
+
+        Assert.DoesNotContain("synthetic-private", safe);
+        Assert.Contains("HTTP_PROXY=<redacted>", safe);
+    }
+
     public static TheoryData<string> Evidence => new()
     {
+        """{"environmentVariables":["HTTP_PROXY=http://synthetic-private:synthetic-private@proxy.invalid:8080","HTTPS_PROXY=https://proxy.invalid:8443","NO_PROXY="],"name":"ordinary-context"}""",
+        "ordinary-context\nHTTP_PROXY=http://synthetic-private:synthetic-private@proxy.invalid:8080\nNO_PROXY=\nMODE=production",
         """{"Config":{"Env":["APP_PASSWORD=synthetic-private with spaces","MODE=production"]},"name":"ordinary-context"}""",
         """{"environmentVariables":["APP_PASSWORD=first line\nsynthetic-private","MODE=production"],"name":"ordinary-context"}""",
         """{"nested":[{"name":"CLIENT_SECRET","value":"synthetic-private"},{"value":"synthetic-private","name":"API_TOKEN"}],"name":"ordinary-context"}""",

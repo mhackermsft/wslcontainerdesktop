@@ -140,7 +140,9 @@ public sealed class RunContainerDialog : ContentDialog
 
         _envBox = new TextBox
         {
-            Header = UiText.Get("Workload_Text_Environment_variables_one_KEY_VALUE_per_73ca3b", "Environment variables (one KEY=VALUE per line)"),
+            Header = InfoTip.Header(
+                UiText.Get("Workload_Text_Environment_variables_one_KEY_VALUE_per_73ca3b", "Environment variables (one KEY=VALUE per line)"),
+                FlagHelp.RunEnvironment),
             PlaceholderText = "POSTGRES_PASSWORD=secret",
             AcceptsReturn = true,
             MinHeight = 60,

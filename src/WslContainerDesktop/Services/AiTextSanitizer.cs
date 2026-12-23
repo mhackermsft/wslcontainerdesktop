@@ -372,6 +372,7 @@ public static partial class AiTextSanitizer
         name = TerminalControlRegex().Replace(name, string.Empty);
         var normalized = string.Concat(name.Where(char.IsLetterOrDigit)).ToLowerInvariant();
         return normalized.Contains("password", StringComparison.Ordinal) ||
+            normalized is "httpproxy" or "httpsproxy" or "noproxy" or "allproxy" ||
             normalized.Contains("passwd", StringComparison.Ordinal) ||
             normalized.Contains("token", StringComparison.Ordinal) ||
             normalized.Contains("secret", StringComparison.Ordinal) ||
@@ -396,6 +397,7 @@ public static partial class AiTextSanitizer
         var safe = PrivateKeyRegex().Replace(text, Mask);
         safe = RedactYamlBlocks(safe);
         safe = CommandSecretRegex().Replace(safe, "$1" + Mask);
+        safe = ProxyEnvironmentRegex().Replace(safe, match => match.Groups["prefix"].Value + Mask);
         safe = AssignmentRegex().Replace(safe, match => IsSensitive(match.Groups["key"].Value)
             ? match.Groups["prefix"].Value + Mask
             : match.Value);
@@ -440,6 +442,9 @@ public static partial class AiTextSanitizer
 
     [GeneratedRegex("""(?im)(?<prefix>["']?(?<key>[A-Z0-9_.-]*(?:PASSWORD|PASSWD|PWD|TOKEN|SECRET|KEY|CREDENTIAL|CONNECTION[_-]?STRING|AUTHORIZATION|AUTH|COOKIE|STRINGDATA|DOCKERCONFIGJSON|SIG|SIGNATURE)[A-Z0-9_.-]*)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^\s,;}\]\r\n]+)""", RegexOptions.NonBacktracking)]
     private static partial Regex AssignmentRegex();
+
+    [GeneratedRegex("""(?i)\b(?<prefix>(?:HTTP|HTTPS|ALL|NO)_PROXY\s*=\s*)(?:(?:\"(?:\\.|[^\"\\])*\"|'[^']*'|[^\s\r\n])+)?""", RegexOptions.NonBacktracking)]
+    private static partial Regex ProxyEnvironmentRegex();
 
     [GeneratedRegex("""(?m)^(?<prefix>\s*(?:-\s+)?(?<key>[A-Za-z_][A-Za-z0-9_.-]*)=)[^\r\n]*""")]
     private static partial Regex EnvironmentLineRegex();
