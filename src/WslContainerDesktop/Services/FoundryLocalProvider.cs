@@ -103,7 +103,7 @@ public sealed class FoundryLocalProvider(
         if (proof.Configuration != configuration || !proof.CanChat || hasTools && !proof.CanUseTools
             || expected is not null && !ReferenceEquals(expected, proof))
             throw new AiProviderException(Kind, "Foundry Local inference",
-                "Capability evidence is missing or changed. Test capabilities for this exact Foundry Local configuration before starting a new turn.",
+                UiText.Get("AiCheck_FoundryProof", "Capability evidence is missing or changed. Review the capability status in Settings before starting a new turn."),
                 AiFailureKind.Configuration);
         return proof;
     }
@@ -125,7 +125,7 @@ public sealed class FoundryLocalProvider(
         {
             capabilities.Invalidate();
             throw new AiProviderException(Kind, "Foundry Local inference",
-                "The runtime/model state changed or the exact cached model is not loaded. Use an externally prepared, already-loaded host, refresh metadata and test capabilities. In-app model load and model/EP acquisition are blocked; runtime-only package registration is separate.",
+                UiText.Get("AiCheck_FoundryRuntime", "The runtime or model changed, or the selected model is not loaded. Use an externally prepared, already-loaded host and review the capability status in Settings. In-app model loading and acquisition are blocked."),
                 AiFailureKind.Configuration);
         }
     }

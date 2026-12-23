@@ -100,6 +100,14 @@
         </Grid>
 
         <StackPanel Grid.Row="1" Padding="16,0,16,8" Spacing="8">
+            <Border
+                AutomationProperties.AutomationId="AssistantAvailabilityNotice"
+                Padding="12"
+                Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                CornerRadius="{StaticResource ControlCornerRadius}"
+                Visibility="{x:Bind local:AssistantPanel.InvertBoolToVisibility(ViewModel.IsProviderAvailable), Mode=OneWay}">
+                <TextBlock Text="{x:Bind ViewModel.ProviderStatusDetail, Mode=OneWay}" TextWrapping="Wrap" />
+            </Border>
             <InfoBar
                 x:Name="AssistantFeedbackBar"
                 AutomationProperties.AutomationId="AssistantFeedbackInfoBar"

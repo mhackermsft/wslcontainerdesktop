@@ -258,6 +258,7 @@ public sealed class AssistantHistoryContractTests
         });
         var h = new AiContractHarness(providerFactory: _ => [new CopilotBridgeProvider(runner)]);
         h.SettingsValues[nameof(ISettingsService.AiProvider)] = AiProviderKind.GitHubCopilot;
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = @"C:\first\copilot.exe";
         h.Tools.Category = AssistantPermissionCategory.ReadOnly;
         h.Tools.Definitions = _ => Task.FromResult<IReadOnlyList<AiToolDefinition>>(
             [new() { Name = "inspect_container", Description = "Inspect a synthetic container", JsonSchemaParameters = """{"type":"object"}""" }]);
@@ -271,6 +272,12 @@ public sealed class AssistantHistoryContractTests
         Assert.Equal(2, seen[2].Count);
         Assert.Equal("different-model", configurations[2].Model);
         Assert.Single(h.Tools.Executed);
+
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = @"C:\second\copilot.exe";
+        await h.Assistant.SendAsync("new CLI conversation");
+        Assert.Equal(2, seen[3].Count);
+        Assert.Equal(@"C:\first\copilot.exe", configurations[2].CopilotCliPath);
+        Assert.Equal(@"C:\second\copilot.exe", configurations[3].CopilotCliPath);
     }
 
     [Fact]

@@ -24,6 +24,100 @@ namespace WslContainerDesktop.Tests.Services;
 
 public sealed class I18nResourceTests
 {
+    [Theory]
+    [InlineData("en-US", "AI assistant & diagnostics")]
+    [InlineData("zh-Hans", "AI 助手与诊断")]
+    public void AiSettingsHeadingAndGuidanceUseTheLocalizedSectionName(string locale, string heading)
+    {
+        var source = SourceDirectory();
+        var page = XDocument.Load(Path.Combine(source, "Views", "SettingsPage.xaml"));
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var localization = XNamespace.Get("using:WslContainerDesktop.Helpers");
+        var control = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute(xaml + "Uid") == "Settings_Ai_Header");
+        Assert.Equal("TextBlock", control.Name.LocalName);
+        Assert.Equal("Settings_Ai_Header", (string?)control.Attribute(localization + "Localization.Uid"));
+
+        var resources = XDocument.Load(Path.Combine(source, "Strings", locale, "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                element => element.Element("value")!.Value, StringComparer.Ordinal);
+        Assert.Equal(heading, resources["Settings_Ai_Header.Text"]);
+        foreach (var key in new[] { "Common_Text0196", "Common_Text0197",
+                                   "Common_Complete0049", "Common_Complete0051", "Common_Complete0053" })
+            Assert.Contains(heading, resources[key], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExistingCopilotCliUsesOneExplicitActionWithoutCandidatePicker()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        var button = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "UseExistingCopilotCliButton");
+        Assert.Equal("UseExistingCopilotCli_Click", (string?)button.Attribute("Click"));
+        Assert.DoesNotContain(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "AiCopilotCliComboBox");
+        Assert.DoesNotContain(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "CheckCopilotCliVersionsButton");
+        var browse = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "BrowseCopilotCliButton");
+        Assert.Contains(browse.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
+    }
+
+    [Fact]
+    public void AiProviderSetupKeepsRequiredControlsOutsideExpanders()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var required = new[]
+        {
+            "Settings_Ai_Provider_Header", "Settings_Ai_Copilot_Model_Header",
+            "Settings_Ai_Ollama_Endpoint_Header", "Settings_Ai_Ollama_Model_Header",
+            "Settings_Ai_Azure_Endpoint_Header", "Settings_Ai_Azure_Deployment_Header",
+            "Settings_Ai_OpenAI_Endpoint_Header", "Settings_Ai_OpenAI_Model_Header",
+            "Settings_Ai_ApiKey", "Settings_Ai_RetryCheck",
+        };
+        foreach (var uid in required)
+        {
+            var control = Assert.Single(page.Descendants(), element => (string?)element.Attribute(xaml + "Uid") == uid);
+            Assert.DoesNotContain(control.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
+        }
+
+        var setup = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "InstallCopilotCliButton");
+        Assert.DoesNotContain(setup.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
+        var existing = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "UseExistingCopilotCliButton");
+        Assert.DoesNotContain(existing.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
+    }
+
+    [Fact]
+    public void CapabilityCheckOffersOnlyContextualRetryAndCancel()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        Assert.DoesNotContain(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "TestAiProviderButton");
+        var retry = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RetryAiCapabilityCheckButton");
+        var cancel = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "CancelAiCapabilityTestButton");
+        Assert.Contains("CanRetryAiCapabilities", (string?)retry.Attribute("Visibility"));
+        Assert.Contains("IsCheckingAiCapabilities", (string?)cancel.Attribute("Visibility"));
+    }
+
+    [Fact]
+    public void AiSetupExpanderAccessibleNamesMatchLocalizedHeaders()
+    {
+        foreach (var language in new[] { "en-US", "zh-Hans" })
+        {
+            var resources = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", language, "Resources.resw"))
+                .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                    element => element.Element("value")!.Value, StringComparer.Ordinal);
+            foreach (var uid in new[] { "Settings_Ai_CapabilityDetails", "Settings_Ai_CopilotCli_Advanced" })
+                Assert.Equal(resources[uid + ".Header"],
+                    resources[uid + ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+        }
+    }
+
     [Fact]
     public void SettingsUidsDoNotApplyPropertiesToDifferentControlTypes()
     {
@@ -57,6 +151,27 @@ public sealed class I18nResourceTests
         // PRI names are case insensitive even though XML permits differently cased data keys.
         Assert.Equal(english.Length, english.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(chinese.Length, chinese.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public void CapabilitySetupDoesNotMentionRemovedTestButton()
+    {
+        var catalog = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", "en-US", "Resources.resw"));
+        Assert.DoesNotContain(catalog.Root!.Elements("data"), element =>
+            element.Element("value")!.Value.Contains("Test capabilities", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void AiConfigurationTextIsCommittedOnFocusLoss()
+    {
+        var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
+        var xaml = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        foreach (var uid in new[] { "Settings_Ai_Ollama_Endpoint_Header", "Settings_Ai_Azure_Endpoint_Header",
+            "Settings_Ai_Azure_Deployment_Header", "Settings_Ai_OpenAI_Endpoint_Header", "Settings_Ai_OpenAI_Model_Header" })
+        {
+            var control = Assert.Single(page.Descendants(), element => (string?)element.Attribute(xaml + "Uid") == uid);
+            Assert.Contains("UpdateSourceTrigger=LostFocus", (string?)control.Attribute("Text"));
+        }
     }
 
     [Fact]

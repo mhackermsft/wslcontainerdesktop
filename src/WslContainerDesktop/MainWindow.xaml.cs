@@ -132,6 +132,8 @@ public sealed partial class MainWindow : Window
         if (args.WindowActivationState == WindowActivationState.Deactivated)
             return;
         Automation.RefreshNotificationPermission();
+        _aiAvailability.RefreshMetadataIfNeeded();
+        RefreshAssistantButtonVisibility();
         if (AppLanguage.Normalize(_settings.Language) != AppLanguage.SystemDefault)
             return;
         try { ApplyLanguage(_settings.Language, refreshUi: true); }
@@ -210,7 +212,7 @@ public sealed partial class MainWindow : Window
     {
         AssistantButton.Visibility = _settings.AiFeaturesEnabled
             && _settings.AiProvider != Models.AiProviderKind.None
-            && _aiAvailability.CanUseTools
+            && _aiAvailability.CanOpenAssistant
             && _requirements.Current.State == WslRequirementState.Ok
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -221,11 +223,6 @@ public sealed partial class MainWindow : Window
         DispatcherQueue.TryEnqueue(() =>
         {
             RefreshAssistantButtonVisibility();
-
-            if (AssistantButton.Visibility == Visibility.Collapsed && AssistantOverlay.Visibility == Visibility.Visible)
-            {
-                AssistantOverlay.Visibility = Visibility.Collapsed;
-            }
         });
     }
 
@@ -237,7 +234,8 @@ public sealed partial class MainWindow : Window
             RefreshAssistantButtonVisibility();
 
             // If AI was turned off while the panel was open, close it too.
-            if (AssistantButton.Visibility == Visibility.Collapsed && AssistantOverlay.Visibility == Visibility.Visible)
+            if ((!_settings.AiFeaturesEnabled || _settings.AiProvider == Models.AiProviderKind.None)
+                && AssistantOverlay.Visibility == Visibility.Visible)
             {
                 AssistantOverlay.Visibility = Visibility.Collapsed;
             }

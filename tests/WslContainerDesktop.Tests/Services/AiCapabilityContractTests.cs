@@ -27,6 +27,44 @@ namespace WslContainerDesktop.Tests.Services;
 /// </summary>
 public sealed class AiCapabilityContractTests
 {
+    [Fact]
+    public void CopilotCliSelectionIsPartOfCapturedConfiguration()
+    {
+        var h = new AiContractHarness();
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = @"C:\first\copilot.exe";
+        var first = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot);
+
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = @"C:\second\copilot.exe";
+        var second = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot);
+
+        Assert.Equal(@"C:\first\copilot.exe", first.CopilotCliPath);
+        Assert.Equal(@"C:\second\copilot.exe", second.CopilotCliPath);
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public async Task AutomaticCopilotRuntimeChangesDiscardOldCapabilityEvidence()
+    {
+        var h = new AiContractHarness();
+        h.SettingsValues[nameof(ISettingsService.AiGitHubCopilotCliPath)] = "";
+        var first = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot, () => @"C:\first\copilot.exe");
+        var second = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot, () => @"C:\second\copilot.exe");
+        var missing = AiConversationContext.Capture(h.Settings, AiProviderKind.GitHubCopilot, () => null);
+
+        Assert.Equal(@"C:\first\copilot.exe", first.CopilotCliPath);
+        Assert.Equal(@"C:\second\copilot.exe", second.CopilotCliPath);
+        Assert.Equal("", missing.CopilotCliPath);
+        Assert.NotEqual(first, second);
+        Assert.NotEqual(second, missing);
+
+        var observer = new FakeObserver { Kind = AiProviderKind.GitHubCopilot };
+        var service = new AiCapabilityService([observer], new AiContractHarness.Credentials());
+        Assert.True((await service.GetAsync(first, true)).CanUseTools);
+        Assert.False(service.GetCached(second).CanUseTools);
+        Assert.True((await service.GetAsync(second, true)).CanUseTools);
+        Assert.Equal(2, observer.ProbeCalls);
+    }
+
     public static TheoryData<AiProviderKind> Providers => AiProviderContractTests.Providers;
     private static AiChatConfiguration Configuration(AiProviderKind kind = AiProviderKind.OpenAi) =>
         new(kind, "https://synthetic.invalid/v1", "synthetic-model");
@@ -67,7 +105,42 @@ public sealed class AiCapabilityContractTests
         Assert.Equal(AiSupport.Unknown, state.Streaming.Support);
         Assert.Equal(AiSupport.Unknown, state.Context.Support);
         Assert.False(state.CanUseTools);
+        Assert.True(state.CanOpenAssistant);
         Assert.Equal(HttpMethod.Get, Assert.Single(handler.Requests).Method);
+    }
+
+    [Fact]
+    public void AssistantEntryRequiresAvailableProviderAndModelButNotToolProof()
+    {
+        var state = new AiCapabilitySnapshot(Configuration())
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+        };
+        Assert.True(state.CanOpenAssistant);
+        Assert.False(state.CanUseTools);
+        Assert.True((state with { Tools = new(AiSupport.Unsupported, AiObservationSource.Metadata) }).CanOpenAssistant);
+        Assert.False((state with { Endpoint = AiEndpointState.Unreachable }).CanOpenAssistant);
+        Assert.False((state with { Model = AiModelState.Unknown }).CanOpenAssistant);
+        Assert.False((state with { Model = AiModelState.Missing }).CanOpenAssistant);
+        Assert.False((state with { Authentication = AiAuthenticationState.RequiredOrRejected }).CanOpenAssistant);
+        Assert.False((state with { ProbeTimedOut = true }).CanOpenAssistant);
+    }
+
+    [Fact]
+    public void FoundryAssistantEntryRequiresPreparedAndLoadedModel()
+    {
+        var state = new AiCapabilitySnapshot(Configuration(AiProviderKind.FoundryLocal))
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+            Runtime = AiRuntimeState.Ready,
+            Download = AiDownloadState.Downloaded,
+            Load = AiLoadState.Loaded,
+        };
+        Assert.True(state.CanOpenAssistant);
+        Assert.False((state with { Load = AiLoadState.Unloaded }).CanOpenAssistant);
+        Assert.False((state with { Download = AiDownloadState.Unknown }).CanOpenAssistant);
     }
 
     [Theory]
@@ -205,7 +278,7 @@ public sealed class AiCapabilityContractTests
         h.Capabilities.Tools = support;
         h.Tools.Definitions = _ => throw new InvalidOperationException("Must not load definitions.");
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => h.Assistant.SendAsync("stop a container"));
-        Assert.Contains("require observed", error.Message);
+        Assert.Contains("require confirmed", error.Message);
         Assert.Empty(h.Provider.Requests);
         Assert.Empty(h.Tools.Resolved);
         Assert.Empty(h.Tools.Executed);
@@ -245,6 +318,31 @@ public sealed class AiCapabilityContractTests
         Assert.False(service.GetCached(config).CanUseTools);
         Assert.False((await service.GetAsync(config)).CanUseTools);
         Assert.Equal(1, observer.ProbeCalls);
+    }
+
+    [Fact]
+    public async Task AssistantEntryUsesOnlyCurrentUnexpiredMetadataWithoutGeneration()
+    {
+        var observer = new FakeObserver
+        {
+            Read = (config, _) => Task.FromResult(new AiCapabilitySnapshot(config)
+            {
+                Endpoint = AiEndpointState.Reachable,
+                Model = AiModelState.Available,
+            }),
+        };
+        var clock = new FakeClock();
+        var service = new AiCapabilityService([observer], new AiContractHarness.Credentials(), clock);
+        var config = Configuration();
+        Assert.False(service.GetCached(config).CanOpenAssistant);
+        Assert.True((await service.GetAsync(config)).CanOpenAssistant);
+        Assert.Equal(0, observer.ProbeCalls);
+        Assert.False(service.GetCached(config with { Model = "other" }).CanOpenAssistant);
+        clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.False(service.GetCached(config).CanOpenAssistant);
+        Assert.True((await service.GetAsync(config)).CanOpenAssistant);
+        service.Invalidate();
+        Assert.False(service.GetCached(config).CanOpenAssistant);
     }
 
     [Fact]
@@ -364,6 +462,7 @@ public sealed class AiCapabilityContractTests
             release.TrySetResult(true);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
             Assert.False(service.GetCached(Configuration()).CanUseTools);
+            Assert.False(service.GetCached(Configuration()).CanOpenAssistant);
         }
     }
 
@@ -441,6 +540,73 @@ public sealed class AiCapabilityContractTests
     [InlineData(1_000_000, 262_144)] // implausible reports are clamped
     public void ContextWindowConversionIsBoundedAtBothEnds(long tokens, int expected) =>
         Assert.Equal(expected, AiConversationContext.DeriveByteLimitFromContextTokens(tokens));
+
+    [Theory]
+    [InlineData("https://remote.invalid/v1", true)]
+    [InlineData("http://localhost:1234/v1", true)]
+    [InlineData("http://127.0.0.1:1234/v1", true)]
+    [InlineData("http://[::1]:1234/v1", true)]
+    [InlineData("http://remote.invalid/v1", false)]
+    [InlineData("http://192.168.1.5/v1", false)]
+    public void StoredCredentialsRequireHttpsOrLoopback(string endpoint, bool allowed)
+    {
+        Assert.Equal(allowed, AiHttpClient.CanSendCredential(new Uri(endpoint), "synthetic-key"));
+        Assert.True(AiHttpClient.CanSendCredential(new Uri(endpoint), null));
+    }
+
+    [Theory]
+    [InlineData(AiProviderKind.OpenAi)]
+    [InlineData(AiProviderKind.AzureOpenAi)]
+    public async Task RemoteHttpNeverReceivesCredentialsFromMetadataProbeOrDiagnosis(AiProviderKind kind)
+    {
+        var h = new AiContractHarness();
+        using var handler = new AiContractHarness.ScriptedHttpHandler();
+        using var http = new AiHttpClient(handler);
+        var credentials = new AiContractHarness.Credentials();
+        var configuration = Configuration(kind) with { Endpoint = "http://remote.invalid/v1" };
+        var observer = new HttpAiCapabilityObserver(kind, http, credentials);
+        var metadata = await observer.ReadMetadataAsync(configuration, default);
+        Assert.Equal(AiEndpointState.InvalidConfiguration, metadata.Endpoint);
+        Assert.Equal(AiEndpointState.InvalidConfiguration, (await observer.ProbeAsync(metadata, default)).Endpoint);
+        IAiProvider provider = kind == AiProviderKind.OpenAi
+            ? new OpenAiProvider(http, h.Settings, credentials, h.Capabilities)
+            : new AzureOpenAiProvider(http, h.Settings, credentials, h.Capabilities);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.CompleteAsync(new("system", "synthetic"), configuration, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ((IAiChatProvider)provider).RunTurnAsync(new(configuration, [new() { Role = "user", Content = "synthetic" }]),
+                [], (_, _) => throw new InvalidOperationException(), default));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:1234/v1")]
+    [InlineData("https://remote.invalid/v1")]
+    public async Task PermittedEndpointsCanReceiveSavedCredential(string endpoint)
+    {
+        using var handler = new AiContractHarness.ScriptedHttpHandler();
+        using var http = new AiHttpClient(handler);
+        handler.Enqueue("""{"data":[{"id":"model"}]}""");
+        var config = Configuration() with { Endpoint = endpoint, Model = "model" };
+        var result = await new HttpAiCapabilityObserver(AiProviderKind.OpenAi, http, new AiContractHarness.Credentials("synthetic"))
+            .ReadMetadataAsync(config, default);
+        Assert.Equal(AiEndpointState.Reachable, result.Endpoint);
+        Assert.Equal("Bearer synthetic", Assert.Single(handler.Requests).Headers["Authorization"]);
+    }
+
+    [Theory]
+    [InlineData("Authorization")]
+    [InlineData("api-key")]
+    public async Task SharedAiTransportRejectsCredentialsOnRemoteHttp(string header)
+    {
+        using var handler = new AiContractHarness.ScriptedHttpHandler();
+        using var http = new AiHttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://remote.invalid/v1");
+        request.Headers.TryAddWithoutValidation(header, "synthetic");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => http.SendAsync(request));
+        Assert.Empty(handler.Requests);
+    }
+
     [Theory]
     [MemberData(nameof(Providers))]
     public async Task DiagnosisOmitsUnprovenJsonModeButStillParsesJsonAndChatOmitsToolOptions(AiProviderKind kind)
@@ -506,7 +672,7 @@ public sealed class AiCapabilityContractTests
         Assert.True(state.ProbeTimedOut);
         Assert.Equal(AiLoadState.Unknown, state.Load); // timeout alone cannot prove loading
         Assert.Equal(AiSupport.Unknown, state.Chat.Support);
-        Assert.Contains("one-minute cooldown", state.NextStep);
+        Assert.Contains("retry the check", state.NextStep);
         await service.GetAsync(Configuration(), true);
         Assert.Equal(1, observer.ProbeCalls);
         clock.Advance(TimeSpan.FromMinutes(2));
@@ -851,7 +1017,7 @@ public sealed class AiCapabilityContractTests
     /// </summary>
     private sealed class FakeObserver : IAiCapabilityObserver
     {
-        public AiProviderKind Kind => AiProviderKind.OpenAi;
+        public AiProviderKind Kind { get; init; } = AiProviderKind.OpenAi;
         public int ProbeCalls { get; private set; }
         public string RuntimeIdentity { get; set; } = "runtime-1";
         public string ModelIdentity { get; set; } = "revision-1";

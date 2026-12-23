@@ -70,6 +70,7 @@ public sealed class AzureOpenAiProvider(AiHttpClient http, ISettingsService sett
         }
 
         var uri = CompletionUri(configuration.Endpoint, configuration.Model);
+        AiHttpClient.RequireSecureCredentialEndpoint(uri, key);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri);
         message.Headers.Add("api-key", key);
         var payload = new Dictionary<string, object>
@@ -127,6 +128,7 @@ public sealed class AzureOpenAiProvider(AiHttpClient http, ISettingsService sett
         }
 
         var uri = CompletionUri(configuration.Endpoint, configuration.Model);
+        AiHttpClient.RequireSecureCredentialEndpoint(uri, key);
         var messages = request.History.Select(AiTextSanitizer.SanitizeMessage).ToList();
         var transcript = new List<AiChatMessage>();
         var seenIds = request.History.SelectMany(m => m.ToolCalls).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);

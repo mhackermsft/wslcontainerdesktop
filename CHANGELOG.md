@@ -14,6 +14,26 @@ where the signed MSIX and installation steps live.
 
 ### Added
 
+- **Simpler AI provider setup.** The selected provider's connection fields are visible together.
+  GitHub Copilot offers a recommended app-managed setup, with manual CLI selection under Advanced.
+- **Use an existing Copilot CLI.** Review and confirm detected external CLI files before the app checks
+  their versions and selects the first match. Only local fixed-drive paths without links are eligible.
+  Inspect detected paths or choose a specific file under Advanced.
+  An empty selection now uses only the recommended app-managed CLI; select an existing external CLI
+  explicitly if you previously relied on automatic discovery.
+- **Assistant availability is easier to find.** The Assistant button appears when the provider and
+  model are confirmed available. Capability checks run automatically when needed, with progress, cancellation
+  and a contextual retry on failure; provider charges may apply. The panel explains when a different
+  model is needed before sending. Availability is rechecked when returning to the app or saving settings
+  after its previous observation expires.
+- **AI credentials are protected on remote connections.** Saved API keys are sent only over HTTPS
+  or to a loopback HTTP address. Endpoint and model edits take effect when the field loses focus.
+- **Install compatible Copilot CLI** downloads the exact CLI version the app's Copilot SDK expects,
+  verifies it against the release checksums, and keeps it in the app's own storage, where the CLI's
+  self-update cannot replace it. Downloads require the release and its assets to be verified and at
+  least seven days old.
+  **Remove app-installed Copilot CLI** deletes it again.
+
 - **Azure SQL Database template** in the **Azure** group. It runs Microsoft's Azure SQL Database
   container (public preview, `mcr.microsoft.com/mssql/azure-sql-db-server`) so you can develop
   against the Azure SQL Database engine locally. By default, connect to `localhost,14330` as `sa`;
@@ -51,6 +71,8 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- **Copilot setup:** Newly installed external CLIs are detected when you choose to use an existing
+  CLI, and an unavailable CLI no longer leaves Settings stuck in a busy state.
 - Connecting a container to a network now resolves exact names, full IDs, and unique ID
   prefixes to the network's name. Ambiguous prefixes and already-connected networks are
   rejected with an explanation instead of passing an invalid or duplicate connection to WSLC.
@@ -255,6 +277,12 @@ where the signed MSIX and installation steps live.
   automatic-start work waits for its session instead of creating a replacement, and failed settings
   saves are visible. Unreadable settings are preserved, with automatic actions paused and a warning
   explaining that the settings need repair.
+- **GitHub Copilot works with Copilot CLI 1.0.113 and later.** These CLIs speak a newer SDK protocol,
+  so the provider failed with "SDK protocol version mismatch: SDK supports versions 3-3, but server
+  reports version 4." The app now uses Copilot SDK v2, which **requires Copilot CLI 1.0.113 or later**;
+  an older CLI now shows "Copilot CLI not compatible" with a way to fix it.
+- **The `auto` Copilot model is no longer reported as unavailable** when the Copilot CLI returns an
+  empty model list, which also stopped assistant chats from starting.
 
 ## [2.4.0] — 2026-10-22
 

@@ -21,7 +21,6 @@ using System.Reflection;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using GitHub.Copilot;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Windows.ApplicationModel.DataTransfer;
@@ -39,7 +38,6 @@ public partial class SettingsViewModel : ObservableObject
     private readonly DialogService _dialogs;
     private readonly StartupService _startup;
     private readonly FileLoggerProvider _fileLogger;
-    private readonly IAiDiagnosticsService _aiDiagnostics;
     private readonly IAiCredentialStore _aiCredentials;
     private readonly LocalAiSessionCoordinator _localAiSessions;
     private readonly AiRuntimeLifecycleGuard _aiRuntimeGuard;
@@ -48,6 +46,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IAiAvailabilityService _aiAvailability;
     private readonly ILogger<SettingsViewModel> _logger;
     private readonly HttpClient _http;
+    private readonly CopilotCliInstaller _copilotCliInstaller;
     private readonly WslcSessionContext _sessionContext;
     private readonly DispatcherQueue _dispatcher;
 
@@ -175,6 +174,7 @@ public partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowOpenAiSettings))]
     [NotifyPropertyChangedFor(nameof(ShowFoundryLocalSettings))]
     [NotifyPropertyChangedFor(nameof(ShowAiSecretSettings))]
+    [NotifyPropertyChangedFor(nameof(ShowLocalAiQuickStart))]
     [NotifyPropertyChangedFor(nameof(ActiveProviderName))]
     [NotifyPropertyChangedFor(nameof(ActiveProviderDetail))]
     [NotifyPropertyChangedFor(nameof(CanQuickStartOllama))]
@@ -203,11 +203,13 @@ public partial class SettingsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SetUpLocalAiCommand))]
     [NotifyCanExecuteChangedFor(nameof(RemoveLocalAiCommand))]
     [NotifyPropertyChangedFor(nameof(CanQuickStartOllama))]
+    [NotifyPropertyChangedFor(nameof(ShowLocalAiQuickStart))]
     private bool _isOllamaBusy;
 
     /// <summary>Whether provider settings are locked while a local runtime is being removed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditAiProvider))]
+    [NotifyPropertyChangedFor(nameof(ShowLocalAiQuickStart))]
     private bool _isRemovingLocalAi;
 
     /// <summary>Whether the selected AI provider and its settings can be edited.</summary>
@@ -253,9 +255,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _engineVersion = UiText.Get("Common_Text0003", "Unknown");
 
-    /// <summary>Whether busy for view binding.</summary>
+    /// <summary>Whether an engine connection test or Copilot model load is running.</summary>
+    public bool IsBusy => IsTestingConnection || _copilotModelLoads.IsBusy;
+
     [ObservableProperty]
-    private bool _isBusy;
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    private bool _isTestingConnection;
 
     /// <summary>Bindable state for app version used by the view.</summary>
     public string AppVersion => ResolveAppVersion();
@@ -293,6 +298,10 @@ public partial class SettingsViewModel : ObservableObject
         ? (AiProviderKind)SelectedAiProviderIndex
         : AiProviderKind.None;
 
+    /// <summary>Show local setup when relevant or while a local operation is in progress.</summary>
+    public bool ShowLocalAiQuickStart => CurrentAiProvider is AiProviderKind.None or AiProviderKind.Ollama
+        || IsRemovingLocalAi || (IsOllamaBusy && SetUpLocalAiCommand.IsRunning);
+
     /// <summary>Quick start is driven by what is installed, not by the Provider list, which is for
     /// manual configuration. Foundry Local is implemented but hidden from the UI for now.</summary>
     public bool ShowLocalSetupButtons => !IsOllamaRuntimePresent;
@@ -306,7 +315,7 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Bindable state for quick start hint used by the view.</summary>
     public string QuickStartHint => IsOllamaRuntimePresent
         ? UiText.Get("Common_Text0004", "A container named wslcd-ollama was found. The app checks ownership before managing it.")
-        : UiText.Get("Common_Text0005", "Run a model on this machine, or use Provider below to configure a service yourself.");
+        : UiText.Get("Common_Text0005", "Run a model on this machine, or choose another provider above.");
 
     /// <summary>Refreshes which local runtimes exist, so setup and removal reflect reality.</summary>
     public async Task RefreshLocalRuntimePresenceAsync(CancellationToken ct = default)
@@ -617,7 +626,7 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Creates the Settings view model and stores its injected services.</summary>
-    public SettingsViewModel(ISettingsService settings, ITextLocalizer localizer, IWslcService wslc, DialogService dialogs, StartupService startup, FileLoggerProvider fileLogger, IAiDiagnosticsService aiDiagnostics, IAiCredentialStore aiCredentials, IAiAvailabilityService aiAvailability, IAiCapabilityService aiCapabilities, HttpClient http, ILogger<SettingsViewModel> logger, FoundryLocalSettingsViewModel foundryLocal, WslcSessionContext sessionContext, LocalAiSessionCoordinator localAiSessions, AiRuntimeLifecycleGuard aiRuntimeGuard, AiLocalEndpointGuard localEndpointGuard)
+    public SettingsViewModel(ISettingsService settings, ITextLocalizer localizer, IWslcService wslc, DialogService dialogs, StartupService startup, FileLoggerProvider fileLogger, IAiCredentialStore aiCredentials, IAiAvailabilityService aiAvailability, IAiCapabilityService aiCapabilities, HttpClient http, ILogger<SettingsViewModel> logger, FoundryLocalSettingsViewModel foundryLocal, WslcSessionContext sessionContext, LocalAiSessionCoordinator localAiSessions, AiRuntimeLifecycleGuard aiRuntimeGuard, AiLocalEndpointGuard localEndpointGuard, CopilotCliInstaller copilotCliInstaller)
     {
         FoundryLocal = foundryLocal;
         _settings = settings;
@@ -630,7 +639,6 @@ public partial class SettingsViewModel : ObservableObject
         _sessionContext.SelectionLockChanged += OnSessionSelectionLockChanged;
         _startup = startup;
         _fileLogger = fileLogger;
-        _aiDiagnostics = aiDiagnostics;
         _aiCredentials = aiCredentials;
         _localAiSessions = localAiSessions;
         _aiRuntimeGuard = aiRuntimeGuard;
@@ -643,9 +651,12 @@ public partial class SettingsViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(AiCapabilityStatus));
             OnPropertyChanged(nameof(AiCapabilityHeadline));
+            OnPropertyChanged(nameof(IsCheckingAiCapabilities));
+            OnPropertyChanged(nameof(CanRetryAiCapabilities));
         };
         _http = http;
         _logger = logger;
+        _copilotCliInstaller = copilotCliInstaller;
         UiText.LanguageChanged += (_, _) => RefreshCommonLocalizedText();
 
         _wslcPath = settings.WslcPath;
@@ -673,6 +684,7 @@ public partial class SettingsViewModel : ObservableObject
         _aiOpenAiEndpoint = settings.AiOpenAiEndpoint;
         _aiOpenAiModel = settings.AiOpenAiModel;
         _aiGitHubCopilotModel = settings.AiGitHubCopilotModel;
+        _aiGitHubCopilotCliPath = settings.AiGitHubCopilotCliPath;
         AssistantToolPermissions = BuildAssistantToolPermissions();
         EnsureGitHubCopilotModelOption(_aiGitHubCopilotModel);
         _selectedThemeIndex = settings.Theme switch
@@ -815,6 +827,7 @@ public partial class SettingsViewModel : ObservableObject
         _settings.Save();
         if (_settings.AiProvider == AiProviderKind.GitHubCopilot)
         {
+            _ = RefreshGitHubCopilotCliCandidatesAsync();
             _ = LoadGitHubCopilotModelsAsync();
         }
 
@@ -1188,7 +1201,7 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task TestConnectionAsync()
     {
-        IsBusy = true;
+        IsTestingConnection = true;
         try
         {
             var result = await _wslc.GetVersionAsync();
@@ -1206,7 +1219,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
+            IsTestingConnection = false;
         }
     }
 
@@ -1219,6 +1232,16 @@ public partial class SettingsViewModel : ObservableObject
     {
         get
         {
+            if (_aiAvailability.NeedsSecureCredentialEndpoint)
+                return UiText.Get("AiCheck_InsecureCredential", "A saved API key requires HTTPS for remote endpoints. HTTP is allowed only for loopback addresses.");
+            if (_aiAvailability.NeedsCliConfirmation)
+                return UiText.Get("Assistant_CliConfirmation", "Use the recommended setup, or confirm an existing Copilot CLI before checking capabilities.");
+            if (_aiAvailability.IsChecking)
+                return UiText.Get("Settings_Ai_CheckingAutomatic", "Checking AI capabilities…");
+            if (_aiAvailability.CheckWasCancelled)
+                return UiText.Get("Settings_Ai_CheckCancelled", "AI capability check cancelled. Retry when ready.");
+            if (_aiAvailability.CanRetryCheck)
+                return UiText.Get("Settings_Ai_CheckUnconfirmed", "AI capabilities could not be confirmed. Check your settings or retry.");
             var observation = _aiAvailability.Observation;
             if (observation is null)
                 return UiText.Get("Common_Text0057", "AI capabilities: not checked yet");
@@ -1227,6 +1250,7 @@ public partial class SettingsViewModel : ObservableObject
             return chat switch
             {
                 AiSupport.Supported when tools == AiSupport.Supported => UiText.Get("Common_Text0058", "AI capabilities: chat and tools ready"),
+                AiSupport.Supported when tools == AiSupport.Unsupported => UiText.Get("Settings_Ai_ToolsUnsupported", "AI capabilities: chat ready, tools unsupported; choose another model."),
                 AiSupport.Supported => UiText.Get("Common_Text0059", "AI capabilities: chat ready, tools unconfirmed"),
                 AiSupport.Unsupported => UiText.Get("Common_Text0060", "AI capabilities: provider not usable — see details"),
                 _ => UiText.Get("Common_Text0061", "AI capabilities: unconfirmed — see details"),
@@ -1234,43 +1258,14 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Command handler for test ai provider actions triggered from the view.</summary>
-    [RelayCommand(IncludeCancelCommand = true)]
-    private async Task TestAiProviderAsync(CancellationToken ct)
-    {
-        IsBusy = true;
-        ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0062", "Testing capabilities"),
-            UiText.Get("Common_Text0063", "Checking metadata and bounded synthetic chat/tool/JSON requests. Cold starts may take up to 90 seconds. No app actions or downloads run; cancel at any time."));
-        try
-        {
-            var result = await _aiDiagnostics.TestProviderAsync(ct);
-            await _aiAvailability.RefreshAsync(ct);
-            ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0064", "Capability observations"), result);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0065", "Test cancelled"),
-                UiText.Get("Common_Text0066", "The test stopped. Only completed checks can remain cached. No model download or app action was started."));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning("AI capability test could not complete.");
-            ProviderFeedback = AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0067", "Provider test")));
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    /// <summary>Command handler for sign in git hub copilot actions triggered from the view.</summary>
+    /// <summary>Whether the current automatic check can be cancelled.</summary>
+    public bool IsCheckingAiCapabilities => _aiAvailability.IsChecking;
+    /// <summary>Whether a failed or cancelled check offers a retry.</summary>
+    public bool CanRetryAiCapabilities => _aiAvailability.CanRetryCheck;
     [RelayCommand]
-    private void SignInGitHubCopilot()
-    {
-        ProviderFeedback = AiFeedback.Informational(
-            UiText.Get("Common_Text0068", "GitHub Copilot sign-in"),
-            UiText.Get("Common_Text0069", "GitHub Copilot uses your logged-in Copilot CLI account. Run `copilot login` outside the app if you need to sign in."));
-    }
+    private void CancelAiCapabilityCheck() => _aiAvailability.CancelCheck();
+    [RelayCommand]
+    private void RetryAiCapabilityCheck() => _aiAvailability.RetryCheck();
 
     /// <summary>Command handler for refresh git hub copilot models actions triggered from the view.</summary>
     [RelayCommand]
@@ -1284,21 +1279,35 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var persisted = string.IsNullOrWhiteSpace(_settings.AiGitHubCopilotModel)
+        var configuration = AiConversationContext.Capture(_settings, AiProviderKind.GitHubCopilot);
+        var persisted = string.IsNullOrWhiteSpace(configuration.Model)
             ? "auto"
-            : _settings.AiGitHubCopilotModel;
+            : configuration.Model;
+        var approved = CopilotCliLocator.IsApprovedForAutomaticUse(configuration.CopilotCliPath);
+        var generation = _copilotModelLoads.Begin(approved);
+        OnPropertyChanged(nameof(IsBusy));
         SeedGitHubCopilotModels(persisted);
+        if (!approved)
+        {
+            ProviderFeedback = AiFeedback.Warning(
+                UiText.Get("Assistant_CliConfirmationTitle", "Copilot CLI setup needed"),
+                UiText.Get("Assistant_CliConfirmation", "Use the recommended setup, or confirm an existing Copilot CLI before checking capabilities."));
+            return;
+        }
 
         try
         {
-            IsBusy = true;
             ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0070", "Loading models"), UiText.Get("Common_Text0071", "Loading GitHub Copilot models…"));
-            await using var client = GitHubCopilotProvider.CreateClient(_logger);
+            await using var client = GitHubCopilotProvider.CreateClient(_logger, configuration.CopilotCliPath);
             await client.StartAsync();
             var models = await client.ListModelsAsync();
 
+            if (!_copilotModelLoads.IsCurrent(generation) || CurrentAiProvider != AiProviderKind.GitHubCopilot
+                || !IsCurrentAiConfiguration(configuration))
+                return;
+
             var modelList = models.ToList();
-            var configuredAvailable = modelList.Any(m => string.Equals(m.Id, persisted, StringComparison.OrdinalIgnoreCase));
+            var modelState = GitHubCopilotProvider.ClassifyModel(modelList.Select(m => m.Id), persisted);
             var options = modelList
                 .OrderBy(m => string.Equals(m.Id, "auto", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
@@ -1315,20 +1324,34 @@ public partial class SettingsViewModel : ObservableObject
             ReplaceGitHubCopilotModels(options);
             ReapplyGitHubCopilotModel(persisted);
 
-            ProviderFeedback = !configuredAvailable
-                ? AiFeedback.Warning(UiText.Get("Common_Text0074", "Configured model unavailable"), UiText.Get("Common_Text0075", "Configured model '{0}' is not available. Choose a model from the list.", persisted))
-                : AiFeedback.Success(UiText.Get("Common_Text0076", "Models loaded"), UiText.Get("Common_Text0077", "Loaded {0} GitHub Copilot model(s).", GitHubCopilotModels.Count));
+            ProviderFeedback = modelState switch
+            {
+                AiModelState.Missing => AiFeedback.Warning(UiText.Get("Common_Text0074", "Configured model unavailable"), UiText.Get("Common_Text0075", "Configured model '{0}' is not available. Choose a model from the list.", persisted)),
+                _ when modelList.Count == 0 => AiFeedback.Informational(
+                    UiText.Get("Settings_Ai_Copilot_NoModelListTitle", "Connected to GitHub Copilot"),
+                    UiText.Get("Settings_Ai_Copilot_NoModelListMessage", "The Copilot CLI did not return a model list, so only 'auto' is offered. With 'auto', Copilot chooses the model for each request.")),
+                _ => AiFeedback.Success(UiText.Get("Common_Text0076", "Models loaded"), UiText.Get("Common_Text0077", "Loaded {0} GitHub Copilot model(s).", GitHubCopilotModels.Count)),
+            };
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to load GitHub Copilot models.");
+            if (!_copilotModelLoads.IsCurrent(generation) || CurrentAiProvider != AiProviderKind.GitHubCopilot
+                || !IsCurrentAiConfiguration(configuration))
+                return;
             SeedGitHubCopilotModels(persisted);
             ReapplyGitHubCopilotModel(persisted);
-            ProviderFeedback = AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0078", "Refresh GitHub Copilot models")));
+            ProviderFeedback = GitHubCopilotProvider.IsProtocolMismatch(ex)
+                ? AiFeedback.Error(
+                    UiText.Get("Settings_Ai_CopilotCli_MismatchTitle", "Copilot CLI not compatible"),
+                    UiText.Get("Settings_Ai_CopilotCli_MismatchMessage", "The selected Copilot CLI uses a different protocol version than this app. Choose another Copilot CLI or install the compatible version."),
+                    ex.Message)
+                : AiErrorClassifier.Classify(ex, ProviderContext(UiText.Get("Common_Text0078", "Refresh GitHub Copilot models")));
         }
         finally
         {
-            IsBusy = false;
+            if (_copilotModelLoads.Complete(generation))
+                OnPropertyChanged(nameof(IsBusy));
         }
     }
 
@@ -1477,6 +1500,7 @@ public partial class SettingsViewModel : ObservableObject
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             if (_aiCredentials.TryReadSecret(AiProviderKind.OpenAi, out var key) && !string.IsNullOrWhiteSpace(key))
             {
+                AiHttpClient.RequireSecureCredentialEndpoint(request.RequestUri!, key);
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
             }
 
@@ -1821,30 +1845,7 @@ public partial class SettingsViewModel : ObservableObject
             LocalAiFeedback = AiFeedback.Success(UiText.Get("Common_Text0125", "Ollama is ready"),
                 string.IsNullOrEmpty(model)
                     ? modelMessage
-                    : UiText.Get("Common_Text0126", "{0} Checking what this model supports…", modelMessage));
-
-            // Setup is only useful once capabilities are observed: the assistant button stays hidden
-            // until tool support is confirmed, so check now instead of leaving the user wondering.
-            if (!string.IsNullOrEmpty(model))
-            {
-                try
-                {
-                    await _aiAvailability.RefreshAsync(ct);
-                    var observation = _aiAvailability.Observation;
-                    LocalAiFeedback = observation?.CanUseTools == true
-                        ? AiFeedback.Success(UiText.Get("Common_Text0125", "Ollama is ready"),
-                            UiText.Get("Common_Text0127", "Using model '{0}'. Tool calling is supported, so the AI assistant is available from the toolbar.", model))
-                        : AiFeedback.Warning(UiText.Get("Common_Text0128", "Ollama is ready, assistant unavailable"),
-                            UiText.Get("Common_Text0129", "Using model '{0}', but tool calling was not confirmed, so the assistant stays hidden. ", model) +
-                            UiText.Get("Common_Text0130", "Try a tool-capable model such as qwen2.5:7b, or use Test capabilities for details."));
-                }
-                catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
-                {
-                    _logger.LogDebug(ex, "Capability check after local AI setup was unavailable.");
-                    LocalAiFeedback = AiFeedback.Success(UiText.Get("Common_Text0125", "Ollama is ready"),
-                        UiText.Get("Common_Text0131", "Using model '{0}'. Capabilities were not checked; use Test capabilities below.", model));
-                }
-            }
+                    : UiText.Get("LocalAi_CapabilityStatusAbove", "{0} See the capability status above.", modelMessage));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -2203,6 +2204,8 @@ public partial class SettingsViewModel : ObservableObject
         EngineVersion = UiText.Translate(EngineVersion);
         foreach (var model in GitHubCopilotModels.Concat(OllamaModels))
             model.RefreshLanguage();
+        RefreshGitHubCopilotCliText();
+        OnPropertyChanged(nameof(InstallGitHubCopilotCliLabel));
         ProviderFeedback = LocalizedFeedback(ProviderFeedback);
         if (_localAiFeedbackFactory is { } localAiFeedbackFactory)
             SetLocalizedLocalAiFeedback(localAiFeedbackFactory);

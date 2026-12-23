@@ -84,6 +84,7 @@ public partial class AssistantViewModel : ObservableObject
     /// <see cref="IAiAvailabilityService.CanUseTools"/> has observed chat and tool support — never
     /// an unconditional "healthy" dot merely because a provider is selected.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private bool _isProviderAvailable;
 
     /// <summary>Explains the status dot on hover. A caution dot says only that actions are
@@ -196,14 +197,26 @@ public partial class AssistantViewModel : ObservableObject
             && _availability.CanUseTools;
 
         ProviderStatusDetail = !_settings.AiFeaturesEnabled
-            ? UiText.Get("Common_Text0196", "AI features are turned off.\n\nTurn them on in Settings > AI.")
+            ? UiText.Get("Common_Text0196", "AI features are turned off.\n\nTurn them on in Settings > AI assistant & diagnostics.")
             : _settings.AiProvider == AiProviderKind.None
-            ? UiText.Get("Common_Text0197", "No AI provider is configured.\n\nChoose one in Settings > AI.")
+            ? UiText.Get("Common_Text0197", "No AI provider is configured.\n\nChoose one in Settings > AI assistant & diagnostics.")
+            : _availability.NeedsCliConfirmation
+            ? UiText.Get("Assistant_CliConfirmation", "Use the recommended setup, or confirm an existing Copilot CLI before checking capabilities.")
+            : _availability.IsChecking
+            ? UiText.Get("Assistant_Checking", "Checking chat and tool support. This may use provider quota.")
             : _availability.Observation is not { } observation
-            ? UiText.Get("Common_Text0198", "The provider has not been checked yet.\n\nUse Test capabilities in Settings > AI diagnostics.")
+            ? UiText.Get("Assistant_NotChecked", "The provider is not ready to check. Review its configuration in Settings > AI assistant & diagnostics.")
             : observation.CanUseTools
             ? UiText.Get("Common_Text0199", "Tool support observed. Every action still passes through the approval gate.")
-            : UiText.Translate(observation.Blocker) + "\n\n" + UiText.Translate(observation.NextStep);
+            : !observation.CanOpenAssistant
+            ? UiText.Translate(observation.Blocker) + "\n\n" + UiText.Get("Assistant_ReviewSettings", "Review the provider settings, then retry the check if needed.")
+            : observation.Tools.Support == AiSupport.Unsupported
+            ? UiText.Get("Assistant_ToolsUnsupported", "This model does not support assistant tool calls. Choose a model that supports tools in Settings > AI assistant & diagnostics.")
+            : observation.Chat.Support == AiSupport.Unsupported
+            ? UiText.Get("Assistant_ChatUnsupported", "This model does not support assistant chat. Choose a chat-capable model in Settings > AI assistant & diagnostics.")
+            : observation.CanChat
+            ? UiText.Get("Assistant_ChatOnly", "Chat is available, but assistant tool support is not confirmed. Review settings or retry the check in Settings > AI assistant & diagnostics.")
+            : UiText.Get("Assistant_ToolsUnconfirmed", "Assistant chat and tool support are not confirmed. Review settings or retry the check in Settings > AI assistant & diagnostics.");
 
         static string Format(string provider, string? model) =>
             string.IsNullOrWhiteSpace(model) ? provider : $"{provider} · {AiTextSanitizer.Sanitize(model.Trim(), 160)}";
@@ -214,7 +227,11 @@ public partial class AssistantViewModel : ObservableObject
     /// nothing re-reads it on a timer, so a panel opened later would otherwise show caution for a
     /// provider that is fine. Metadata only: no generation, download or model load is started.
     /// </summary>
-    public void BeginRefreshAvailability() => _ = RefreshAvailabilityAsync();
+    public void BeginRefreshAvailability()
+    {
+        _availability.EnsureCheckWhenNeeded();
+        _ = RefreshAvailabilityAsync();
+    }
 
     private async Task RefreshAvailabilityAsync()
     {
@@ -230,7 +247,7 @@ public partial class AssistantViewModel : ObservableObject
         }
     }
 
-    private bool CanSend() => !IsBusy && !string.IsNullOrWhiteSpace(Draft);
+    private bool CanSend() => !IsBusy && IsProviderAvailable && !string.IsNullOrWhiteSpace(Draft);
 
     /// <summary>Sends the current draft to the assistant as a new turn.</summary>
     [RelayCommand(CanExecute = nameof(CanSend), AllowConcurrentExecutions = true)]

@@ -137,6 +137,7 @@ public sealed class OpenAiProvider(AiHttpClient http, ISettingsService settings,
         var uri = isFoundry
             ? FoundryLocalEndpoint.BuildUri(configuration.Endpoint, "v1/chat/completions")
             : BuildUri(configuration.Endpoint, "chat/completions");
+        AiHttpClient.RequireSecureCredentialEndpoint(uri, key);
         var messages = request.History.Select(AiTextSanitizer.SanitizeMessage).ToList();
         var transcript = new List<AiChatMessage>();
         var seenIds = request.History.SelectMany(m => m.ToolCalls).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
@@ -217,6 +218,7 @@ public sealed class OpenAiProvider(AiHttpClient http, ISettingsService settings,
         // no auth at all, so the key is optional: only send the header when one is saved.
         if (credentials.TryReadSecret(AiProviderKind.OpenAi, out var key) && !string.IsNullOrWhiteSpace(key))
         {
+            AiHttpClient.RequireSecureCredentialEndpoint(message.RequestUri!, key);
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         }
     }

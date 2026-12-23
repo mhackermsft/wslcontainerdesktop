@@ -239,7 +239,7 @@
     <value>默认 CLI 会话不可用或恢复时通知。请在 WSL 引擎页面检查其他会话。</value>
   </data>
   <data name="Settings_Ai_Header.Text" xml:space="preserve">
-    <value>AI 诊断</value>
+    <value>AI 助手与诊断</value>
   </data>
   <data name="Settings_Ai_Enable_Label.Text" xml:space="preserve">
     <value>启用 AI 功能</value>
@@ -310,6 +310,39 @@
   <data name="Settings_Ai_Copilot_SignIn.Content" xml:space="preserve">
     <value>GitHub Copilot 登录信息</value>
   </data>
+  <data name="Settings_Ai_Copilot_SignInHelp.Text" xml:space="preserve">
+    <value>使用现有的 Copilot 登录信息。如有需要，请通过 GitHub CLI（`gh auth login`）登录；未设置更高优先级的凭据时，Copilot 可以使用该登录信息。GitHub CLI 独立于应用管理的运行时。</value>
+  </data>
+  <data name="Settings_Ai_Copilot_SignInGuide.Content" xml:space="preserve">
+    <value>GitHub 登录说明</value>
+  </data>
+  <data name="Settings_Ai_CapabilityDetails.Header" xml:space="preserve">
+    <value>功能详情</value>
+  </data>
+  <data name="Settings_Ai_CapabilityDetails.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>功能详情</value>
+  </data>
+  <data name="Settings_Ai_Copilot_RecommendedHelp.Text" xml:space="preserve">
+    <value>为此应用配置兼容的 Copilot CLI，然后登录。选择配置后才会切换到应用管理的运行时。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
+    <value>高级：CLI 详细信息和移除</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Advanced.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>高级：CLI 详细信息和移除</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">
+    <value>如果已安装，将使用推荐的应用管理 CLI。否则，请在下方选择一种设置方式。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentMissing" xml:space="preserve">
+    <value>找不到所选 CLI。请使用现有 CLI 或选择推荐配置。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentRecommended" xml:space="preserve">
+    <value>当前使用推荐的应用管理 CLI。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_CurrentOther" xml:space="preserve">
+    <value>当前使用现有 Copilot CLI。</value>
+  </data>
   <data name="Settings_Ai_Copilot_Model_Header.Header" xml:space="preserve">
     <value>GitHub Copilot 模型</value>
   </data>
@@ -359,10 +392,7 @@
     <value>保存密钥</value>
   </data>
   <data name="Settings_Ai_Capabilities_Help.Text" xml:space="preserve">
-    <value>单独验证能力。测试使用合成的提示词，绝不涉及容器数据或应用操作。</value>
-  </data>
-  <data name="Settings_Ai_TestCapabilities.Content" xml:space="preserve">
-    <value>测试能力</value>
+    <value>离开字段后，端点和模型更改才会生效。需要时会自动检查能力，包括启动时元数据无法确认可用性的情况。合成提示词不使用容器数据或执行应用操作；提供方可能会收费。远程端点使用已保存的密钥时必须使用 HTTPS。</value>
   </data>
   <data name="Settings_Ai_CancelTest.Content" xml:space="preserve">
     <value>取消测试</value>
@@ -6085,7 +6115,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>找到了名为 wslcd-ollama 的容器。应用会在管理它之前检查其所有权。</value>
   </data>
   <data name="Common_Text0005" xml:space="preserve">
-    <value>在本机运行模型，或在下方“提供方”中自行配置服务。</value>
+    <value>在本机运行模型，或在上方选择其他提供方。</value>
   </data>
   <data name="Common_Text0007" xml:space="preserve">
     <value>Ollama（本地容器）</value>
@@ -6467,10 +6497,10 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
     <value>正在使用模型“{0}”，但尚未确认工具调用能力，因此助手保持隐藏。</value>
   </data>
   <data name="Common_Text0130" xml:space="preserve">
-    <value>请尝试 qwen2.5:7b 等支持工具的模型，或使用“测试能力”查看详情。</value>
+    <value>请尝试 qwen2.5:7b 等支持工具的模型，或查看能力详情。</value>
   </data>
   <data name="Common_Text0131" xml:space="preserve">
-    <value>正在使用模型“{0}”。尚未检查能力，请使用下方“测试能力”。</value>
+    <value>正在使用模型“{0}”。需要时将检查能力。</value>
   </data>
   <data name="Common_Text0132" xml:space="preserve">
     <value>配置已取消。应用管理的容器可能仍在运行，模型数据也可能已保留。请先检查运行时，再重试或移除本地 AI。未请求模型下载或预热。</value>
@@ -6612,7 +6642,7 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
 未更改设置或运行时。请手动输入实际端点，或检查独立安装。</value>
   </data>
   <data name="Common_Text0176" xml:space="preserve">
-    <value>已保存确认的端点。模型选择已保留，未更改运行时或模型。推理前请刷新元数据并测试能力。</value>
+    <value>已保存确认的端点。模型选择已保留，未更改运行时或模型。需要时将检查能力。</value>
   </data>
   <data name="Common_Text0177" xml:space="preserve">
     <value>连接尚未确认。请检查设置并重新发现。</value>
@@ -6682,17 +6712,12 @@ k3s 项目更新安装脚本时会出现这种情况；请仅在信任来源时�
   <data name="Common_Text0196" xml:space="preserve">
     <value>AI 功能已关闭。
 
-请在“设置 &gt; AI”中启用。</value>
+请在“设置 &gt; AI 助手与诊断”中启用。</value>
   </data>
   <data name="Common_Text0197" xml:space="preserve">
     <value>尚未配置 AI 提供方。
 
-请在“设置 &gt; AI”中选择。</value>
-  </data>
-  <data name="Common_Text0198" xml:space="preserve">
-    <value>尚未检查提供方。
-
-请在“设置 &gt; AI 诊断”中使用“测试能力”。</value>
+请在“设置 &gt; AI 助手与诊断”中选择。</value>
   </data>
   <data name="Common_Text0199" xml:space="preserve">
     <value>已确认工具支持。每项操作仍须通过批准检查。</value>
@@ -9569,7 +9594,7 @@ License: {2} — {3}
     <value>• 大约 5 GB，由 Ollama 运行时下载</value>
   </data>
   <data name="Common_Complete0014" xml:space="preserve">
-    <value>正在使用模型“{0}”，但尚未确认工具调用能力，因此助手保持隐藏。请尝试 qwen2.5:7b 等支持工具的模型，或使用“测试能力”查看详情。</value>
+    <value>正在使用模型“{0}”，但尚未确认工具调用能力。请选择支持工具的模型，或在设置中查看能力详情。</value>
   </data>
   <data name="Common_Complete0015" xml:space="preserve">
     <value>这将移除应用管理的“{0}”容器。
@@ -9698,19 +9723,19 @@ License: {2} — {3}
     <value>AI 功能已关闭。</value>
   </data>
   <data name="Common_Complete0049" xml:space="preserve">
-    <value>请在“设置 &gt; AI”中启用。</value>
+    <value>请在“设置 &gt; AI 助手与诊断”中启用。</value>
   </data>
   <data name="Common_Complete0050" xml:space="preserve">
     <value>尚未配置 AI 提供方。</value>
   </data>
   <data name="Common_Complete0051" xml:space="preserve">
-    <value>请在“设置 &gt; AI”中选择。</value>
+    <value>请在“设置 &gt; AI 助手与诊断”中选择。</value>
   </data>
   <data name="Common_Complete0052" xml:space="preserve">
     <value>尚未检查提供方。</value>
   </data>
   <data name="Common_Complete0053" xml:space="preserve">
-    <value>请在“设置 &gt; AI 诊断”中使用“测试能力”。</value>
+    <value>请在“设置 &gt; AI 助手与诊断”中查看能力状态。</value>
   </data>
   <data name="Common_Complete0054" xml:space="preserve">
     <value>Foundry Local 返回了无法识别的 CLI 版本。</value>
@@ -10872,6 +10897,199 @@ License: {2} — {3}
   </data>
   <data name="Root_Static_Settings_RefreshOpenAiModels.Content" xml:space="preserve">
     <value>刷新</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Browse.Content" xml:space="preserve">
+    <value>选择特定 CLI 文件…</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Refresh.Content" xml:space="preserve">
+    <value>刷新检测到的文件</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SelectExternalTitle" xml:space="preserve">
+    <value>检查这些 Copilot CLI 文件？</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SelectExternalConfirm" xml:space="preserve">
+    <value>这些文件可能会按所示顺序运行以检查版本。继续之前，请确认它们符合你的安全策略。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
+    <value>检查并使用</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoSelectedPath" xml:space="preserve">
+    <value>未找到 CLI 文件。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SelectionChangedMessage" xml:space="preserve">
+    <value>可用的 CLI 或提供商选择已更改。请重试。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_UseExisting.Content" xml:space="preserve">
+    <value>使用现有 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_UseExistingHelp.Text" xml:space="preserve">
+    <value>允许检查版本之前，请先查看检测到的文件。只有本地固定驱动器上不经过链接的文件才符合条件。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Searching" xml:space="preserve">
+    <value>正在检查现有 Copilot CLI…</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoCompatible" xml:space="preserve">
+    <value>未找到或未能成功检查兼容的现有 CLI。请改用推荐配置。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SearchFailed" xml:space="preserve">
+    <value>无法检查现有 Copilot CLI。请重试或使用推荐配置。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_ExistingSelected" xml:space="preserve">
+    <value>当前使用{0} · {1}（兼容）。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_ExistingIncompatible" xml:space="preserve">
+    <value>当前使用{0} · {1}。此版本不是应用所需的版本；请选择推荐配置。</value>
+  </data>
+  <data name="Assistant_ToolsUnsupported" xml:space="preserve">
+    <value>此模型不支持助手工具调用。请在“设置 &gt; AI 助手与诊断”中选择支持工具的模型。</value>
+  </data>
+  <data name="Assistant_ChatUnsupported" xml:space="preserve">
+    <value>此模型不支持助手对话。请在“设置 &gt; AI 助手与诊断”中选择支持对话的模型。</value>
+  </data>
+  <data name="Assistant_ChatOnly" xml:space="preserve">
+    <value>对话可用，但尚未确认助手工具支持。请检查设置，或在“设置 &gt; AI 助手与诊断”中重试检查。</value>
+  </data>
+  <data name="Assistant_ToolsUnconfirmed" xml:space="preserve">
+    <value>尚未确认助手对话和工具支持。请检查设置，或在“设置 &gt; AI 助手与诊断”中重试检查。</value>
+  </data>
+  <data name="Assistant_CliConfirmationTitle" xml:space="preserve"><value>需要设置 Copilot CLI</value></data>
+  <data name="Assistant_CliConfirmation" xml:space="preserve"><value>请使用推荐配置，或先确认现有 Copilot CLI，再检查能力。</value></data>
+  <data name="Assistant_Checking" xml:space="preserve"><value>正在检查对话和工具支持，可能会使用提供方配额。</value></data>
+  <data name="Assistant_NotChecked" xml:space="preserve"><value>提供方尚未准备好接受检查。请在“设置 &gt; AI 助手与诊断”中检查其配置。</value></data>
+  <data name="Assistant_ReviewSettings" xml:space="preserve"><value>请检查提供方设置，然后根据需要重试检查。</value></data>
+  <data name="Settings_Ai_CheckingAutomatic" xml:space="preserve"><value>正在检查 AI 能力…</value></data>
+  <data name="Settings_Ai_CheckCancelled" xml:space="preserve"><value>AI 能力检查已取消。准备好后可重试。</value></data>
+  <data name="Settings_Ai_CheckUnconfirmed" xml:space="preserve"><value>无法确认 AI 能力。请检查设置或重试。</value></data>
+  <data name="Settings_Ai_ToolsUnsupported" xml:space="preserve"><value>AI 能力：对话已就绪，但不支持工具；请选择其他模型。</value></data>
+  <data name="Settings_Ai_RetryCheck.Content" xml:space="preserve"><value>重试检查</value></data>
+  <data name="AiNext_FixEndpoint" xml:space="preserve"><value>请在设置中修正端点：输入不含内嵌凭据的有效绝对 HTTP(S) URL。API 密钥请单独保存。</value></data>
+  <data name="AiNext_Credentials" xml:space="preserve"><value>请保存有效凭据或登录，然后在设置中重试检查。</value></data>
+  <data name="AiNext_FoundryModel" xml:space="preserve"><value>请使用 Foundry Local 初始模型设置准备并验证固定的 CPU 模型。仅注册运行时包并不能使模型就绪。</value></data>
+  <data name="AiNext_Downloading" xml:space="preserve"><value>请等待单独启动的模型下载完成，然后在设置中重试检查。</value></data>
+  <data name="AiNext_Warming" xml:space="preserve"><value>模型可能仍在预热。请等待运行时加载完成，然后在设置中重试检查。未自动重试生成或开始下载。</value></data>
+  <data name="AiNext_Endpoint" xml:space="preserve"><value>请检查配置的端点并启动运行时，然后在设置中重试检查。</value></data>
+  <data name="AiNext_Runtime" xml:space="preserve"><value>请启动或修复配置的运行时。对于 Copilot，请检查 CLI 安装、登录和使用权限，然后在设置中重试检查。</value></data>
+  <data name="AiNext_FoundryLoad" xml:space="preserve"><value>请使用 Foundry Local 初始模型设置（或准备/重新加载）确认当前加载状态。访问目录需要网络；启动供应商运行时可能安装 Microsoft 选择的执行提供程序。</value></data>
+  <data name="AiNext_Unknown" xml:space="preserve"><value>请在设置中查看能力详情，并根据需要重试检查。未知或不支持的工具不能启用助手操作；仅对话诊断独立处理。</value></data>
+  <data name="AiCheck_AssistantRequired" xml:space="preserve"><value>助手操作需要已确认的对话和工具支持。请在设置中查看能力状态。</value></data>
+  <data name="AiCheck_Changed" xml:space="preserve"><value>能力确认信息已更改或过期。请在重试前查看设置中的能力状态。</value></data>
+  <data name="AiCheck_DiagnosisRequired" xml:space="preserve"><value>诊断需要已确认的对话支持。请在设置中查看能力状态。</value></data>
+  <data name="AiCheck_FoundryProof" xml:space="preserve"><value>能力确认信息缺失或已更改。请在开始新一轮对话前查看设置中的能力状态。</value></data>
+  <data name="AiCheck_FoundryRuntime" xml:space="preserve"><value>运行时或模型已更改，或所选模型未加载。请使用在应用外准备并已加载的主机，并在设置中查看能力状态。应用内模型加载和获取已被阻止。</value></data>
+  <data name="LocalAi_CapabilityStatusAbove" xml:space="preserve"><value>{0} 请参阅上方的能力状态。</value></data>
+  <data name="AiCheck_InsecureCredential" xml:space="preserve"><value>远程端点使用已保存的 API 密钥时必须使用 HTTPS。仅环回地址允许使用 HTTP。</value></data>
+  <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
+    <value>来源：{0}
+CLI 文件：{1}</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_DetectedPaths" xml:space="preserve">
+    <value>检测到的 CLI 文件：
+{0}</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoDetectedPaths" xml:space="preserve">
+    <value>未检测到 CLI 文件。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
+    <value>使用推荐配置 ({0})</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Install" xml:space="preserve">
+    <value>配置 GitHub Copilot（推荐，{0}）</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_InstalledTitle" xml:space="preserve">
+    <value>Copilot CLI 已安装</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_InstalledMessage" xml:space="preserve">
+    <value>已安装并选择 Copilot CLI {0}。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_InstallFailedTitle" xml:space="preserve">
+    <value>Copilot CLI 安装失败</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_InstallFailedMessage" xml:space="preserve">
+    <value>无法安装 Copilot CLI {0}。请查看详细信息了解原因。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SourceEnvironment" xml:space="preserve">
+    <value>已配置的 CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SourceApp" xml:space="preserve">
+    <value>由此应用安装</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SourceWinGet" xml:space="preserve">
+    <value>通过 WinGet 安装的 CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SourceNpm" xml:space="preserve">
+    <value>通过 npm 安装的 CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SourcePath" xml:space="preserve">
+    <value>系统路径中的 CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SourceCustom" xml:space="preserve">
+    <value>所选文件</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Downloading" xml:space="preserve">
+    <value>正在下载 Copilot CLI {0}…</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_DownloadingProgress" xml:space="preserve">
+    <value>正在下载 Copilot CLI {0}… {1} / {2} MB</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_DownloadingBytes" xml:space="preserve">
+    <value>正在下载 Copilot CLI {0}… {1} MB</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Verifying" xml:space="preserve">
+    <value>正在验证下载…</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Extracting" xml:space="preserve">
+    <value>正在解压 Copilot CLI…</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_MismatchTitle" xml:space="preserve">
+    <value>Copilot CLI 不兼容</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_MismatchMessage" xml:space="preserve">
+    <value>所选 Copilot CLI 使用的协议版本与此应用不同。请选择其他 Copilot CLI 或安装兼容版本。</value>
+  </data>
+  <data name="Copilot_Provider_ProtocolMismatch" xml:space="preserve">
+    <value>所选 Copilot CLI 与此版本的 WSL Container Desktop 不兼容。请在“设置”中选择其他 Copilot CLI 或安装兼容版本。</value>
+  </data>
+  <data name="Copilot_Provider_CliNotFound" xml:space="preserve">
+    <value>未找到 GitHub Copilot CLI。请在“设置”中安装兼容的 Copilot CLI 或选择一个。</value>
+  </data>
+  <data name="Copilot_Provider_CliMissing" xml:space="preserve">
+    <value>所选 Copilot CLI 已不存在：{0}。请在“设置”中选择其他 Copilot CLI。</value>
+  </data>
+  <data name="Settings_Ai_Copilot_NoModelListTitle" xml:space="preserve">
+    <value>已连接到 GitHub Copilot</value>
+  </data>
+  <data name="Settings_Ai_Copilot_NoModelListMessage" xml:space="preserve">
+    <value>Copilot CLI 未返回模型列表，因此仅提供“auto”。使用“auto”时，Copilot 会为每个请求选择模型。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Remove.Content" xml:space="preserve">
+    <value>移除此应用安装的 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_RemoveTitle" xml:space="preserve">
+    <value>移除此应用安装的 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_RemoveConfirm" xml:space="preserve">
+    <value>这将删除 WSL Container Desktop 为自身下载的 Copilot CLI。
+
+• 通过 WinGet、npm 或 VS Code 安装的 Copilot CLI 不受影响
+• 你的 Copilot 登录会保留
+• 如果它当前被选中，应用将切换回“自动”
+
+你可以在此页面重新安装。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_RemovedTitle" xml:space="preserve">
+    <value>已移除 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_RemovedMessage" xml:space="preserve">
+    <value>已移除此应用安装的 Copilot CLI。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_RemovedSelectedMessage" xml:space="preserve">
+    <value>已移除此应用安装的 Copilot CLI。Copilot CLI 选择已恢复为“自动”。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_RemoveFailedTitle" xml:space="preserve">
+    <value>未能移除 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_RemoveFailedMessage" xml:space="preserve">
+    <value>部分文件仍在使用中。请等待 Copilot 请求完成后重试。</value>
   </data>
   <data name="WslcCopyInput_InvalidRedirect" xml:space="preserve">
     <value>无法安全重定向原生复制的可执行文件、会话、目标或暂存路径。</value>

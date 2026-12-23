@@ -72,7 +72,11 @@ public sealed class AiToolTurn
 }
 
 /// <summary>Immutable or init-only data model that carries ai chat configuration information between services and view models.</summary>
-public sealed record AiChatConfiguration(AiProviderKind Kind, string Endpoint, string Model);
+public sealed record AiChatConfiguration(AiProviderKind Kind, string Endpoint, string Model)
+{
+    /// <summary>Captured Copilot CLI path, including the resolved automatic choice; empty means none was found.</summary>
+    public string CopilotCliPath { get; init; } = string.Empty;
+}
 
 /// <summary>Immutable or init-only data model that carries ai chat request information between services and view models.</summary>
 public sealed record AiChatRequest(

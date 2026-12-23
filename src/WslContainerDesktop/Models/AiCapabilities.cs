@@ -102,6 +102,15 @@ public sealed record AiCapabilitySnapshot(AiChatConfiguration Configuration)
     /// <summary>Gets a value indicating whether this value can use tools.</summary>
     public bool CanUseTools => CanChat && Tools.Support == AiSupport.Supported;
 
+    /// <summary>Whether metadata confirms a provider and model are available, without assuming tool support.</summary>
+    public bool CanOpenAssistant => CanUseTools || Endpoint == AiEndpointState.Reachable
+        && Model == AiModelState.Available
+        && Authentication != AiAuthenticationState.RequiredOrRejected
+        && Runtime != AiRuntimeState.Unavailable && !ProbeTimedOut
+        && Load != AiLoadState.Loading && Download != AiDownloadState.Downloading
+        && (Configuration.Kind != AiProviderKind.FoundryLocal
+            || Runtime == AiRuntimeState.Ready && Download == AiDownloadState.Downloaded && Load == AiLoadState.Loaded);
+
     /// <summary>
     /// The first unmet condition preventing assistant actions, as one sentence; empty when tools
     /// are usable. Ordered like <see cref="CanChat"/> so the reason shown is the one to fix first.
@@ -142,26 +151,26 @@ public sealed record AiCapabilitySnapshot(AiChatConfiguration Configuration)
     public string NextStep => Endpoint == AiEndpointState.InvalidConfiguration
         ? Configuration.Kind == AiProviderKind.FoundryLocal
             ? "Enter the actual Foundry Local loopback HTTP(S) URL with an explicit port and actual model ID. Remote hosts, credentials, queries and fragments are not supported; no defaults are inferred."
-            : "Fix the endpoint in Settings: enter a valid absolute HTTP(S) URL without embedded credentials. Save any API key separately, then test capabilities."
+            : "Fix the endpoint in Settings: enter a valid absolute HTTP(S) URL without embedded credentials. Save any API key separately."
         : Authentication == AiAuthenticationState.RequiredOrRejected
         ? Configuration.Kind == AiProviderKind.FoundryLocal
             ? "The local endpoint rejected keyless access. Check your Foundry Local runtime configuration; this provider never sends credentials or falls back to cloud."
-            : "Save valid credentials or sign in, then test again."
+            : "Save valid credentials or sign in, then retry the check in Settings."
         : Model == AiModelState.Missing
         ? Configuration.Kind == AiProviderKind.FoundryLocal
-            ? "Use Foundry Local initial-model setup to prepare and verify the pinned CPU model, then test capabilities. Runtime-only package registration does not make a model ready."
+            ? "Use Foundry Local initial-model setup to prepare and verify the pinned CPU model. Runtime-only package registration does not make a model ready."
             : "Choose an installed/served model. Downloading a model is a separate, explicit operation."
         : Download == AiDownloadState.Downloading
-        ? "Wait for the separately started model download to finish, then test capabilities."
+        ? "Wait for the separately started model download to finish, then retry the check in Settings."
         : Load == AiLoadState.Loading || ProbeTimedOut
-        ? "The model may still be warming up. Wait for the runtime to finish loading, then test again after the one-minute cooldown. No automatic generation retry or download was started."
+        ? "The model may still be warming up. Wait for the runtime to finish loading, then retry the check in Settings. No automatic generation retry or download was started."
         : Endpoint == AiEndpointState.Unreachable
-        ? "Check the configured endpoint and start your runtime, then test again."
+        ? "Check the configured endpoint and start your runtime, then retry the check in Settings."
         : Runtime == AiRuntimeState.Unavailable
-        ? "Start or repair the configured runtime. For Copilot, check CLI installation, sign-in and entitlement, then test again."
+        ? "Start or repair the configured runtime. For Copilot, check CLI installation, sign-in and entitlement, then retry the check in Settings."
         : Configuration.Kind == AiProviderKind.FoundryLocal && Load is AiLoadState.Unloaded or AiLoadState.Unknown
-        ? "Use Foundry Local initial-model setup (or prepare/reload) to establish current load evidence, then test capabilities. Catalog access requires network; starting the vendor runtime may install Microsoft-selected execution providers."
+        ? "Use Foundry Local initial-model setup (or prepare/reload) to establish current load evidence. Catalog access requires network; starting the vendor runtime may install Microsoft-selected execution providers."
         : !CanUseTools
-        ? "Use Test capabilities in Settings to verify support. Unknown or unsupported tools cannot enable assistant actions; chat-only diagnosis remains separate. Generation checks are cached for up to 10 minutes (1 minute when chat is not ready)."
+        ? "Review capability details in Settings and retry the check if needed. Unknown or unsupported tools cannot enable assistant actions; chat-only diagnosis remains separate."
         : "Tool support observed. Every action still passes through the app's approval gate. Generation checks are cached for up to 10 minutes.";
 }

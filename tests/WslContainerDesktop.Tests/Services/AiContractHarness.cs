@@ -38,6 +38,7 @@ internal sealed class AiContractHarness
         [nameof(ISettingsService.AiOllamaEndpoint)] = "http://ollama.invalid:11434",
         [nameof(ISettingsService.AiOllamaModel)] = "synthetic-model",
         [nameof(ISettingsService.AiGitHubCopilotModel)] = "synthetic-model",
+        [nameof(ISettingsService.AiGitHubCopilotCliPath)] = "",
         // These contract tests exercise removal flows, so they model a user who has granted the
         // capability. That destructive actions are *not* granted on a fresh install is pinned
         // separately by AssistantActionGateTests.

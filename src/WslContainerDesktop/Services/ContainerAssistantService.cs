@@ -113,7 +113,7 @@ public sealed class ContainerAssistantService(
             var observation = await capabilities.GetAsync(turn.Configuration, ct: token).ConfigureAwait(false);
             lock (_stateGate) EnsureCurrent(turn);
             if (!observation.CanUseTools)
-                throw new InvalidOperationException("Assistant actions require observed chat and tool support. " + observation.NextStep);
+                throw new InvalidOperationException(UiText.Get("AiCheck_AssistantRequired", "Assistant actions require confirmed chat and tool support. Review the capability status in Settings."));
             var definitions = (await tools.GetDefinitionsAsync(token).ConfigureAwait(false))
                 .Select(AiTextSanitizer.SanitizeDefinition).ToArray();
             var engineContext = await AiCapabilityGuidance.GetAsync(engineCapabilities, token).ConfigureAwait(false);
@@ -122,7 +122,7 @@ public sealed class ContainerAssistantService(
             {
                 EnsureCurrent(turn);
                 if (!capabilities.GetCached(turn.Configuration).CanUseTools)
-                    throw new InvalidOperationException("Tool capability observation changed before the request. Test capabilities again.");
+                    throw new InvalidOperationException(UiText.Get("AiCheck_Changed", "Capability evidence changed or expired. Review the capability status in Settings before trying again."));
                 turn.Definitions = definitions;
                 _history[0] = new AiChatMessage { Role = "system", Content = SystemPrompt + "\n\n" + CurrentTimeContext() + "\n\n" + engineContext };
                 snapshot = AiConversationContext.Prepare([.. _history, .. turn.Messages], definitions, turn.Configuration);
@@ -388,7 +388,7 @@ public sealed class ContainerAssistantService(
             if (turn.ProviderFinished)
                 throw new InvalidOperationException("Tool callback arrived after the provider turn completed.");
             if (!capabilities.GetCached(turn.Configuration).CanUseTools)
-                throw new InvalidOperationException("Tool capability observation expired or changed. Test capabilities before a fresh action.");
+                throw new InvalidOperationException(UiText.Get("AiCheck_Changed", "Capability evidence changed or expired. Review the capability status in Settings before trying again."));
             if (!turn.CallIds.Add(call.Id))
                 throw new InvalidOperationException("Duplicate tool-call identifier; the action was not executed again.");
             ValidateCall(call);
@@ -481,7 +481,7 @@ public sealed class ContainerAssistantService(
             // offering an approval button here would turn a Settings decision into a reflex click.
             Audit(ActivityKind.AssistantToolInvoked, $"Not permitted: {call.Name}", resolved.Details);
             return "Destructive actions are turned off for the assistant. This action was not performed and nothing "
-                + "was changed. Tell the user they can allow destructive actions under Settings > AI diagnostics > "
+                + "was changed. Tell the user they can allow destructive actions under Settings > AI assistant & diagnostics > "
                 + "Container AI Assistant permissions, then ask again. Do not retry until they confirm they enabled it.";
         }
 
