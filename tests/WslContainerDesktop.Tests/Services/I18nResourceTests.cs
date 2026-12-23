@@ -25,16 +25,19 @@ namespace WslContainerDesktop.Tests.Services;
 public sealed class I18nResourceTests
 {
     [Fact]
-    public void CopilotCliSelectionDoesNotWriteBeforeConfirmation()
+    public void ExistingCopilotCliUsesOneExplicitActionWithoutCandidatePicker()
     {
         var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
-        var picker = page.Descendants().Single(element =>
+        var button = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "UseExistingCopilotCliButton");
+        Assert.Equal("{x:Bind ViewModel.UseExistingGitHubCopilotCliCommand}", (string?)button.Attribute("Command"));
+        Assert.DoesNotContain(page.Descendants(), element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") == "AiCopilotCliComboBox");
-        Assert.Equal("{x:Bind ViewModel.AiGitHubCopilotCliPath, Mode=OneWay}", (string?)picker.Attribute("SelectedValue"));
-        Assert.NotNull(picker.Attribute("DropDownClosed"));
-        Assert.NotNull(picker.Attribute("SelectionChanged"));
         Assert.DoesNotContain(page.Descendants(), element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") == "CheckCopilotCliVersionsButton");
+        var browse = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "BrowseCopilotCliButton");
+        Assert.Contains(browse.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
     }
 
     [Fact]
@@ -59,10 +62,9 @@ public sealed class I18nResourceTests
         var setup = Assert.Single(page.Descendants(), element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") == "InstallCopilotCliButton");
         Assert.DoesNotContain(setup.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
-        var picker = Assert.Single(page.Descendants(), element =>
-            (string?)element.Attribute("AutomationProperties.AutomationId") == "AiCopilotCliComboBox");
-        Assert.Contains(picker.Ancestors(), ancestor =>
-            (string?)ancestor.Attribute(xaml + "Uid") == "Settings_Ai_CopilotCli_Advanced");
+        var existing = Assert.Single(page.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "UseExistingCopilotCliButton");
+        Assert.DoesNotContain(existing.Ancestors(), ancestor => ancestor.Name.LocalName == "Expander");
     }
 
     [Fact]

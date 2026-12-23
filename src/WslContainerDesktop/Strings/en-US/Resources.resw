@@ -332,22 +332,22 @@
     <value>Set up the compatible Copilot CLI for this app, then sign in and test capabilities. Setup selects the app-managed runtime; it does not change your selection until you choose it.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
-    <value>Advanced: choose or manage a Copilot CLI</value>
+    <value>Advanced: CLI details and removal</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Advanced: choose or manage a Copilot CLI</value>
+    <value>Advanced: CLI details and removal</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">
     <value>Using automatic selection. For a compatible version, choose the recommended setup.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentMissing" xml:space="preserve">
-    <value>The selected CLI was not found. Choose the recommended setup or select another CLI under Advanced.</value>
+    <value>The selected CLI was not found. Use an existing CLI or choose the recommended setup.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentRecommended" xml:space="preserve">
     <value>Using the recommended app-managed CLI.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentOther" xml:space="preserve">
-    <value>Using another CLI. To change it, choose the recommended setup or open Advanced.</value>
+    <value>Using an existing Copilot CLI.</value>
   </data>
   <data name="Settings_Ai_Copilot_Model_Header.Header" xml:space="preserve">
     <value>GitHub Copilot model</value>
@@ -10916,19 +10916,19 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Copilot CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Browse.Content" xml:space="preserve">
-    <value>Browse…</value>
+    <value>Choose a specific CLI file…</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Refresh.Content" xml:space="preserve">
-    <value>Refresh list</value>
+    <value>Refresh detected files</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalTitle" xml:space="preserve">
     <value>Use this external Copilot CLI?</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalConfirm" xml:space="preserve">
-    <value>This runs the selected file to check its version and uses it for Copilot. Verify the file meets your security policy before continuing.</value>
+    <value>This runs the selected file to check its version and uses it if compatible. Verify the file meets your security policy before continuing.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
-    <value>Use this CLI</value>
+    <value>Check and use</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectedPath" xml:space="preserve">
     <value>CLI file: {0}</value>
@@ -10940,7 +10940,36 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>CLI selection changed</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectionChangedMessage" xml:space="preserve">
-    <value>The available CLI changed. Refresh the list and choose again.</value>
+    <value>The available CLI or provider selection changed. Try again.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_UseExisting.Content" xml:space="preserve">
+    <value>Use an existing Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_UseExistingHelp.Text" xml:space="preserve">
+    <value>Runs detected external CLI files to check their versions. Check the files under Advanced first if required by your security policy.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Searching" xml:space="preserve">
+    <value>Checking existing Copilot CLIs…</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoCompatible" xml:space="preserve">
+    <value>No compatible existing CLI was found or checked successfully. Use the recommended setup instead.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SearchFailed" xml:space="preserve">
+    <value>Could not check existing Copilot CLIs. Try again or use the recommended setup.</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_ExistingSelected" xml:space="preserve">
+    <value>Using {0} · {1} (compatible).</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
+    <value>Source: {0}
+CLI file: {1}</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_DetectedPaths" xml:space="preserve">
+    <value>Detected CLI files:
+{0}</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoDetectedPaths" xml:space="preserve">
+    <value>No CLI files were detected.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_VersionUnknownTitle" xml:space="preserve">
     <value>CLI version unavailable</value>
@@ -10982,19 +11011,19 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Selected CLI not found</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceEnvironment" xml:space="preserve">
-    <value>COPILOT_CLI_PATH</value>
+    <value>configured CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceApp" xml:space="preserve">
     <value>Installed by this app</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceWinGet" xml:space="preserve">
-    <value>WinGet</value>
+    <value>CLI installed with WinGet</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceNpm" xml:space="preserve">
-    <value>npm</value>
+    <value>CLI installed with npm</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourcePath" xml:space="preserve">
-    <value>PATH</value>
+    <value>CLI on the system path</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceCustom" xml:space="preserve">
     <value>Selected file</value>

@@ -2227,9 +2227,8 @@ public partial class SettingsViewModel : ObservableObject
         EngineVersion = UiText.Translate(EngineVersion);
         foreach (var model in GitHubCopilotModels.Concat(OllamaModels))
             model.RefreshLanguage();
-        RebuildGitHubCopilotCliOptions();
+        RefreshGitHubCopilotCliText();
         OnPropertyChanged(nameof(InstallGitHubCopilotCliLabel));
-        OnPropertyChanged(nameof(GitHubCopilotCliHelp));
         ProviderFeedback = LocalizedFeedback(ProviderFeedback);
         if (_localAiFeedbackFactory is { } localAiFeedbackFactory)
             SetLocalizedLocalAiFeedback(localAiFeedbackFactory);

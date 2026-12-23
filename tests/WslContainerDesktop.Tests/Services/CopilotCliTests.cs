@@ -145,62 +145,75 @@ public sealed class CopilotCliTests : IDisposable
     }
 
     [Fact]
-    public async Task SelectingManagedCliDoesNotConfirmOrProbe()
+    public async Task ExistingSearchSkipsManagedAndStopsAtFirstExactMatch()
     {
-        var install = Path.Combine(_root, "1.0.114");
-        Directory.CreateDirectory(install);
-        File.WriteAllText(Path.Combine(install, CopilotCliLocator.CompleteMarker), "1.0.114");
-        File.WriteAllText(Path.Combine(install, "package.json"), "{\"version\":\"1.0.114\"}");
-        var managed = CopilotCliInstaller.RuntimeExecutablePath(install, "win32-x64");
-        var result = await CopilotCliLocator.ConfirmSelectionAsync(managed, () => managed,
-            _ => throw new InvalidOperationException("Managed selection must not prompt."),
-            (_, _) => throw new InvalidOperationException("Managed selection must not execute."), default);
+        CopilotCliCandidate[] candidates =
+        [
+            new("managed", CopilotCliSource.AppManaged),
+            new("managed-alias", CopilotCliSource.Environment),
+            new("old", CopilotCliSource.Npm),
+            new("compatible", CopilotCliSource.Path),
+            new("later", CopilotCliSource.Path),
+        ];
+        var probes = new List<string>();
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114", _ => true,
+            path => path == "managed-alias",
+            (path, _) =>
+            {
+                probes.Add(path);
+                return Task.FromResult<string?>(path == "compatible" ? "1.0.114" : "1.0.113");
+            }, () => true, default);
 
-        Assert.Equal((true, false, "1.0.114"), result);
+        Assert.Equal(candidates[3], result.Candidate);
+        Assert.False(result.Changed);
+        Assert.Equal(["old", "compatible"], probes);
     }
 
     [Theory]
-    [InlineData(false, null)]
-    [InlineData(true, "1.0.113")]
-    [InlineData(true, null)]
-    public async Task SelectingExternalCliOnlyProbesAfterConfirmation(bool approved, string? reportedVersion)
+    [InlineData(null)]
+    [InlineData("1.0.113")]
+    public async Task ExistingSearchLeavesSelectionWhenNoCompatibleCli(string? reportedVersion)
     {
-        var chosen = Path.Combine(_root, "chosen.cmd");
-        var confirmations = new List<string>();
-        var probes = new List<string>();
-        var result = await CopilotCliLocator.ConfirmSelectionAsync(chosen, () => chosen,
-            path => { confirmations.Add(path); return Task.FromResult(approved); },
-            (path, _) => { probes.Add(path); return Task.FromResult(reportedVersion); }, default);
+        CopilotCliCandidate[] candidates = [new("existing", CopilotCliSource.Npm)];
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114", _ => true, _ => false,
+            (_, _) => Task.FromResult(reportedVersion), () => true, default);
 
-        Assert.Equal((approved, false, approved ? reportedVersion : null), result);
-        Assert.Equal([chosen], confirmations);
-        Assert.Equal(approved ? [chosen] : Array.Empty<string>(), probes);
+        Assert.Null(result.Candidate);
+        Assert.False(result.Changed);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ChangedAutomaticCandidateIsRejectedBeforeOrAfterProbe(bool changesDuringConfirmation)
+    public async Task ExistingSearchRejectsChangedSelectionBeforeOrAfterProbe(bool changedBefore)
     {
-        var chosen = Path.Combine(_root, "chosen.cmd");
-        var replacement = Path.Combine(_root, "replacement.cmd");
-        var current = chosen;
+        CopilotCliCandidate[] candidates = [new("existing", CopilotCliSource.Npm)];
+        var current = !changedBefore;
         var probes = new List<string>();
-        var result = await CopilotCliLocator.ConfirmSelectionAsync(chosen, () => current,
-            _ =>
-            {
-                if (changesDuringConfirmation) current = replacement;
-                return Task.FromResult(true);
-            },
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114", _ => true, _ => false,
             (path, _) =>
             {
                 probes.Add(path);
-                current = replacement;
+                current = false;
                 return Task.FromResult<string?>("1.0.114");
-            }, default);
+            }, () => current, default);
 
-        Assert.Equal((false, true, (string?)null), result);
-        Assert.Equal(changesDuringConfirmation ? Array.Empty<string>() : [chosen], probes);
+        Assert.Null(result.Candidate);
+        Assert.True(result.Changed);
+        Assert.Equal(changedBefore ? Array.Empty<string>() : ["existing"], probes);
+    }
+
+    [Fact]
+    public async Task ExistingSearchSkipsDisappearedCliAndDoesNotSelectOneThatDisappearsDuringProbe()
+    {
+        CopilotCliCandidate[] candidates = [new("missing", CopilotCliSource.Npm), new("vanishing", CopilotCliSource.Path)];
+        var available = true;
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114",
+            path => path != "missing" && available, _ => false,
+            (_, _) => { available = false; return Task.FromResult<string?>("1.0.114"); }, () => true, default);
+
+        Assert.Null(result.Candidate);
+        Assert.False(result.Changed);
     }
 
     [Theory]
@@ -210,6 +223,19 @@ public sealed class CopilotCliTests : IDisposable
     [InlineData("no version here", null)]
     public void VersionOutputIsParsed(string output, string? expected) =>
         Assert.Equal(expected, CopilotCliLocator.ParseVersionOutput(output));
+
+    [Fact]
+    public void FailedVersionCommandCannotEstablishCompatibility() =>
+        Assert.Null(CopilotCliLocator.ParseSuccessfulVersionOutput("unsupported flag in copilot 1.0.114", 1));
+
+    [Theory]
+    [InlineData(@"C:\Tools\copilot.cmd", true)]
+    [InlineData(@"C:\Tools & scripts\copilot.cmd", false)]
+    [InlineData(@"C:\Tools\%OTHER%\copilot.cmd", false)]
+    [InlineData(@"C:\Tools\cli!.cmd", false)]
+    [InlineData(@"relative\copilot.cmd", false)]
+    public void VersionProbeRejectsUnsafeCommandScriptPaths(string path, bool expected) =>
+        Assert.Equal(expected, CopilotCliLocator.IsSafeCommandScriptPath(path));
 
     [Fact]
     public void ChecksumMustBeListedExactlyOnce()

@@ -34,7 +34,6 @@ public sealed partial class SettingsPage : Page
     private bool _languageSubscribed;
     private long _localFeedbackOpenToken;
     private long _providerFeedbackOpenToken;
-    private bool _restoringCopilotCliSelection;
 
     /// <summary>Initializes the page/control and resolves its view model from the app service provider.</summary>
     public SettingsPage()
@@ -184,7 +183,7 @@ public sealed partial class SettingsPage : Page
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
         }));
 
-    /// <summary>Lets the user pick any Copilot CLI executable or command script.</summary>
+    /// <summary>Lets advanced users check and select a specific Copilot CLI file.</summary>
     private void BrowseCopilotCli_Click(object sender, RoutedEventArgs e) =>
         UiSafe.Run(async () =>
         {
@@ -197,57 +196,31 @@ public sealed partial class SettingsPage : Page
             WinRT.Interop.InitializeWithWindow.Initialize(picker,
                 Microsoft.UI.Win32Interop.GetWindowFromWindowId(App.Current.MainWindow!.AppWindow.Id));
             var file = await picker.PickSingleFileAsync();
-            if (file is not null)
-                await ViewModel.SelectGitHubCopilotCliAsync(file.Path, ConfirmExternalCopilotCliAsync);
-        });
-
-    private void CopilotCliComboBox_DropDownClosed(object sender, object e) =>
-        CommitCopilotCliSelection((ComboBox)sender);
-
-    private void CopilotCliComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        var picker = (ComboBox)sender;
-        if (!picker.IsDropDownOpen)
-            CommitCopilotCliSelection(picker);
-    }
-
-    private void CommitCopilotCliSelection(ComboBox picker) =>
-        UiSafe.Run(async () =>
-        {
-            if (_restoringCopilotCliSelection || ViewModel.IsRebuildingGitHubCopilotCliOptions
-                || ViewModel.IsRefreshingGitHubCopilotCli || picker.SelectedValue is not string selection
-                || string.Equals(selection, ViewModel.AiGitHubCopilotCliPath, StringComparison.OrdinalIgnoreCase))
+            if (file is null)
                 return;
-            _restoringCopilotCliSelection = true;
-            try { picker.SelectedValue = ViewModel.AiGitHubCopilotCliPath; }
-            finally { _restoringCopilotCliSelection = false; }
-            await ViewModel.SelectGitHubCopilotCliAsync(selection, ConfirmExternalCopilotCliAsync);
-        });
-
-    private async Task<bool> ConfirmExternalCopilotCliAsync(string path)
-    {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = UiText.Get("Settings_Ai_CopilotCli_SelectExternalTitle", "Use this external Copilot CLI?"),
-            Content = new ScrollViewer
+            var dialog = new ContentDialog
             {
-                MaxHeight = 450,
-                Content = new TextBlock
+                XamlRoot = XamlRoot,
+                Title = UiText.Get("Settings_Ai_CopilotCli_SelectExternalTitle", "Use this external Copilot CLI?"),
+                Content = new ScrollViewer
                 {
-                    Text = UiText.Get("Settings_Ai_CopilotCli_SelectExternalConfirm",
-                        "This runs the selected file to check its version and uses it for Copilot. Verify the file meets your security policy before continuing.")
-                        + "\n\n" + path,
-                    TextWrapping = TextWrapping.Wrap,
-                    IsTextSelectionEnabled = true,
+                    MaxHeight = 450,
+                    Content = new TextBlock
+                    {
+                        Text = UiText.Get("Settings_Ai_CopilotCli_SelectExternalConfirm",
+                            "This runs the selected file to check its version and uses it if compatible. Verify the file meets your security policy before continuing.")
+                            + "\n\n" + file.Path,
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true,
+                    },
                 },
-            },
-            PrimaryButtonText = UiText.Get("Settings_Ai_CopilotCli_SelectExternalAction", "Use this CLI"),
-            CloseButtonText = UiText.Get("Common_Text0094", "Cancel"),
-            DefaultButton = ContentDialogButton.Close,
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
-    }
+                PrimaryButtonText = UiText.Get("Settings_Ai_CopilotCli_SelectExternalAction", "Check and use"),
+                CloseButtonText = UiText.Get("Common_Text0094", "Cancel"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                await ViewModel.UseCustomGitHubCopilotCliAsync(file.Path);
+        });
 
     /// <summary>Confirms, then removes the Copilot CLI this app installed.</summary>
     private void RemoveCopilotCli_Click(object sender, RoutedEventArgs e) =>

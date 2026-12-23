@@ -16,10 +16,9 @@ where the signed MSIX and installation steps live.
 
 - **Simpler AI provider setup.** The selected provider's connection fields are visible together.
   GitHub Copilot offers a recommended app-managed setup, with manual CLI selection under Advanced.
-- **Choose which Copilot CLI the GitHub Copilot provider uses.** Settings lists every Copilot CLI
-  found (`COPILOT_CLI_PATH`, WinGet, npm, `PATH`, or one you browse to) instead of always taking the first
-  match on `PATH`. **Automatic** uses the first discovered CLI. App-installed versions appear automatically;
-  choosing an external CLI asks before checking and running that file.
+- **Use an existing Copilot CLI.** One action checks detected external CLI files and selects the first
+  matching the app's required version. Inspect detected paths or choose a specific file under Advanced.
+  Existing Automatic selections still use the first discovered CLI.
 - **Install compatible Copilot CLI** downloads the exact CLI version the app's Copilot SDK expects,
   verifies it against the release checksums, and keeps it in the app's own storage, where the CLI's
   self-update cannot replace it. Downloads require the release and its assets to be verified and at

@@ -538,6 +538,20 @@
                                         Text="{x:Bind ViewModel.GitHubCopilotCliInstallStatus, Mode=OneWay}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
+                                <Button
+                                    AutomationProperties.AutomationId="UseExistingCopilotCliButton"
+                                    Command="{x:Bind ViewModel.UseExistingGitHubCopilotCliCommand}"
+                                    HorizontalAlignment="Left"
+                                    x:Uid="Settings_Ai_CopilotCli_UseExisting" i18n:Localization.Uid="Settings_Ai_CopilotCli_UseExisting" />
+                                <TextBlock
+                                    x:Uid="Settings_Ai_CopilotCli_UseExistingHelp" i18n:Localization.Uid="Settings_Ai_CopilotCli_UseExistingHelp"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    AutomationProperties.LiveSetting="Polite"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.GitHubCopilotCliSearchStatus, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
                                 <TextBlock
                                     x:Uid="Settings_Ai_Copilot_SignInHelp" i18n:Localization.Uid="Settings_Ai_Copilot_SignInHelp"
                                     TextWrapping="Wrap" />
@@ -549,41 +563,6 @@
                                     HorizontalContentAlignment="Stretch"
                                     x:Uid="Settings_Ai_CopilotCli_Advanced" i18n:Localization.Uid="Settings_Ai_CopilotCli_Advanced">
                                     <StackPanel Spacing="10">
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <ComboBox
-                                                x:Name="CopilotCliComboBox"
-                                                AutomationProperties.AutomationId="AiCopilotCliComboBox"
-                                                Grid.Column="0"
-                                                HorizontalAlignment="Stretch"
-                                                MaxWidth="520"
-                                                HorizontalContentAlignment="Stretch"
-                                                DisplayMemberPath="LocalizedDisplayName"
-                                                x:Uid="Settings_Ai_CopilotCli_Picker" i18n:Localization.Uid="Settings_Ai_CopilotCli_Picker"
-                                                ItemsSource="{x:Bind ViewModel.GitHubCopilotCliOptions, Mode=OneWay}"
-                                                IsEnabled="{x:Bind ViewModel.CanRefreshGitHubCopilotCliCandidates, Mode=OneWay}"
-                                                DropDownClosed="CopilotCliComboBox_DropDownClosed"
-                                                SelectionChanged="CopilotCliComboBox_SelectionChanged"
-                                                SelectedValue="{x:Bind ViewModel.AiGitHubCopilotCliPath, Mode=OneWay}"
-                                                SelectedValuePath="Id" />
-                                            <Button
-                                                AutomationProperties.AutomationId="BrowseCopilotCliButton"
-                                                Grid.Column="1"
-                                                VerticalAlignment="Bottom"
-                                                Click="BrowseCopilotCli_Click"
-                                                x:Uid="Settings_Ai_CopilotCli_Browse" i18n:Localization.Uid="Settings_Ai_CopilotCli_Browse" />
-                                            <Button
-                                                AutomationProperties.AutomationId="RefreshCopilotCliButton"
-                                                Grid.Column="2"
-                                                VerticalAlignment="Bottom"
-                                                Command="{x:Bind ViewModel.RefreshGitHubCopilotCliCommand}"
-                                                IsEnabled="{x:Bind ViewModel.CanRefreshGitHubCopilotCliCandidates, Mode=OneWay}"
-                                                x:Uid="Settings_Ai_CopilotCli_Refresh" i18n:Localization.Uid="Settings_Ai_CopilotCli_Refresh" />
-                                        </Grid>
                                         <TextBlock
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             IsTextSelectionEnabled="True"
@@ -591,15 +570,22 @@
                                             TextWrapping="Wrap" />
                                         <TextBlock
                                             Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind ViewModel.GitHubCopilotCliSelectedVersionWarning, Mode=OneWay}"
+                                            IsTextSelectionEnabled="True"
+                                            Text="{x:Bind ViewModel.GitHubCopilotCliDetectedPaths, Mode=OneWay}"
                                             TextWrapping="Wrap" />
-                                        <TextBlock
-                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind ViewModel.GitHubCopilotCliHelp, Mode=OneWay}"
-                                            TextWrapping="Wrap" />
+                                        <Button
+                                            AutomationProperties.AutomationId="RefreshCopilotCliButton"
+                                            Command="{x:Bind ViewModel.RefreshGitHubCopilotCliCommand}"
+                                            x:Uid="Settings_Ai_CopilotCli_Refresh" i18n:Localization.Uid="Settings_Ai_CopilotCli_Refresh" />
+                                        <Button
+                                            AutomationProperties.AutomationId="BrowseCopilotCliButton"
+                                            Click="BrowseCopilotCli_Click"
+                                            IsEnabled="{x:Bind ViewModel.CanUseExistingGitHubCopilotCli, Mode=OneWay}"
+                                            x:Uid="Settings_Ai_CopilotCli_Browse" i18n:Localization.Uid="Settings_Ai_CopilotCli_Browse" />
                                         <Button
                                             AutomationProperties.AutomationId="RemoveCopilotCliButton"
                                             Click="RemoveCopilotCli_Click"
+                                            IsEnabled="{x:Bind ViewModel.CanUseExistingGitHubCopilotCli, Mode=OneWay}"
                                             Visibility="{x:Bind ViewModel.HasAppInstalledGitHubCopilotCli, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                             x:Uid="Settings_Ai_CopilotCli_Remove" i18n:Localization.Uid="Settings_Ai_CopilotCli_Remove" />
                                     </StackPanel>

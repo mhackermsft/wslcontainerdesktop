@@ -180,24 +180,30 @@ public static partial class CopilotCliLocator
             : probe(path, ct);
     }
 
-    internal static async Task<(bool Accepted, bool Changed, string? Version)> ConfirmSelectionAsync(
-        string? path, Func<string?> resolveCurrent, Func<string, Task<bool>> confirmExternal,
-        Func<string, CancellationToken, Task<string?>> probe, CancellationToken ct)
+    internal static async Task<(CopilotCliCandidate? Candidate, bool Changed)> FindCompatibleExternalAsync(
+        IReadOnlyList<CopilotCliCandidate> candidates, string compatibleVersion,
+        Func<string, bool> isAvailable, Func<string, bool> isManaged,
+        Func<string, CancellationToken, Task<string?>> probe, Func<bool> isCurrent, CancellationToken ct)
     {
-        if (path is null)
-            return (true, false, null);
-        var managedVersion = CopilotCliInstaller.TryReadInstalledVersion(path);
-        if (managedVersion is not null)
-            return (true, false, managedVersion);
-        if (!await confirmExternal(path).ConfigureAwait(false))
-            return (false, false, null);
-        if (!string.Equals(path, resolveCurrent(), StringComparison.OrdinalIgnoreCase))
-            return (false, true, null);
-        var version = await ReadVersionAsync(path, true, probe, ct).ConfigureAwait(false);
-        return string.Equals(path, resolveCurrent(), StringComparison.OrdinalIgnoreCase)
-            ? (true, false, version)
-            : (false, true, null);
+        foreach (var candidate in candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!isCurrent())
+                return (null, true);
+            if (candidate.Source == CopilotCliSource.AppManaged || isManaged(candidate.Path) || !isAvailable(candidate.Path))
+                continue;
+            var version = await probe(candidate.Path, ct);
+            if (!isCurrent())
+                return (null, true);
+            if (string.Equals(version, compatibleVersion, StringComparison.OrdinalIgnoreCase) && isAvailable(candidate.Path))
+                return (candidate, false);
+        }
+        return (null, !isCurrent());
     }
+
+    // The SDK starts with --no-auto-update, so plain --version cannot establish the version it will run.
+    internal static Task<string?> ProbeCompatibleVersionAsync(string path, CancellationToken ct) =>
+        ProbeVersionAsync(path, ["--no-auto-update", "--version"], ct);
 
     /// <summary>
     /// Returns the version a candidate runs when the Copilot SDK starts it, or <c>null</c> if it cannot be read.
@@ -217,6 +223,8 @@ public static partial class CopilotCliLocator
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         var isScript = path.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+        if (isScript && !IsSafeCommandScriptPath(path))
+            return null;
         var start = new ProcessStartInfo
         {
             FileName = isScript ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : path,
@@ -228,6 +236,7 @@ public static partial class CopilotCliLocator
         if (isScript)
         {
             start.ArgumentList.Add("/d");
+            start.ArgumentList.Add("/v:off");
             start.ArgumentList.Add("/c");
             start.ArgumentList.Add(path);
         }
@@ -250,7 +259,8 @@ public static partial class CopilotCliLocator
                 try { process.Kill(entireProcessTree: true); } catch { /* already exited */ }
                 throw;
             }
-            return ParseVersionOutput(await stdout.ConfigureAwait(false) + "\n" + await stderr.ConfigureAwait(false));
+            var output = await stdout.ConfigureAwait(false) + "\n" + await stderr.ConfigureAwait(false);
+            return ParseSuccessfulVersionOutput(output, process.ExitCode);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -268,6 +278,12 @@ public static partial class CopilotCliLocator
         var match = VersionPattern().Match(output ?? string.Empty);
         return match.Success ? match.Groups["v"].Value : null;
     }
+
+    internal static string? ParseSuccessfulVersionOutput(string output, int exitCode) =>
+        exitCode == 0 ? ParseVersionOutput(output) : null;
+
+    internal static bool IsSafeCommandScriptPath(string path) =>
+        Path.IsPathFullyQualified(path) && !path.Any(character => char.IsControl(character) || "&|<>()^%!\"".Contains(character));
 
     /// <summary>Parses the numeric part of a version for ordering; unparseable values sort last.</summary>
     internal static Version ParseVersion(string value)

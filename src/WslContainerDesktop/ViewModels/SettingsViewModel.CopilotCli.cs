@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -28,12 +27,11 @@ public partial class SettingsViewModel
 {
     private readonly Dictionary<string, string?> _copilotCliVersions = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<CopilotCliCandidate> _copilotCliCandidates = [];
-    private bool _suppressCopilotCliWrite;
     private CancellationTokenSource? _copilotCliInstallCts;
     private int _copilotModelsGeneration;
+    private CopilotCliSearchState _copilotCliSearchState;
 
-    /// <summary>Copilot CLI choices. The option with an empty <see cref="AiModelOption.Id"/> means automatic selection.</summary>
-    public ObservableCollection<AiModelOption> GitHubCopilotCliOptions { get; } = new();
+    private enum CopilotCliSearchState { None, Checking, NotFound, Changed, Failed }
 
     /// <summary>Selected Copilot CLI path; empty selects automatically.</summary>
     [ObservableProperty]
@@ -42,19 +40,23 @@ public partial class SettingsViewModel
     /// <summary>Whether a Copilot CLI download is running.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanInstallGitHubCopilotCli))]
+    [NotifyPropertyChangedFor(nameof(CanUseExistingGitHubCopilotCli))]
     [NotifyCanExecuteChangedFor(nameof(InstallGitHubCopilotCliCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UseExistingGitHubCopilotCliCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshGitHubCopilotCliCommand))]
     private bool _isInstallingGitHubCopilotCli;
 
     /// <summary>Whether the Copilot CLI list is being refreshed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRefreshGitHubCopilotCliCandidates))]
+    [NotifyPropertyChangedFor(nameof(CanInstallGitHubCopilotCli))]
+    [NotifyPropertyChangedFor(nameof(CanUseExistingGitHubCopilotCli))]
+    [NotifyCanExecuteChangedFor(nameof(InstallGitHubCopilotCliCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UseExistingGitHubCopilotCliCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshGitHubCopilotCliCommand))]
     private bool _isRefreshingGitHubCopilotCli;
 
-    /// <summary>Whether the CLI discovery list can be refreshed.</summary>
-    public bool CanRefreshGitHubCopilotCliCandidates => !IsRefreshingGitHubCopilotCli;
-
-    /// <summary>Whether the picker is being synchronized with the saved selection.</summary>
-    public bool IsRebuildingGitHubCopilotCliOptions => _suppressCopilotCliWrite;
+    /// <summary>Whether an existing Copilot CLI can be checked.</summary>
+    public bool CanUseExistingGitHubCopilotCli => !IsRefreshingGitHubCopilotCli && !IsInstallingGitHubCopilotCli;
 
     /// <summary>Progress text for the Copilot CLI install.</summary>
     [ObservableProperty]
@@ -65,7 +67,7 @@ public partial class SettingsViewModel
 
     /// <summary>Whether the compatible CLI can be downloaded on this machine.</summary>
     public bool CanInstallGitHubCopilotCli =>
-        !IsInstallingGitHubCopilotCli && CopilotCliInstaller.PinnedCliVersion is not null && CopilotCliInstaller.PlatformSuffix is not null;
+        !IsInstallingGitHubCopilotCli && !IsRefreshingGitHubCopilotCli && CopilotCliInstaller.PinnedCliVersion is not null && CopilotCliInstaller.PlatformSuffix is not null;
 
     /// <summary>Whether this app has installed at least one Copilot CLI that can be removed.</summary>
     public bool HasAppInstalledGitHubCopilotCli => CopilotCliInstaller.ListInstalled().Count > 0;
@@ -86,20 +88,26 @@ public partial class SettingsViewModel
                     "Using automatic selection. For a compatible version, choose the recommended setup.");
             if (!File.Exists(selected))
                 return UiText.Get("Settings_Ai_CopilotCli_CurrentMissing",
-                    "The selected CLI was not found. Choose the recommended setup or select another CLI under Advanced.");
+                    "The selected CLI was not found. Use an existing CLI or choose the recommended setup.");
             var recommended = CopilotCliInstaller.FindInstalled();
             return string.Equals(selected, recommended, StringComparison.OrdinalIgnoreCase)
                 ? UiText.Get("Settings_Ai_CopilotCli_CurrentRecommended",
                     "Using the recommended app-managed CLI.")
-                : UiText.Get("Settings_Ai_CopilotCli_CurrentOther",
-                    "Using another CLI. To change it, choose the recommended setup or open Advanced.");
+                : _copilotCliVersions.TryGetValue(selected, out var version) && version is not null
+                    ? UiText.Get("Settings_Ai_CopilotCli_ExistingSelected", "Using {0} · {1} (compatible).", DescribeSource(SelectedCandidate(selected)), version)
+                    : UiText.Get("Settings_Ai_CopilotCli_CurrentOther", "Using an existing Copilot CLI.");
         }
     }
 
-    /// <summary>Help text under the Copilot CLI picker.</summary>
-    public string GitHubCopilotCliHelp => string.IsNullOrEmpty(GitHubCopilotCompatibleCliVersion)
-        ? UiText.Get("Settings_Ai_CopilotCli_HelpUnknown", "Choose a Copilot CLI. Automatic uses the first one found. Selecting an external CLI asks before running it.")
-        : UiText.Get("Settings_Ai_CopilotCli_Help", "Choose a Copilot CLI. Automatic uses the first one found. Selecting an external CLI asks before running it. This app needs CLI {0} or another version using the same protocol.", GitHubCopilotCompatibleCliVersion);
+    /// <summary>Outcome of the explicit existing-CLI check.</summary>
+    public string GitHubCopilotCliSearchStatus => _copilotCliSearchState switch
+    {
+        CopilotCliSearchState.Checking => UiText.Get("Settings_Ai_CopilotCli_Searching", "Checking existing Copilot CLIs…"),
+        CopilotCliSearchState.NotFound => UiText.Get("Settings_Ai_CopilotCli_NoCompatible", "No compatible existing CLI was found or checked successfully. Use the recommended setup instead."),
+        CopilotCliSearchState.Changed => UiText.Get("Settings_Ai_CopilotCli_SelectionChangedMessage", "The available CLI or provider selection changed. Try again."),
+        CopilotCliSearchState.Failed => UiText.Get("Settings_Ai_CopilotCli_SearchFailed", "Could not check existing Copilot CLIs. Try again or use the recommended setup."),
+        _ => string.Empty,
+    };
 
     /// <summary>Shows the resolved executable separately from the compact picker labels.</summary>
     public string GitHubCopilotCliSelectedPath
@@ -110,25 +118,18 @@ public partial class SettingsViewModel
             var path = string.IsNullOrWhiteSpace(selected) ? _copilotCliCandidates.FirstOrDefault()?.Path : selected;
             return path is null
                 ? UiText.Get("Settings_Ai_CopilotCli_NoSelectedPath", "No CLI file found.")
-                : UiText.Get("Settings_Ai_CopilotCli_SelectedPath", "CLI file: {0}", path);
+                : UiText.Get("Settings_Ai_CopilotCli_TechnicalPath", "Source: {0}\nCLI file: {1}", DescribeSource(SelectedCandidate(path)), path);
         }
     }
 
-    /// <summary>Warns when the selected CLI did not report a version.</summary>
-    public string GitHubCopilotCliSelectedVersionWarning
-    {
-        get
-        {
-            var selected = _settings.AiGitHubCopilotCliPath;
-            var path = string.IsNullOrWhiteSpace(selected) ? _copilotCliCandidates.FirstOrDefault()?.Path : selected;
-            return path is not null && _copilotCliVersions.TryGetValue(path, out var version) && version is null
-                ? UiText.Get("Settings_Ai_CopilotCli_VersionUnknownMessage", "The selected CLI did not report a version. Its compatibility is unknown.")
-                : string.Empty;
-        }
-    }
+    /// <summary>Discovered executable paths for users who need to inspect them before checking.</summary>
+    public string GitHubCopilotCliDetectedPaths => _copilotCliCandidates.Count == 0
+        ? UiText.Get("Settings_Ai_CopilotCli_NoDetectedPaths", "No CLI files were detected.")
+        : UiText.Get("Settings_Ai_CopilotCli_DetectedPaths", "Detected CLI files:\n{0}",
+            string.Join("\n", _copilotCliCandidates.Select(candidate => candidate.Path)));
 
     /// <summary>
-    /// Finds Copilot CLI candidates without running them and rebuilds the picker without changing the selection.
+    /// Finds Copilot CLI candidates without running them or changing the selection.
     /// </summary>
     public async Task RefreshGitHubCopilotCliCandidatesAsync()
     {
@@ -153,14 +154,14 @@ public partial class SettingsViewModel
                     _copilotCliVersions[path] = version;
 
             _copilotCliCandidates = candidates;
-            RebuildGitHubCopilotCliOptions();
+            RefreshGitHubCopilotCliText();
             OnPropertyChanged(nameof(HasAppInstalledGitHubCopilotCli));
             OnPropertyChanged(nameof(InstallGitHubCopilotCliLabel));
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to list Copilot CLI candidates.");
-            RebuildGitHubCopilotCliOptions();
+            RefreshGitHubCopilotCliText();
         }
         finally
         {
@@ -168,44 +169,62 @@ public partial class SettingsViewModel
         }
     }
 
-    /// <summary>Confirms and checks only the CLI the user chose before changing the saved selection.</summary>
-    public async Task SelectGitHubCopilotCliAsync(string path, Func<string, Task<bool>> confirmExternal)
+    /// <summary>Checks existing external CLIs after the user explicitly requests it.</summary>
+    [RelayCommand(CanExecute = nameof(CanUseExistingGitHubCopilotCli))]
+    private Task UseExistingGitHubCopilotCliAsync() => CheckExistingGitHubCopilotCliAsync(null);
+
+    /// <summary>Checks one explicitly confirmed custom CLI file.</summary>
+    public Task UseCustomGitHubCopilotCliAsync(string path) => CheckExistingGitHubCopilotCliAsync(path);
+
+    private async Task CheckExistingGitHubCopilotCliAsync(string? customPath)
     {
-        if (IsRefreshingGitHubCopilotCli || string.Equals(path, _settings.AiGitHubCopilotCliPath, StringComparison.OrdinalIgnoreCase))
+        if (!CanUseExistingGitHubCopilotCli)
             return;
         var originalSelection = _settings.AiGitHubCopilotCliPath;
         IsRefreshingGitHubCopilotCli = true;
+        SetCopilotCliSearchState(CopilotCliSearchState.Checking);
         try
         {
-            var resolved = CopilotCliLocator.Resolve(path);
-            if (resolved is null && !string.IsNullOrWhiteSpace(path))
+            var compatibleVersion = CopilotCliInstaller.PinnedCliVersion;
+            if (compatibleVersion is null)
             {
-                ProviderFeedback = AiFeedback.Warning(
-                    UiText.Get("Settings_Ai_CopilotCli_SelectionChangedTitle", "CLI selection changed"),
-                    UiText.Get("Settings_Ai_CopilotCli_SelectionChangedMessage", "The available CLI changed. Refresh the list and choose again."));
+                SetCopilotCliSearchState(CopilotCliSearchState.Failed);
                 return;
             }
-            var (accepted, changed, version) = await CopilotCliLocator.ConfirmSelectionAsync(
-                resolved, () => CopilotCliLocator.Resolve(path), confirmExternal,
-                CopilotCliLocator.ProbeVersionAsync, CancellationToken.None).ConfigureAwait(true);
-            if (changed || !string.Equals(resolved, CopilotCliLocator.Resolve(path), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(originalSelection, _settings.AiGitHubCopilotCliPath, StringComparison.OrdinalIgnoreCase)
-                || CurrentAiProvider != AiProviderKind.GitHubCopilot)
+            IReadOnlyList<CopilotCliCandidate> candidates = customPath is null
+                ? _copilotCliCandidates.ToArray()
+                : [new CopilotCliCandidate(customPath, CopilotCliSource.Custom)];
+            bool IsCurrent() => string.Equals(originalSelection, _settings.AiGitHubCopilotCliPath, StringComparison.OrdinalIgnoreCase)
+                && CurrentAiProvider == AiProviderKind.GitHubCopilot;
+            var (candidate, changed) = await CopilotCliLocator.FindCompatibleExternalAsync(
+                candidates, compatibleVersion, File.Exists, path => CopilotCliInstaller.TryReadInstalledVersion(path) is not null,
+                CopilotCliLocator.ProbeCompatibleVersionAsync, IsCurrent, CancellationToken.None);
+            if (changed)
             {
-                ProviderFeedback = AiFeedback.Warning(
-                    UiText.Get("Settings_Ai_CopilotCli_SelectionChangedTitle", "CLI selection changed"),
-                    UiText.Get("Settings_Ai_CopilotCli_SelectionChangedMessage", "The available CLI changed. Refresh the list and choose again."));
+                SetCopilotCliSearchState(CopilotCliSearchState.Changed);
                 return;
             }
-            if (!accepted)
+            if (candidate is null)
+            {
+                SetCopilotCliSearchState(CopilotCliSearchState.NotFound);
                 return;
-            if (resolved is not null)
-                _copilotCliVersions[resolved] = version;
-            AiGitHubCopilotCliPath = path;
-            if (resolved is not null && version is null)
-                ProviderFeedback = AiFeedback.Warning(
-                    UiText.Get("Settings_Ai_CopilotCli_VersionUnknownTitle", "CLI version unavailable"),
-                    UiText.Get("Settings_Ai_CopilotCli_VersionUnknownMessage", "The selected CLI did not report a version. Its compatibility is unknown."));
+            }
+            if (!string.Equals(candidate.Path, CopilotCliLocator.Resolve(candidate.Path), StringComparison.OrdinalIgnoreCase) || !IsCurrent())
+            {
+                SetCopilotCliSearchState(CopilotCliSearchState.Changed);
+                return;
+            }
+            if (customPath is null)
+                _copilotCliCandidates = candidates;
+            _copilotCliVersions[candidate.Path] = compatibleVersion;
+            AiGitHubCopilotCliPath = candidate.Path;
+            RefreshGitHubCopilotCliText();
+            SetCopilotCliSearchState(CopilotCliSearchState.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to check existing Copilot CLIs.");
+            SetCopilotCliSearchState(CopilotCliSearchState.Failed);
         }
         finally
         {
@@ -213,8 +232,13 @@ public partial class SettingsViewModel
         }
     }
 
-    /// <summary>Command handler that refreshes the Copilot CLI list.</summary>
-    [RelayCommand]
+    private void SetCopilotCliSearchState(CopilotCliSearchState state)
+    {
+        _copilotCliSearchState = state;
+        OnPropertyChanged(nameof(GitHubCopilotCliSearchStatus));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseExistingGitHubCopilotCli))]
     private Task RefreshGitHubCopilotCliAsync() => RefreshGitHubCopilotCliCandidatesAsync();
 
     /// <summary>Downloads the compatible Copilot CLI (or reuses an existing download) and selects it.</summary>
@@ -264,7 +288,7 @@ public partial class SettingsViewModel
     /// </summary>
     public async Task RemoveAppInstalledGitHubCopilotCliAsync()
     {
-        if (IsInstallingGitHubCopilotCli)
+        if (IsInstallingGitHubCopilotCli || IsRefreshingGitHubCopilotCli)
             return;
 
         var root = Path.GetFullPath(CopilotCliLocator.DefaultAppManagedRoot);
@@ -300,77 +324,33 @@ public partial class SettingsViewModel
         }
     }
 
-    /// <summary>Persists a picker change and reloads models from the newly selected CLI.</summary>
+    /// <summary>Persists a CLI change and reloads models from the newly selected CLI.</summary>
     partial void OnAiGitHubCopilotCliPathChanged(string value)
     {
-        if (_suppressCopilotCliWrite)
-            return;
-
         var normalized = value?.Trim() ?? string.Empty;
         if (string.Equals(normalized, _settings.AiGitHubCopilotCliPath, StringComparison.Ordinal))
             return;
 
         _settings.AiGitHubCopilotCliPath = normalized;
         _settings.Save();
-        RebuildGitHubCopilotCliOptions();
+        RefreshGitHubCopilotCliText();
         if (CurrentAiProvider == AiProviderKind.GitHubCopilot)
             _ = LoadGitHubCopilotModelsAsync();
     }
 
-    /// <summary>Rebuilds picker captions from the last discovery (for example after a language change).</summary>
-    private void RebuildGitHubCopilotCliOptions()
+    private void RefreshGitHubCopilotCliText()
     {
-        var configured = _settings.AiGitHubCopilotCliPath ?? string.Empty;
-        var options = new List<AiModelOption>();
-
-        var automatic = _copilotCliCandidates.FirstOrDefault();
-        options.Add(new AiModelOption(string.Empty, automatic is null
-            ? UiText.Get("Settings_Ai_CopilotCli_AutomaticNone", "Automatic (no Copilot CLI found)")
-            : UiText.Get("Settings_Ai_CopilotCli_Automatic", "Automatic: {0}", DescribeCandidate(automatic))));
-
-        var labels = _copilotCliCandidates.Select(DescribeCandidate).ToArray();
-        var labelCounts = labels.GroupBy(label => label, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count());
-        var seenLabels = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var index = 0; index < _copilotCliCandidates.Count; index++)
-        {
-            var label = labels[index];
-            if (labelCounts[label] > 1)
-            {
-                seenLabels.TryGetValue(label, out var seen);
-                seenLabels[label] = ++seen;
-                label = $"{label} ({seen})";
-            }
-            options.Add(new AiModelOption(_copilotCliCandidates[index].Path, label));
-        }
-
-        if (!string.IsNullOrWhiteSpace(configured)
-            && !options.Any(o => string.Equals(o.Id, configured, StringComparison.OrdinalIgnoreCase)))
-        {
-            options.Add(new AiModelOption(configured, File.Exists(configured)
-                ? DescribeCandidate(new CopilotCliCandidate(configured, CopilotCliSource.Custom))
-                : UiText.Get("Settings_Ai_CopilotCli_Missing", "Selected CLI not found")));
-        }
-
-        _suppressCopilotCliWrite = true;
-        try
-        {
-            GitHubCopilotCliOptions.Clear();
-            foreach (var option in options)
-                GitHubCopilotCliOptions.Add(option);
-            // Re-assert the stored selection after the ComboBox has reacted to the cleared collection.
-            AiGitHubCopilotCliPath = "\0";
-            AiGitHubCopilotCliPath = configured;
-        }
-        finally
-        {
-            _suppressCopilotCliWrite = false;
-        }
         OnPropertyChanged(nameof(GitHubCopilotCliSelection));
         OnPropertyChanged(nameof(GitHubCopilotCliSelectedPath));
-        OnPropertyChanged(nameof(GitHubCopilotCliSelectedVersionWarning));
+        OnPropertyChanged(nameof(GitHubCopilotCliDetectedPaths));
+        OnPropertyChanged(nameof(GitHubCopilotCliSearchStatus));
     }
 
-    private string DescribeCandidate(CopilotCliCandidate candidate)
+    private CopilotCliCandidate SelectedCandidate(string path) =>
+        _copilotCliCandidates.FirstOrDefault(c => string.Equals(c.Path, path, StringComparison.OrdinalIgnoreCase))
+        ?? new CopilotCliCandidate(path, CopilotCliSource.Custom);
+
+    private static string DescribeSource(CopilotCliCandidate candidate)
     {
         var source = candidate.Source switch
         {
@@ -382,15 +362,7 @@ public partial class SettingsViewModel
             _ => UiText.Get("Settings_Ai_CopilotCli_SourceCustom", "Selected file"),
         };
 
-        var checkedVersion = _copilotCliVersions.TryGetValue(candidate.Path, out var version);
-        var versionText = !checkedVersion
-            ? UiText.Get("Settings_Ai_CopilotCli_VersionNotChecked", "version not checked")
-            : version is null
-                ? UiText.Get("Settings_Ai_CopilotCli_VersionUnknown", "no version reported")
-                : string.Equals(version, CopilotCliInstaller.PinnedCliVersion, StringComparison.OrdinalIgnoreCase)
-                    ? UiText.Get("Settings_Ai_CopilotCli_VersionCompatible", "{0} (compatible)", version)
-                    : version;
-        return $"{source} · {versionText}";
+        return source;
     }
 
     private static string DescribeInstallProgress(CopilotCliInstallProgress progress, string version) => progress.Stage switch

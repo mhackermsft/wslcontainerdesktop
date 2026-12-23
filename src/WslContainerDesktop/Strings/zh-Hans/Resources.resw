@@ -332,22 +332,22 @@
     <value>为此应用配置兼容的 Copilot CLI，然后登录并测试功能。选择配置后才会切换到应用管理的运行时。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
-    <value>高级：选择或管理 Copilot CLI</value>
+    <value>高级：CLI 详细信息和移除</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>高级：选择或管理 Copilot CLI</value>
+    <value>高级：CLI 详细信息和移除</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">
     <value>当前使用自动选择。要使用兼容版本，请选择推荐配置。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentMissing" xml:space="preserve">
-    <value>找不到所选 CLI。请选择推荐配置，或在“高级”中选择其他 CLI。</value>
+    <value>找不到所选 CLI。请使用现有 CLI 或选择推荐配置。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentRecommended" xml:space="preserve">
     <value>当前使用推荐的应用管理 CLI。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentOther" xml:space="preserve">
-    <value>当前使用其他 CLI。要更改，请选择推荐配置或打开“高级”。</value>
+    <value>当前使用现有 Copilot CLI。</value>
   </data>
   <data name="Settings_Ai_Copilot_Model_Header.Header" xml:space="preserve">
     <value>GitHub Copilot 模型</value>
@@ -10916,19 +10916,19 @@ License: {2} — {3}
     <value>Copilot CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Browse.Content" xml:space="preserve">
-    <value>浏览…</value>
+    <value>选择特定 CLI 文件…</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Refresh.Content" xml:space="preserve">
-    <value>刷新列表</value>
+    <value>刷新检测到的文件</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalTitle" xml:space="preserve">
     <value>使用此外部 Copilot CLI？</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalConfirm" xml:space="preserve">
-    <value>此操作将运行所选文件以检查版本，并在 Copilot 中使用它。继续之前，请确认此文件符合你的安全策略。</value>
+    <value>此操作将运行所选文件以检查版本，并在兼容时使用它。继续之前，请确认此文件符合你的安全策略。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
-    <value>使用此 CLI</value>
+    <value>检查并使用</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectedPath" xml:space="preserve">
     <value>CLI 文件：{0}</value>
@@ -10940,7 +10940,36 @@ License: {2} — {3}
     <value>CLI 选择已更改</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectionChangedMessage" xml:space="preserve">
-    <value>可用的 CLI 已更改。请刷新列表并重新选择。</value>
+    <value>可用的 CLI 或提供商选择已更改。请重试。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_UseExisting.Content" xml:space="preserve">
+    <value>使用现有 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_UseExistingHelp.Text" xml:space="preserve">
+    <value>运行检测到的外部 CLI 文件以检查版本。如果安全策略有此要求，请先在“高级”中检查这些文件。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Searching" xml:space="preserve">
+    <value>正在检查现有 Copilot CLI…</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoCompatible" xml:space="preserve">
+    <value>未找到或未能成功检查兼容的现有 CLI。请改用推荐配置。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_SearchFailed" xml:space="preserve">
+    <value>无法检查现有 Copilot CLI。请重试或使用推荐配置。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_ExistingSelected" xml:space="preserve">
+    <value>当前使用{0} · {1}（兼容）。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
+    <value>来源：{0}
+CLI 文件：{1}</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_DetectedPaths" xml:space="preserve">
+    <value>检测到的 CLI 文件：
+{0}</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_NoDetectedPaths" xml:space="preserve">
+    <value>未检测到 CLI 文件。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_VersionUnknownTitle" xml:space="preserve">
     <value>CLI 版本不可用</value>
@@ -10982,19 +11011,19 @@ License: {2} — {3}
     <value>未找到所选 CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceEnvironment" xml:space="preserve">
-    <value>COPILOT_CLI_PATH</value>
+    <value>已配置的 CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceApp" xml:space="preserve">
     <value>由此应用安装</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceWinGet" xml:space="preserve">
-    <value>WinGet</value>
+    <value>通过 WinGet 安装的 CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceNpm" xml:space="preserve">
-    <value>npm</value>
+    <value>通过 npm 安装的 CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourcePath" xml:space="preserve">
-    <value>PATH</value>
+    <value>系统路径中的 CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceCustom" xml:space="preserve">
     <value>所选文件</value>
