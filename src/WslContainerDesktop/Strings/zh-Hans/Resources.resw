@@ -319,6 +319,9 @@
   <data name="Settings_Ai_CapabilityDetails.Header" xml:space="preserve">
     <value>功能详情</value>
   </data>
+  <data name="Settings_Ai_CapabilityDetails.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>功能详情</value>
+  </data>
   <data name="Settings_Ai_CapabilityCheckCompleteTitle" xml:space="preserve">
     <value>功能检查已完成</value>
   </data>
@@ -329,6 +332,9 @@
     <value>为此应用配置兼容的 Copilot CLI，然后登录并测试功能。选择配置后才会切换到应用管理的运行时。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
+    <value>高级：选择或管理 Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Advanced.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>高级：选择或管理 Copilot CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">

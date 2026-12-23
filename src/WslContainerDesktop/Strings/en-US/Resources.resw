@@ -319,6 +319,9 @@
   <data name="Settings_Ai_CapabilityDetails.Header" xml:space="preserve">
     <value>Capability details</value>
   </data>
+  <data name="Settings_Ai_CapabilityDetails.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Capability details</value>
+  </data>
   <data name="Settings_Ai_CapabilityCheckCompleteTitle" xml:space="preserve">
     <value>Capability check completed</value>
   </data>
@@ -329,6 +332,9 @@
     <value>Set up the compatible Copilot CLI for this app, then sign in and test capabilities. Setup selects the app-managed runtime; it does not change your selection until you choose it.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Advanced.Header" xml:space="preserve">
+    <value>Advanced: choose or manage a Copilot CLI</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_Advanced.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Advanced: choose or manage a Copilot CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">

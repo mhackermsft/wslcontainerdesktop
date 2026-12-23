@@ -53,6 +53,20 @@ public sealed class I18nResourceTests
     }
 
     [Fact]
+    public void AiSetupExpanderAccessibleNamesMatchLocalizedHeaders()
+    {
+        foreach (var language in new[] { "en-US", "zh-Hans" })
+        {
+            var resources = XDocument.Load(Path.Combine(SourceDirectory(), "Strings", language, "Resources.resw"))
+                .Root!.Elements("data").ToDictionary(element => element.Attribute("name")!.Value,
+                    element => element.Element("value")!.Value, StringComparer.Ordinal);
+            foreach (var uid in new[] { "Settings_Ai_CapabilityDetails", "Settings_Ai_CopilotCli_Advanced" })
+                Assert.Equal(resources[uid + ".Header"],
+                    resources[uid + ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+        }
+    }
+
+    [Fact]
     public void SettingsUidsDoNotApplyPropertiesToDifferentControlTypes()
     {
         var source = SourceDirectory();
