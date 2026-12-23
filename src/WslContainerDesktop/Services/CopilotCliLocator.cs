@@ -57,7 +57,8 @@ internal sealed record CopilotCliProbeEnvironment(
     string AppManagedRoot,
     Func<string, bool> FileExists,
     Func<string, IEnumerable<string>> EnumerateDirectories,
-    Func<string, string?> ReadAppManagedVersion)
+    Func<string, string?> ReadAppManagedVersion,
+    Func<string, bool> IsSafePath)
 {
     /// <summary>Environment backed by the real process and file system.</summary>
     public static CopilotCliProbeEnvironment Current => new(
@@ -67,7 +68,8 @@ internal sealed record CopilotCliProbeEnvironment(
         CopilotCliLocator.DefaultAppManagedRoot,
         File.Exists,
         path => Directory.Exists(path) ? Directory.EnumerateDirectories(path) : [],
-        CopilotCliInstaller.ReadVerifiedVersion);
+        CopilotCliInstaller.ReadVerifiedVersion,
+        CopilotCliLocator.IsSafeCliPath);
 }
 
 /// <summary>Finds Copilot CLI executables and resolves which one the Copilot SDK should start.</summary>
@@ -105,12 +107,15 @@ public static partial class CopilotCliLocator
         var path = env.GetEnvironmentVariable("PATH") ?? string.Empty;
         foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            Add(SafeCombine(directory, "copilot.exe"), CopilotCliSource.Path);
-            Add(SafeCombine(directory, "copilot.cmd"), CopilotCliSource.Path);
+            var trimmed = directory.Trim('"');
+            if (!Path.IsPathFullyQualified(trimmed))
+                continue;
+            Add(SafeCombine(trimmed, "copilot.exe"), CopilotCliSource.Path);
+            Add(SafeCombine(trimmed, "copilot.cmd"), CopilotCliSource.Path);
         }
 
         return candidates
-            .Where(c => env.FileExists(c.Path))
+            .Where(c => env.IsSafePath(c.Path) && env.FileExists(c.Path))
             .GroupBy(c => NormalizeForComparison(c.Path), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
             .ToList();
@@ -142,7 +147,7 @@ public static partial class CopilotCliLocator
         if (!string.IsNullOrWhiteSpace(configuredPath))
         {
             var trimmed = configuredPath.Trim().Trim('"');
-            return env.FileExists(trimmed) ? trimmed : null;
+            return env.IsSafePath(trimmed) && env.FileExists(trimmed) ? trimmed : null;
         }
 
         return FindCandidates(env).FirstOrDefault()?.Path;
@@ -180,26 +185,42 @@ public static partial class CopilotCliLocator
             : probe(path, ct);
     }
 
-    internal static async Task<(CopilotCliCandidate? Candidate, bool Changed)> FindCompatibleExternalAsync(
+    internal static async Task<(CopilotCliCandidate? Candidate, bool Changed, bool Cancelled, (long Length, DateTime LastWriteUtc)? Fingerprint)> FindCompatibleExternalAsync(
         IReadOnlyList<CopilotCliCandidate> candidates, string compatibleVersion,
         Func<string, bool> isAvailable, Func<string, bool> isManaged,
-        Func<string, CancellationToken, Task<string?>> probe, Func<bool> isCurrent, CancellationToken ct)
+        Func<string, CancellationToken, Task<string?>> probe, Func<bool> isCurrent, CancellationToken ct,
+        Func<IReadOnlyList<CopilotCliCandidate>, Task<bool>> confirm,
+        Func<string, (long Length, DateTime LastWriteUtc)?> fingerprint)
     {
-        foreach (var candidate in candidates)
+        var eligible = candidates.Where(candidate => candidate.Source != CopilotCliSource.AppManaged
+            && isAvailable(candidate.Path) && !isManaged(candidate.Path)).ToArray();
+        if (eligible.Length == 0 || !isCurrent())
+            return (null, !isCurrent(), false, null);
+        if (!await confirm(eligible))
+            return (null, false, true, null);
+        foreach (var candidate in eligible)
         {
             ct.ThrowIfCancellationRequested();
             if (!isCurrent())
-                return (null, true);
-            if (candidate.Source == CopilotCliSource.AppManaged || isManaged(candidate.Path) || !isAvailable(candidate.Path))
+                return (null, true, false, null);
+            if (!isAvailable(candidate.Path) || isManaged(candidate.Path))
                 continue;
+            var before = fingerprint(candidate.Path);
+            if (before is null)
+                return (null, true, false, null);
             var version = await probe(candidate.Path, ct);
             if (!isCurrent())
-                return (null, true);
-            if (string.Equals(version, compatibleVersion, StringComparison.OrdinalIgnoreCase) && isAvailable(candidate.Path))
-                return (candidate, false);
+                return (null, true, false, null);
+            if (string.Equals(version, compatibleVersion, StringComparison.OrdinalIgnoreCase))
+                return isAvailable(candidate.Path) && before == fingerprint(candidate.Path)
+                    ? (candidate, false, false, before) : (null, true, false, null);
         }
-        return (null, !isCurrent());
+        return (null, !isCurrent(), false, null);
     }
+
+    internal static bool IsCompatibleVersion(string? version, string? requiredVersion) =>
+        !string.IsNullOrEmpty(requiredVersion)
+        && string.Equals(version, requiredVersion, StringComparison.OrdinalIgnoreCase);
 
     // The SDK starts with --no-auto-update, so plain --version cannot establish the version it will run.
     internal static Task<string?> ProbeCompatibleVersionAsync(string path, CancellationToken ct) =>
@@ -223,7 +244,7 @@ public static partial class CopilotCliLocator
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         var isScript = path.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
-        if (isScript && !IsSafeCommandScriptPath(path))
+        if (!IsSafeCliPath(path))
             return null;
         var start = new ProcessStartInfo
         {
@@ -282,8 +303,51 @@ public static partial class CopilotCliLocator
     internal static string? ParseSuccessfulVersionOutput(string output, int exitCode) =>
         exitCode == 0 ? ParseVersionOutput(output) : null;
 
-    internal static bool IsSafeCommandScriptPath(string path) =>
-        Path.IsPathFullyQualified(path) && !path.Any(character => char.IsControl(character) || "&|<>()^%!\"".Contains(character));
+    internal static bool IsSafeCliPath(string path) => IsSafeCliPath(path,
+        root => new DriveInfo(root).DriveType == DriveType.Fixed,
+        HasReparsePoint);
+
+    internal static bool IsSafeCliPath(string path, Func<string, bool> isFixedDrive, Func<string, bool> hasReparsePoint)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(path) || path.Length < 4 || !char.IsAsciiLetter(path[0])
+                || path[1] != ':' || (path[2] != '\\' && path[2] != '/')
+                || path.Any(character => char.IsControl(character) || "&|<>()^%!\"".Contains(character))
+                || !(path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)))
+                return false;
+            var full = Path.GetFullPath(path);
+            return isFixedDrive(Path.GetPathRoot(full)!) && !hasReparsePoint(full);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasReparsePoint(string path)
+    {
+        for (string? current = path; current is not null && current.Length > Path.GetPathRoot(current)!.Length;
+             current = Path.GetDirectoryName(current))
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                return true;
+        return false;
+    }
+
+    internal static (long Length, DateTime LastWriteUtc)? FileFingerprint(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? (info.Length, info.LastWriteTimeUtc) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Parses the numeric part of a version for ordering; unparseable values sort last.</summary>
     internal static Version ParseVersion(string value)

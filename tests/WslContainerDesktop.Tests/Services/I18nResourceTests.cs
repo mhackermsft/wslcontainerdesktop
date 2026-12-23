@@ -53,7 +53,7 @@ public sealed class I18nResourceTests
         var page = XDocument.Load(Path.Combine(SourceDirectory(), "Views", "SettingsPage.xaml"));
         var button = Assert.Single(page.Descendants(), element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") == "UseExistingCopilotCliButton");
-        Assert.Equal("{x:Bind ViewModel.UseExistingGitHubCopilotCliCommand}", (string?)button.Attribute("Command"));
+        Assert.Equal("UseExistingCopilotCli_Click", (string?)button.Attribute("Click"));
         Assert.DoesNotContain(page.Descendants(), element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") == "AiCopilotCliComboBox");
         Assert.DoesNotContain(page.Descendants(), element =>

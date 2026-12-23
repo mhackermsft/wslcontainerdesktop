@@ -50,8 +50,12 @@ public sealed class CopilotCliTests : IDisposable
             @"C:\Cache\copilot-cli",
             existing.Contains,
             dir => directories.TryGetValue(dir, out var children) ? children : [],
-            dir => managedVersions is not null && managedVersions.TryGetValue(dir, out var version) ? version : null);
+            dir => managedVersions is not null && managedVersions.TryGetValue(dir, out var version) ? version : null,
+            path => CopilotCliLocator.IsSafeCliPath(path, _ => true, _ => false));
     }
+
+    private static Task<bool> Confirm(IReadOnlyList<CopilotCliCandidate> _) => Task.FromResult(true);
+    private static (long, DateTime)? Fingerprint(string _) => (10, DateTime.UnixEpoch);
 
     [Fact]
     public void CapturedSelectionNeverFallsBackToANewAutomaticCandidate()
@@ -162,7 +166,7 @@ public sealed class CopilotCliTests : IDisposable
             {
                 probes.Add(path);
                 return Task.FromResult<string?>(path == "compatible" ? "1.0.114" : "1.0.113");
-            }, () => true, default);
+            }, () => true, default, Confirm, Fingerprint);
 
         Assert.Equal(candidates[3], result.Candidate);
         Assert.False(result.Changed);
@@ -176,7 +180,7 @@ public sealed class CopilotCliTests : IDisposable
     {
         CopilotCliCandidate[] candidates = [new("existing", CopilotCliSource.Npm)];
         var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114", _ => true, _ => false,
-            (_, _) => Task.FromResult(reportedVersion), () => true, default);
+            (_, _) => Task.FromResult(reportedVersion), () => true, default, Confirm, Fingerprint);
 
         Assert.Null(result.Candidate);
         Assert.False(result.Changed);
@@ -196,7 +200,7 @@ public sealed class CopilotCliTests : IDisposable
                 probes.Add(path);
                 current = false;
                 return Task.FromResult<string?>("1.0.114");
-            }, () => current, default);
+            }, () => current, default, Confirm, Fingerprint);
 
         Assert.Null(result.Candidate);
         Assert.True(result.Changed);
@@ -210,10 +214,10 @@ public sealed class CopilotCliTests : IDisposable
         var available = true;
         var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114",
             path => path != "missing" && available, _ => false,
-            (_, _) => { available = false; return Task.FromResult<string?>("1.0.114"); }, () => true, default);
+            (_, _) => { available = false; return Task.FromResult<string?>("1.0.114"); }, () => true, default, Confirm, Fingerprint);
 
         Assert.Null(result.Candidate);
-        Assert.False(result.Changed);
+        Assert.True(result.Changed);
     }
 
     [Theory]
@@ -235,7 +239,85 @@ public sealed class CopilotCliTests : IDisposable
     [InlineData(@"C:\Tools\cli!.cmd", false)]
     [InlineData(@"relative\copilot.cmd", false)]
     public void VersionProbeRejectsUnsafeCommandScriptPaths(string path, bool expected) =>
-        Assert.Equal(expected, CopilotCliLocator.IsSafeCommandScriptPath(path));
+        Assert.Equal(expected, CopilotCliLocator.IsSafeCliPath(path, _ => true, _ => false));
+
+    [Theory]
+    [InlineData(@"C:\safe\copilot.exe", true)]
+    [InlineData(@"C:\unsafe & folder\copilot.exe", false)]
+    [InlineData(@"\\server\share\copilot.exe", false)]
+    [InlineData(@"\\?\C:\tools\copilot.exe", false)]
+    [InlineData(@"C:tools\copilot.exe", false)]
+    [InlineData(@".\copilot.exe", false)]
+    public void AllCliTypesRequireSafeAbsoluteLocalPaths(string path, bool expected) =>
+        Assert.Equal(expected, CopilotCliLocator.IsSafeCliPath(path, _ => true, _ => false));
+
+    [Fact]
+    public void NonFixedDrivesAndLinksAreRejected()
+    {
+        Assert.False(CopilotCliLocator.IsSafeCliPath(@"Z:\copilot.exe", _ => false, _ => false));
+        Assert.False(CopilotCliLocator.IsSafeCliPath(@"C:\link\copilot.exe", _ => true, _ => true));
+    }
+
+    [Fact]
+    public void DiscoveryRejectsRelativePathEntries()
+    {
+        var env = Env([@"bin\copilot.exe", @"C:\safe\copilot.exe"],
+            new() { ["PATH"] = @".;bin;C:\safe" });
+        Assert.Equal([@"C:\safe\copilot.exe"], CopilotCliLocator.FindCandidates(env).Select(c => c.Path));
+    }
+
+    [Fact]
+    public async Task DecliningConfirmationNeverProbesAndListsOnlyEligibleFiles()
+    {
+        CopilotCliCandidate[] candidates = [new(@"C:\managed.exe", CopilotCliSource.AppManaged),
+            new(@"C:\safe.exe", CopilotCliSource.Path), new(@"Z:\unsafe.exe", CopilotCliSource.Path)];
+        var probes = 0;
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114",
+            path => !path.StartsWith("Z:", StringComparison.Ordinal),
+            path => { Assert.False(path.StartsWith("Z:", StringComparison.Ordinal)); return false; },
+            (_, _) => { probes++; return Task.FromResult<string?>("1.0.114"); },
+            () => true, default, shown =>
+            {
+                Assert.Equal([@"C:\safe.exe"], shown.Select(c => c.Path));
+                return Task.FromResult(false);
+            }, Fingerprint);
+        Assert.True(result.Cancelled);
+        Assert.Null(result.Candidate);
+        Assert.Equal(0, probes);
+    }
+
+    [Fact]
+    public async Task ChangedExecutableCannotBeSelected()
+    {
+        var stamp = DateTime.UnixEpoch;
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(
+            [new(@"C:\safe.exe", CopilotCliSource.Path)], "1.0.114",
+            _ => true, _ => false, (_, _) =>
+            {
+                stamp = stamp.AddSeconds(1);
+                return Task.FromResult<string?>("1.0.114");
+            }, () => true, default, Confirm, _ => (10, stamp));
+        Assert.True(result.Changed);
+        Assert.Null(result.Candidate);
+    }
+
+    [Fact]
+    public void ManagedVersionMustMatchPinEvenWhenRecommendedInstallIsUnavailable()
+    {
+        var pinned = CopilotCliInstaller.PinnedCliVersion!;
+        foreach (var version in new[] { "1.0.100", pinned })
+        {
+            var install = Path.Combine(_root, version);
+            Directory.CreateDirectory(install);
+            File.WriteAllText(Path.Combine(install, CopilotCliLocator.CompleteMarker), version);
+            File.WriteAllText(Path.Combine(install, "package.json"), $"{{\"version\":\"{version}\"}}");
+            var executable = CopilotCliInstaller.RuntimeExecutablePath(install, CopilotCliInstaller.PlatformSuffix!);
+            Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+            File.WriteAllText(executable, "fixture");
+            Assert.Null(CopilotCliInstaller.FindInstalled(_root));
+            Assert.Equal(version == pinned, CopilotCliLocator.IsCompatibleVersion(CopilotCliInstaller.TryReadInstalledVersion(executable), pinned));
+        }
+    }
 
     [Fact]
     public void ChecksumMustBeListedExactlyOnce()

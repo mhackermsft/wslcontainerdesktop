@@ -105,7 +105,42 @@ public sealed class AiCapabilityContractTests
         Assert.Equal(AiSupport.Unknown, state.Streaming.Support);
         Assert.Equal(AiSupport.Unknown, state.Context.Support);
         Assert.False(state.CanUseTools);
+        Assert.True(state.CanOpenAssistant);
         Assert.Equal(HttpMethod.Get, Assert.Single(handler.Requests).Method);
+    }
+
+    [Fact]
+    public void AssistantEntryRequiresAvailableProviderAndModelButNotToolProof()
+    {
+        var state = new AiCapabilitySnapshot(Configuration())
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+        };
+        Assert.True(state.CanOpenAssistant);
+        Assert.False(state.CanUseTools);
+        Assert.True((state with { Tools = new(AiSupport.Unsupported, AiObservationSource.Metadata) }).CanOpenAssistant);
+        Assert.False((state with { Endpoint = AiEndpointState.Unreachable }).CanOpenAssistant);
+        Assert.False((state with { Model = AiModelState.Unknown }).CanOpenAssistant);
+        Assert.False((state with { Model = AiModelState.Missing }).CanOpenAssistant);
+        Assert.False((state with { Authentication = AiAuthenticationState.RequiredOrRejected }).CanOpenAssistant);
+        Assert.False((state with { ProbeTimedOut = true }).CanOpenAssistant);
+    }
+
+    [Fact]
+    public void FoundryAssistantEntryRequiresPreparedAndLoadedModel()
+    {
+        var state = new AiCapabilitySnapshot(Configuration(AiProviderKind.FoundryLocal))
+        {
+            Endpoint = AiEndpointState.Reachable,
+            Model = AiModelState.Available,
+            Runtime = AiRuntimeState.Ready,
+            Download = AiDownloadState.Downloaded,
+            Load = AiLoadState.Loaded,
+        };
+        Assert.True(state.CanOpenAssistant);
+        Assert.False((state with { Load = AiLoadState.Unloaded }).CanOpenAssistant);
+        Assert.False((state with { Download = AiDownloadState.Unknown }).CanOpenAssistant);
     }
 
     [Theory]
@@ -286,6 +321,31 @@ public sealed class AiCapabilityContractTests
     }
 
     [Fact]
+    public async Task AssistantEntryUsesOnlyCurrentUnexpiredMetadataWithoutGeneration()
+    {
+        var observer = new FakeObserver
+        {
+            Read = (config, _) => Task.FromResult(new AiCapabilitySnapshot(config)
+            {
+                Endpoint = AiEndpointState.Reachable,
+                Model = AiModelState.Available,
+            }),
+        };
+        var clock = new FakeClock();
+        var service = new AiCapabilityService([observer], new AiContractHarness.Credentials(), clock);
+        var config = Configuration();
+        Assert.False(service.GetCached(config).CanOpenAssistant);
+        Assert.True((await service.GetAsync(config)).CanOpenAssistant);
+        Assert.Equal(0, observer.ProbeCalls);
+        Assert.False(service.GetCached(config with { Model = "other" }).CanOpenAssistant);
+        clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.False(service.GetCached(config).CanOpenAssistant);
+        Assert.True((await service.GetAsync(config)).CanOpenAssistant);
+        service.Invalidate();
+        Assert.False(service.GetCached(config).CanOpenAssistant);
+    }
+
+    [Fact]
     public async Task ObservationChangesAreAnnouncedSoStatusCannotShowStaleEvidence()
     {
         var observer = new FakeObserver();
@@ -402,6 +462,7 @@ public sealed class AiCapabilityContractTests
             release.TrySetResult(true);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
             Assert.False(service.GetCached(Configuration()).CanUseTools);
+            Assert.False(service.GetCached(Configuration()).CanOpenAssistant);
         }
     }
 

@@ -338,7 +338,7 @@
     <value>高级：CLI 详细信息和移除</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">
-    <value>当前使用自动选择。要使用兼容版本，请选择推荐配置。</value>
+    <value>如果已安装，将使用推荐的应用管理 CLI。否则，请在下方选择一种设置方式。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentMissing" xml:space="preserve">
     <value>找不到所选 CLI。请使用现有 CLI 或选择推荐配置。</value>
@@ -10922,10 +10922,10 @@ License: {2} — {3}
     <value>刷新检测到的文件</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalTitle" xml:space="preserve">
-    <value>使用此外部 Copilot CLI？</value>
+    <value>检查这些 Copilot CLI 文件？</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalConfirm" xml:space="preserve">
-    <value>此操作将运行所选文件以检查版本，并在兼容时使用它。继续之前，请确认此文件符合你的安全策略。</value>
+    <value>这些文件可能会按所示顺序运行以检查版本。继续之前，请确认它们符合你的安全策略。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
     <value>检查并使用</value>
@@ -10946,7 +10946,7 @@ License: {2} — {3}
     <value>使用现有 Copilot CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_UseExistingHelp.Text" xml:space="preserve">
-    <value>运行检测到的外部 CLI 文件以检查版本。如果安全策略有此要求，请先在“高级”中检查这些文件。</value>
+    <value>允许检查版本之前，请先查看检测到的文件。只有本地固定驱动器上不经过链接的文件才符合条件。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Searching" xml:space="preserve">
     <value>正在检查现有 Copilot CLI…</value>
@@ -10959,6 +10959,21 @@ License: {2} — {3}
   </data>
   <data name="Settings_Ai_CopilotCli_ExistingSelected" xml:space="preserve">
     <value>当前使用{0} · {1}（兼容）。</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_ExistingIncompatible" xml:space="preserve">
+    <value>当前使用{0} · {1}。此版本不是应用所需的版本；请选择推荐配置。</value>
+  </data>
+  <data name="Assistant_ToolsUnsupported" xml:space="preserve">
+    <value>此模型不支持助手工具调用。请在“设置 &gt; AI 助手与诊断”中选择支持工具的模型。</value>
+  </data>
+  <data name="Assistant_ChatUnsupported" xml:space="preserve">
+    <value>此模型不支持助手对话。请在“设置 &gt; AI 助手与诊断”中选择支持对话的模型。</value>
+  </data>
+  <data name="Assistant_ChatOnly" xml:space="preserve">
+    <value>对话可用，但尚未确认助手工具支持。请在“设置 &gt; AI 助手与诊断”中使用“测试能力”进行检查。</value>
+  </data>
+  <data name="Assistant_ToolsUnconfirmed" xml:space="preserve">
+    <value>尚未确认助手对话和工具支持。请在“设置 &gt; AI 助手与诊断”中使用“测试能力”进行检查。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
     <value>来源：{0}

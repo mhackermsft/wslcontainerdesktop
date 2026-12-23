@@ -24,6 +24,9 @@ public interface IAiAvailabilityService
     /// <summary>Chat/diagnosis readiness, NOT proof of tool support.</summary>
     bool IsAvailable { get; }
 
+    /// <summary>Provider and model availability established by current metadata, independent of tool support.</summary>
+    bool CanOpenAssistant { get; }
+
     /// <summary>True when the currently selected provider can run assistant tool calls.</summary>
     bool CanUseTools { get; }
 

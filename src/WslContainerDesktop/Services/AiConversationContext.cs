@@ -80,7 +80,8 @@ public static class AiConversationContext
     private static string? FindAutomaticCopilotCli()
     {
 #if WINDOWS
-        return CopilotCliLocator.Resolve(null);
+        // An external executable must be selected through the explicit confirmation flow.
+        return CopilotCliInstaller.FindInstalled();
 #else
         // The portable test target does not include the Windows-only CLI integration.
         return null;

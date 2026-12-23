@@ -63,6 +63,8 @@ public sealed class AiAvailabilityService : IAiAvailabilityService, IDisposable
     /// Gets whether this service is currently available for callers.
     /// </summary>
     public bool IsAvailable => Observation?.CanChat == true;
+    /// <inheritdoc/>
+    public bool CanOpenAssistant => Observation?.CanOpenAssistant == true;
     /// <summary>
     /// Gets whether callers can use tools for the current app or engine state.
     /// </summary>

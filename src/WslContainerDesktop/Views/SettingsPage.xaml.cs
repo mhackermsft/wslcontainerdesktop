@@ -183,6 +183,9 @@ public sealed partial class SettingsPage : Page
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
         }));
 
+    private void UseExistingCopilotCli_Click(object sender, RoutedEventArgs e) =>
+        UiSafe.Run(() => ViewModel.UseExistingGitHubCopilotCliAsync(ConfirmCopilotCliCheckAsync));
+
     /// <summary>Lets advanced users check and select a specific Copilot CLI file.</summary>
     private void BrowseCopilotCli_Click(object sender, RoutedEventArgs e) =>
         UiSafe.Run(async () =>
@@ -198,29 +201,33 @@ public sealed partial class SettingsPage : Page
             var file = await picker.PickSingleFileAsync();
             if (file is null)
                 return;
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = UiText.Get("Settings_Ai_CopilotCli_SelectExternalTitle", "Use this external Copilot CLI?"),
-                Content = new ScrollViewer
-                {
-                    MaxHeight = 450,
-                    Content = new TextBlock
-                    {
-                        Text = UiText.Get("Settings_Ai_CopilotCli_SelectExternalConfirm",
-                            "This runs the selected file to check its version and uses it if compatible. Verify the file meets your security policy before continuing.")
-                            + "\n\n" + file.Path,
-                        TextWrapping = TextWrapping.Wrap,
-                        IsTextSelectionEnabled = true,
-                    },
-                },
-                PrimaryButtonText = UiText.Get("Settings_Ai_CopilotCli_SelectExternalAction", "Check and use"),
-                CloseButtonText = UiText.Get("Common_Text0094", "Cancel"),
-                DefaultButton = ContentDialogButton.Close,
-            };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-                await ViewModel.UseCustomGitHubCopilotCliAsync(file.Path);
+            await ViewModel.UseCustomGitHubCopilotCliAsync(file.Path, ConfirmCopilotCliCheckAsync);
         });
+
+    private async Task<bool> ConfirmCopilotCliCheckAsync(IReadOnlyList<CopilotCliCandidate> candidates)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = UiText.Get("Settings_Ai_CopilotCli_SelectExternalTitle", "Check these Copilot CLI files?"),
+            Content = new ScrollViewer
+            {
+                MaxHeight = 450,
+                Content = new TextBlock
+                {
+                    Text = UiText.Get("Settings_Ai_CopilotCli_SelectExternalConfirm",
+                        "These files may run to check their versions, in the order shown. Verify they meet your security policy before continuing.")
+                        + "\n\n" + string.Join("\n", candidates.Select(candidate => candidate.Path)),
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true,
+                },
+            },
+            PrimaryButtonText = UiText.Get("Settings_Ai_CopilotCli_SelectExternalAction", "Check and use"),
+            CloseButtonText = UiText.Get("Common_Text0094", "Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
 
     /// <summary>Confirms, then removes the Copilot CLI this app installed.</summary>
     private void RemoveCopilotCli_Click(object sender, RoutedEventArgs e) =>

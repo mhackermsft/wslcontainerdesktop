@@ -540,7 +540,8 @@
                                 </StackPanel>
                                 <Button
                                     AutomationProperties.AutomationId="UseExistingCopilotCliButton"
-                                    Command="{x:Bind ViewModel.UseExistingGitHubCopilotCliCommand}"
+                                    Click="UseExistingCopilotCli_Click"
+                                    IsEnabled="{x:Bind ViewModel.CanUseExistingGitHubCopilotCli, Mode=OneWay}"
                                     HorizontalAlignment="Left"
                                     x:Uid="Settings_Ai_CopilotCli_UseExisting" i18n:Localization.Uid="Settings_Ai_CopilotCli_UseExisting" />
                                 <TextBlock

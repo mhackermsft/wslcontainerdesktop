@@ -102,6 +102,15 @@ public sealed record AiCapabilitySnapshot(AiChatConfiguration Configuration)
     /// <summary>Gets a value indicating whether this value can use tools.</summary>
     public bool CanUseTools => CanChat && Tools.Support == AiSupport.Supported;
 
+    /// <summary>Whether metadata confirms a provider and model are available, without assuming tool support.</summary>
+    public bool CanOpenAssistant => CanUseTools || Endpoint == AiEndpointState.Reachable
+        && Model == AiModelState.Available
+        && Authentication != AiAuthenticationState.RequiredOrRejected
+        && Runtime != AiRuntimeState.Unavailable && !ProbeTimedOut
+        && Load != AiLoadState.Loading && Download != AiDownloadState.Downloading
+        && (Configuration.Kind != AiProviderKind.FoundryLocal
+            || Runtime == AiRuntimeState.Ready && Download == AiDownloadState.Downloaded && Load == AiLoadState.Loaded);
+
     /// <summary>
     /// The first unmet condition preventing assistant actions, as one sentence; empty when tools
     /// are usable. Ordered like <see cref="CanChat"/> so the reason shown is the one to fix first.

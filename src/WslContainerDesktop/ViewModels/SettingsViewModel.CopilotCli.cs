@@ -42,7 +42,6 @@ public partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(CanInstallGitHubCopilotCli))]
     [NotifyPropertyChangedFor(nameof(CanUseExistingGitHubCopilotCli))]
     [NotifyCanExecuteChangedFor(nameof(InstallGitHubCopilotCliCommand))]
-    [NotifyCanExecuteChangedFor(nameof(UseExistingGitHubCopilotCliCommand))]
     [NotifyCanExecuteChangedFor(nameof(RefreshGitHubCopilotCliCommand))]
     private bool _isInstallingGitHubCopilotCli;
 
@@ -51,7 +50,6 @@ public partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(CanInstallGitHubCopilotCli))]
     [NotifyPropertyChangedFor(nameof(CanUseExistingGitHubCopilotCli))]
     [NotifyCanExecuteChangedFor(nameof(InstallGitHubCopilotCliCommand))]
-    [NotifyCanExecuteChangedFor(nameof(UseExistingGitHubCopilotCliCommand))]
     [NotifyCanExecuteChangedFor(nameof(RefreshGitHubCopilotCliCommand))]
     private bool _isRefreshingGitHubCopilotCli;
 
@@ -85,7 +83,7 @@ public partial class SettingsViewModel
             var selected = _settings.AiGitHubCopilotCliPath;
             if (string.IsNullOrWhiteSpace(selected))
                 return UiText.Get("Settings_Ai_CopilotCli_CurrentAutomatic",
-                    "Using automatic selection. For a compatible version, choose the recommended setup.");
+                    "Using the recommended app-managed CLI when installed. Otherwise, choose a setup below.");
             if (!File.Exists(selected))
                 return UiText.Get("Settings_Ai_CopilotCli_CurrentMissing",
                     "The selected CLI was not found. Use an existing CLI or choose the recommended setup.");
@@ -94,7 +92,9 @@ public partial class SettingsViewModel
                 ? UiText.Get("Settings_Ai_CopilotCli_CurrentRecommended",
                     "Using the recommended app-managed CLI.")
                 : _copilotCliVersions.TryGetValue(selected, out var version) && version is not null
-                    ? UiText.Get("Settings_Ai_CopilotCli_ExistingSelected", "Using {0} · {1} (compatible).", DescribeSource(SelectedCandidate(selected)), version)
+                    ? CopilotCliLocator.IsCompatibleVersion(version, CopilotCliInstaller.PinnedCliVersion)
+                        ? UiText.Get("Settings_Ai_CopilotCli_ExistingSelected", "Using {0} · {1} (compatible).", DescribeSource(SelectedCandidate(selected)), version)
+                        : UiText.Get("Settings_Ai_CopilotCli_ExistingIncompatible", "Using {0} · {1}. This is not the version the app needs; choose the recommended setup.", DescribeSource(SelectedCandidate(selected)), version)
                     : UiText.Get("Settings_Ai_CopilotCli_CurrentOther", "Using an existing Copilot CLI.");
         }
     }
@@ -115,7 +115,7 @@ public partial class SettingsViewModel
         get
         {
             var selected = _settings.AiGitHubCopilotCliPath;
-            var path = string.IsNullOrWhiteSpace(selected) ? _copilotCliCandidates.FirstOrDefault()?.Path : selected;
+            var path = string.IsNullOrWhiteSpace(selected) ? CopilotCliInstaller.FindInstalled() : selected;
             return path is null
                 ? UiText.Get("Settings_Ai_CopilotCli_NoSelectedPath", "No CLI file found.")
                 : UiText.Get("Settings_Ai_CopilotCli_TechnicalPath", "Source: {0}\nCLI file: {1}", DescribeSource(SelectedCandidate(path)), path);
@@ -170,13 +170,14 @@ public partial class SettingsViewModel
     }
 
     /// <summary>Checks existing external CLIs after the user explicitly requests it.</summary>
-    [RelayCommand(CanExecute = nameof(CanUseExistingGitHubCopilotCli))]
-    private Task UseExistingGitHubCopilotCliAsync() => CheckExistingGitHubCopilotCliAsync(null);
+    public Task UseExistingGitHubCopilotCliAsync(Func<IReadOnlyList<CopilotCliCandidate>, Task<bool>> confirm) =>
+        CheckExistingGitHubCopilotCliAsync(null, confirm);
 
     /// <summary>Checks one explicitly confirmed custom CLI file.</summary>
-    public Task UseCustomGitHubCopilotCliAsync(string path) => CheckExistingGitHubCopilotCliAsync(path);
+    public Task UseCustomGitHubCopilotCliAsync(string path, Func<IReadOnlyList<CopilotCliCandidate>, Task<bool>> confirm) =>
+        CheckExistingGitHubCopilotCliAsync(path, confirm);
 
-    private async Task CheckExistingGitHubCopilotCliAsync(string? customPath)
+    private async Task CheckExistingGitHubCopilotCliAsync(string? customPath, Func<IReadOnlyList<CopilotCliCandidate>, Task<bool>> confirm)
     {
         if (!CanUseExistingGitHubCopilotCli)
             return;
@@ -196,9 +197,16 @@ public partial class SettingsViewModel
                 : [new CopilotCliCandidate(customPath, CopilotCliSource.Custom)];
             bool IsCurrent() => string.Equals(originalSelection, _settings.AiGitHubCopilotCliPath, StringComparison.OrdinalIgnoreCase)
                 && CurrentAiProvider == AiProviderKind.GitHubCopilot;
-            var (candidate, changed) = await CopilotCliLocator.FindCompatibleExternalAsync(
-                candidates, compatibleVersion, File.Exists, path => CopilotCliInstaller.TryReadInstalledVersion(path) is not null,
-                CopilotCliLocator.ProbeCompatibleVersionAsync, IsCurrent, CancellationToken.None);
+            var (candidate, changed, cancelled, fingerprint) = await CopilotCliLocator.FindCompatibleExternalAsync(
+                candidates, compatibleVersion, path => CopilotCliLocator.IsSafeCliPath(path) && File.Exists(path),
+                path => CopilotCliInstaller.TryReadInstalledVersion(path) is not null,
+                CopilotCliLocator.ProbeCompatibleVersionAsync, IsCurrent, CancellationToken.None, confirm,
+                CopilotCliLocator.FileFingerprint);
+            if (cancelled)
+            {
+                SetCopilotCliSearchState(CopilotCliSearchState.None);
+                return;
+            }
             if (changed)
             {
                 SetCopilotCliSearchState(CopilotCliSearchState.Changed);
@@ -209,7 +217,8 @@ public partial class SettingsViewModel
                 SetCopilotCliSearchState(CopilotCliSearchState.NotFound);
                 return;
             }
-            if (!string.Equals(candidate.Path, CopilotCliLocator.Resolve(candidate.Path), StringComparison.OrdinalIgnoreCase) || !IsCurrent())
+            if (!string.Equals(candidate.Path, CopilotCliLocator.Resolve(candidate.Path), StringComparison.OrdinalIgnoreCase)
+                || fingerprint != CopilotCliLocator.FileFingerprint(candidate.Path) || !IsCurrent())
             {
                 SetCopilotCliSearchState(CopilotCliSearchState.Changed);
                 return;

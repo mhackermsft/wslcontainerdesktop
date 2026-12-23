@@ -338,7 +338,7 @@
     <value>Advanced: CLI details and removal</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentAutomatic" xml:space="preserve">
-    <value>Using automatic selection. For a compatible version, choose the recommended setup.</value>
+    <value>Using the recommended app-managed CLI when installed. Otherwise, choose a setup below.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_CurrentMissing" xml:space="preserve">
     <value>The selected CLI was not found. Use an existing CLI or choose the recommended setup.</value>
@@ -10922,10 +10922,10 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Refresh detected files</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalTitle" xml:space="preserve">
-    <value>Use this external Copilot CLI?</value>
+    <value>Check these Copilot CLI files?</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalConfirm" xml:space="preserve">
-    <value>This runs the selected file to check its version and uses it if compatible. Verify the file meets your security policy before continuing.</value>
+    <value>These files may run to check their versions, in the order shown. Verify they meet your security policy before continuing.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
     <value>Check and use</value>
@@ -10946,7 +10946,7 @@ Setup needs the network. Cancelling partway does not undo what already completed
     <value>Use an existing Copilot CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_UseExistingHelp.Text" xml:space="preserve">
-    <value>Runs detected external CLI files to check their versions. Check the files under Advanced first if required by your security policy.</value>
+    <value>Review the detected files before allowing version checks. Only local fixed-drive files without links are eligible.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Searching" xml:space="preserve">
     <value>Checking existing Copilot CLIs…</value>
@@ -10959,6 +10959,21 @@ Setup needs the network. Cancelling partway does not undo what already completed
   </data>
   <data name="Settings_Ai_CopilotCli_ExistingSelected" xml:space="preserve">
     <value>Using {0} · {1} (compatible).</value>
+  </data>
+  <data name="Settings_Ai_CopilotCli_ExistingIncompatible" xml:space="preserve">
+    <value>Using {0} · {1}. This is not the version the app needs; choose the recommended setup.</value>
+  </data>
+  <data name="Assistant_ToolsUnsupported" xml:space="preserve">
+    <value>This model does not support assistant tool calls. Choose a model that supports tools in Settings &gt; AI assistant &amp; diagnostics.</value>
+  </data>
+  <data name="Assistant_ChatUnsupported" xml:space="preserve">
+    <value>This model does not support assistant chat. Choose a chat-capable model in Settings &gt; AI assistant &amp; diagnostics.</value>
+  </data>
+  <data name="Assistant_ChatOnly" xml:space="preserve">
+    <value>Chat is available, but assistant tool support is not confirmed. Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics to check it.</value>
+  </data>
+  <data name="Assistant_ToolsUnconfirmed" xml:space="preserve">
+    <value>Assistant chat and tool support are not confirmed. Use Test capabilities in Settings &gt; AI assistant &amp; diagnostics to check them.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_TechnicalPath" xml:space="preserve">
     <value>Source: {0}
