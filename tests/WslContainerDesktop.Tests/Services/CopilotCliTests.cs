@@ -20,6 +20,7 @@ using System.Net;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 using WslContainerDesktop.Services;
+using WslContainerDesktop.ViewModels;
 using Xunit;
 
 namespace WslContainerDesktop.Tests.Services;
@@ -56,6 +57,27 @@ public sealed class CopilotCliTests : IDisposable
 
     private static Task<bool> Confirm(IReadOnlyList<CopilotCliCandidate> _) => Task.FromResult(true);
     private static (long, DateTime)? Fingerprint(string _) => (10, DateTime.UnixEpoch);
+    private static Func<Task<IReadOnlyList<CopilotCliCandidate>>> Discover(IReadOnlyList<CopilotCliCandidate> candidates) =>
+        () => Task.FromResult(candidates);
+
+    [Fact]
+    public async Task SupersededModelLoadsDoNotLeaveBusyOrClearNewerLoad()
+    {
+        var tracker = new CopilotModelLoadTracker();
+        var firstFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = tracker.Begin(approved: true);
+        Assert.True(tracker.IsBusy);
+        var pending = firstFinished.Task.ContinueWith(_ => tracker.Complete(first));
+
+        tracker.Begin(approved: false);
+        Assert.False(tracker.IsBusy);
+        var current = tracker.Begin(approved: true);
+        firstFinished.SetResult();
+        Assert.False(await pending);
+        Assert.True(tracker.IsBusy);
+        Assert.True(tracker.Complete(current));
+        Assert.False(tracker.IsBusy);
+    }
 
     [Fact]
     public void CapturedSelectionNeverFallsBackToANewAutomaticCandidate()
@@ -160,7 +182,7 @@ public sealed class CopilotCliTests : IDisposable
             new("later", CopilotCliSource.Path),
         ];
         var probes = new List<string>();
-        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114", _ => true,
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(Discover(candidates), "1.0.114", _ => true,
             path => path == "managed-alias",
             (path, _) =>
             {
@@ -179,7 +201,7 @@ public sealed class CopilotCliTests : IDisposable
     public async Task ExistingSearchLeavesSelectionWhenNoCompatibleCli(string? reportedVersion)
     {
         CopilotCliCandidate[] candidates = [new("existing", CopilotCliSource.Npm)];
-        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114", _ => true, _ => false,
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(Discover(candidates), "1.0.114", _ => true, _ => false,
             (_, _) => Task.FromResult(reportedVersion), () => true, default, Confirm, Fingerprint);
 
         Assert.Null(result.Candidate);
@@ -194,7 +216,7 @@ public sealed class CopilotCliTests : IDisposable
         CopilotCliCandidate[] candidates = [new("existing", CopilotCliSource.Npm)];
         var current = !changedBefore;
         var probes = new List<string>();
-        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114", _ => true, _ => false,
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(Discover(candidates), "1.0.114", _ => true, _ => false,
             (path, _) =>
             {
                 probes.Add(path);
@@ -212,7 +234,7 @@ public sealed class CopilotCliTests : IDisposable
     {
         CopilotCliCandidate[] candidates = [new("missing", CopilotCliSource.Npm), new("vanishing", CopilotCliSource.Path)];
         var available = true;
-        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114",
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(Discover(candidates), "1.0.114",
             path => path != "missing" && available, _ => false,
             (_, _) => { available = false; return Task.FromResult<string?>("1.0.114"); }, () => true, default, Confirm, Fingerprint);
 
@@ -272,7 +294,7 @@ public sealed class CopilotCliTests : IDisposable
         CopilotCliCandidate[] candidates = [new(@"C:\managed.exe", CopilotCliSource.AppManaged),
             new(@"C:\safe.exe", CopilotCliSource.Path), new(@"Z:\unsafe.exe", CopilotCliSource.Path)];
         var probes = 0;
-        var result = await CopilotCliLocator.FindCompatibleExternalAsync(candidates, "1.0.114",
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(Discover(candidates), "1.0.114",
             path => !path.StartsWith("Z:", StringComparison.Ordinal),
             path => { Assert.False(path.StartsWith("Z:", StringComparison.Ordinal)); return false; },
             (_, _) => { probes++; return Task.FromResult<string?>("1.0.114"); },
@@ -287,11 +309,31 @@ public sealed class CopilotCliTests : IDisposable
     }
 
     [Fact]
+    public async Task ExistingSearchRediscoversBeforeConfirmationAndCancelNeverProbes()
+    {
+        IReadOnlyList<CopilotCliCandidate> files = [new(@"C:\old\copilot.exe", CopilotCliSource.Path)];
+        var discovery = new Func<Task<IReadOnlyList<CopilotCliCandidate>>>(() => Task.FromResult(files));
+        files = [new(@"C:\new\copilot.exe", CopilotCliSource.Path)];
+        var probes = 0;
+        var result = await CopilotCliLocator.FindCompatibleExternalAsync(
+            discovery, "1.0.114", _ => true, _ => false,
+            (_, _) => { probes++; return Task.FromResult<string?>("1.0.114"); },
+            () => true, default, shown =>
+            {
+                Assert.Equal([@"C:\new\copilot.exe"], shown.Select(candidate => candidate.Path));
+                return Task.FromResult(false);
+            }, Fingerprint);
+
+        Assert.True(result.Cancelled);
+        Assert.Equal(0, probes);
+    }
+
+    [Fact]
     public async Task ChangedExecutableCannotBeSelected()
     {
         var stamp = DateTime.UnixEpoch;
         var result = await CopilotCliLocator.FindCompatibleExternalAsync(
-            [new(@"C:\safe.exe", CopilotCliSource.Path)], "1.0.114",
+            Discover([new(@"C:\safe.exe", CopilotCliSource.Path)]), "1.0.114",
             _ => true, _ => false, (_, _) =>
             {
                 stamp = stamp.AddSeconds(1);

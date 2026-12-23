@@ -28,7 +28,7 @@ public partial class SettingsViewModel
     private readonly Dictionary<string, string?> _copilotCliVersions = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<CopilotCliCandidate> _copilotCliCandidates = [];
     private CancellationTokenSource? _copilotCliInstallCts;
-    private int _copilotModelsGeneration;
+    private readonly CopilotModelLoadTracker _copilotModelLoads = new();
     private CopilotCliSearchState _copilotCliSearchState;
 
     private enum CopilotCliSearchState { None, Checking, NotFound, Changed, Failed }
@@ -192,13 +192,19 @@ public partial class SettingsViewModel
                 SetCopilotCliSearchState(CopilotCliSearchState.Failed);
                 return;
             }
-            IReadOnlyList<CopilotCliCandidate> candidates = customPath is null
-                ? _copilotCliCandidates.ToArray()
-                : [new CopilotCliCandidate(customPath, CopilotCliSource.Custom)];
+            async Task<IReadOnlyList<CopilotCliCandidate>> DiscoverAsync()
+            {
+                if (customPath is not null)
+                    return [new CopilotCliCandidate(customPath, CopilotCliSource.Custom)];
+                var candidates = await Task.Run(CopilotCliLocator.FindCandidates);
+                _copilotCliCandidates = candidates;
+                RefreshGitHubCopilotCliText();
+                return candidates;
+            }
             bool IsCurrent() => string.Equals(originalSelection, _settings.AiGitHubCopilotCliPath, StringComparison.OrdinalIgnoreCase)
                 && CurrentAiProvider == AiProviderKind.GitHubCopilot;
             var (candidate, changed, cancelled, fingerprint) = await CopilotCliLocator.FindCompatibleExternalAsync(
-                candidates, compatibleVersion, path => CopilotCliLocator.IsSafeCliPath(path) && File.Exists(path),
+                DiscoverAsync, compatibleVersion, path => CopilotCliLocator.IsSafeCliPath(path) && File.Exists(path),
                 path => CopilotCliInstaller.TryReadInstalledVersion(path) is not null,
                 CopilotCliLocator.ProbeCompatibleVersionAsync, IsCurrent, CancellationToken.None, confirm,
                 CopilotCliLocator.FileFingerprint);
@@ -223,8 +229,6 @@ public partial class SettingsViewModel
                 SetCopilotCliSearchState(CopilotCliSearchState.Changed);
                 return;
             }
-            if (customPath is null)
-                _copilotCliCandidates = candidates;
             CopilotCliLocator.ConfirmExternalForSession(candidate.Path, fingerprint!.Value);
             _copilotCliVersions[candidate.Path] = compatibleVersion;
             var alreadySelected = string.Equals(AiGitHubCopilotCliPath, candidate.Path, StringComparison.Ordinal);

@@ -190,12 +190,16 @@ public static partial class CopilotCliLocator
     }
 
     internal static async Task<(CopilotCliCandidate? Candidate, bool Changed, bool Cancelled, (long Length, DateTime LastWriteUtc)? Fingerprint)> FindCompatibleExternalAsync(
-        IReadOnlyList<CopilotCliCandidate> candidates, string compatibleVersion,
+        Func<Task<IReadOnlyList<CopilotCliCandidate>>> discover, string compatibleVersion,
         Func<string, bool> isAvailable, Func<string, bool> isManaged,
         Func<string, CancellationToken, Task<string?>> probe, Func<bool> isCurrent, CancellationToken ct,
         Func<IReadOnlyList<CopilotCliCandidate>, Task<bool>> confirm,
         Func<string, (long Length, DateTime LastWriteUtc)?> fingerprint)
     {
+        if (!isCurrent())
+            return (null, true, false, null);
+        var candidates = await discover();
+        ct.ThrowIfCancellationRequested();
         var eligible = candidates.Where(candidate => candidate.Source != CopilotCliSource.AppManaged
             && isAvailable(candidate.Path) && !isManaged(candidate.Path)).ToArray();
         if (eligible.Length == 0 || !isCurrent())

@@ -46,6 +46,7 @@
     <Compile Include="..\..\src\WslContainerDesktop\Services\FoundryLocal*.cs" Link="Services\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IFoundryLocalRuntimeService.cs" Link="Services\IFoundryLocalRuntimeService.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\ViewModels\FoundryLocalSettingsViewModel.cs" Link="ViewModels\FoundryLocalSettingsViewModel.cs" />
+    <Compile Include="..\..\src\WslContainerDesktop\ViewModels\CopilotModelLoadTracker.cs" Link="ViewModels\CopilotModelLoadTracker.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\IAiCapabilityService.cs" Link="Services\IAiCapabilityService.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\ILocalAiSetupService.cs" Link="Services\ILocalAiSetupService.cs" />
     <Compile Include="..\..\src\WslContainerDesktop\Services\LocalAiSetupService.cs" Link="Services\LocalAiSetupService.cs" />

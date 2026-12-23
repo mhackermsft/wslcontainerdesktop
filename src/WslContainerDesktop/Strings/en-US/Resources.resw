@@ -322,12 +322,6 @@
   <data name="Settings_Ai_CapabilityDetails.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Capability details</value>
   </data>
-  <data name="Settings_Ai_CapabilityCheckCompleteTitle" xml:space="preserve">
-    <value>Capability check completed</value>
-  </data>
-  <data name="Settings_Ai_CapabilityCheckCompleteMessage" xml:space="preserve">
-    <value>See the status above; the full report is in Technical details.</value>
-  </data>
   <data name="Settings_Ai_Copilot_RecommendedHelp.Text" xml:space="preserve">
     <value>Set up the compatible Copilot CLI for this app, then sign in. Setup selects the app-managed runtime; it does not change your selection until you choose it.</value>
   </data>
@@ -10904,9 +10898,6 @@ Setup needs the network. Cancelling partway does not undo what already completed
   <data name="Root_Static_Settings_RefreshOpenAiModels.Content" xml:space="preserve">
     <value>Refresh</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_Picker.Header" xml:space="preserve">
-    <value>Copilot CLI</value>
-  </data>
   <data name="Settings_Ai_CopilotCli_Browse.Content" xml:space="preserve">
     <value>Choose a specific CLI file…</value>
   </data>
@@ -10922,14 +10913,8 @@ Setup needs the network. Cancelling partway does not undo what already completed
   <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
     <value>Check and use</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_SelectedPath" xml:space="preserve">
-    <value>CLI file: {0}</value>
-  </data>
   <data name="Settings_Ai_CopilotCli_NoSelectedPath" xml:space="preserve">
     <value>No CLI file found.</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_SelectionChangedTitle" xml:space="preserve">
-    <value>CLI selection changed</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectionChangedMessage" xml:space="preserve">
     <value>The available CLI or provider selection changed. Try again.</value>
@@ -11004,23 +10989,11 @@ CLI file: {1}</value>
   <data name="Settings_Ai_CopilotCli_NoDetectedPaths" xml:space="preserve">
     <value>No CLI files were detected.</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_VersionUnknownTitle" xml:space="preserve">
-    <value>CLI version unavailable</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionUnknownMessage" xml:space="preserve">
-    <value>The selected CLI did not report a version. Its compatibility is unknown.</value>
-  </data>
   <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
     <value>Use recommended setup ({0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Install" xml:space="preserve">
     <value>Set up GitHub Copilot (recommended, {0})</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_HelpUnknown" xml:space="preserve">
-    <value>Choose a Copilot CLI. Automatic uses the first one found. Selecting an external CLI asks before running it.</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_Help" xml:space="preserve">
-    <value>Choose a Copilot CLI. Automatic uses the first one found. Selecting an external CLI asks before running it. This app needs CLI {0} or another version using the same protocol.</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstalledTitle" xml:space="preserve">
     <value>Copilot CLI installed</value>
@@ -11033,15 +11006,6 @@ CLI file: {1}</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstallFailedMessage" xml:space="preserve">
     <value>Could not install Copilot CLI {0}. See details for the reason.</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_AutomaticNone" xml:space="preserve">
-    <value>Automatic (no Copilot CLI found)</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_Automatic" xml:space="preserve">
-    <value>Automatic: {0}</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_Missing" xml:space="preserve">
-    <value>Selected CLI not found</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceEnvironment" xml:space="preserve">
     <value>configured CLI</value>
@@ -11060,15 +11024,6 @@ CLI file: {1}</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceCustom" xml:space="preserve">
     <value>Selected file</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionUnknown" xml:space="preserve">
-    <value>no version reported</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionNotChecked" xml:space="preserve">
-    <value>version not checked</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionCompatible" xml:space="preserve">
-    <value>{0} (compatible)</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Downloading" xml:space="preserve">
     <value>Downloading Copilot CLI {0}…</value>

@@ -70,6 +70,8 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- **Copilot setup:** Newly installed external CLIs are detected when you choose to use an existing
+  CLI, and an unavailable CLI no longer leaves Settings stuck in a busy state.
 - Connecting a container to a network now resolves exact names, full IDs, and unique ID
   prefixes to the network's name. Ambiguous prefixes and already-connected networks are
   rejected with an explanation instead of passing an invalid or duplicate connection to WSLC.

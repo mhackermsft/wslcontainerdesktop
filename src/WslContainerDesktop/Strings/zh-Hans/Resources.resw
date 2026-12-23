@@ -322,12 +322,6 @@
   <data name="Settings_Ai_CapabilityDetails.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>功能详情</value>
   </data>
-  <data name="Settings_Ai_CapabilityCheckCompleteTitle" xml:space="preserve">
-    <value>功能检查已完成</value>
-  </data>
-  <data name="Settings_Ai_CapabilityCheckCompleteMessage" xml:space="preserve">
-    <value>请查看上方状态；完整报告位于“技术细节”中。</value>
-  </data>
   <data name="Settings_Ai_Copilot_RecommendedHelp.Text" xml:space="preserve">
     <value>为此应用配置兼容的 Copilot CLI，然后登录。选择配置后才会切换到应用管理的运行时。</value>
   </data>
@@ -10904,9 +10898,6 @@ License: {2} — {3}
   <data name="Root_Static_Settings_RefreshOpenAiModels.Content" xml:space="preserve">
     <value>刷新</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_Picker.Header" xml:space="preserve">
-    <value>Copilot CLI</value>
-  </data>
   <data name="Settings_Ai_CopilotCli_Browse.Content" xml:space="preserve">
     <value>选择特定 CLI 文件…</value>
   </data>
@@ -10922,14 +10913,8 @@ License: {2} — {3}
   <data name="Settings_Ai_CopilotCli_SelectExternalAction" xml:space="preserve">
     <value>检查并使用</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_SelectedPath" xml:space="preserve">
-    <value>CLI 文件：{0}</value>
-  </data>
   <data name="Settings_Ai_CopilotCli_NoSelectedPath" xml:space="preserve">
     <value>未找到 CLI 文件。</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_SelectionChangedTitle" xml:space="preserve">
-    <value>CLI 选择已更改</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SelectionChangedMessage" xml:space="preserve">
     <value>可用的 CLI 或提供商选择已更改。请重试。</value>
@@ -11004,23 +10989,11 @@ CLI 文件：{1}</value>
   <data name="Settings_Ai_CopilotCli_NoDetectedPaths" xml:space="preserve">
     <value>未检测到 CLI 文件。</value>
   </data>
-  <data name="Settings_Ai_CopilotCli_VersionUnknownTitle" xml:space="preserve">
-    <value>CLI 版本不可用</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionUnknownMessage" xml:space="preserve">
-    <value>所选 CLI 未报告版本，其兼容性未知。</value>
-  </data>
   <data name="Settings_Ai_CopilotCli_UseInstalled" xml:space="preserve">
     <value>使用推荐配置 ({0})</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Install" xml:space="preserve">
     <value>配置 GitHub Copilot（推荐，{0}）</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_HelpUnknown" xml:space="preserve">
-    <value>选择 Copilot CLI。“自动”使用找到的第一个。选择外部 CLI 时，应用会在运行前请求确认。</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_Help" xml:space="preserve">
-    <value>选择 Copilot CLI。“自动”使用找到的第一个。选择外部 CLI 时，应用会在运行前请求确认。此应用需要 CLI {0} 或使用相同协议的其他版本。</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstalledTitle" xml:space="preserve">
     <value>Copilot CLI 已安装</value>
@@ -11033,15 +11006,6 @@ CLI 文件：{1}</value>
   </data>
   <data name="Settings_Ai_CopilotCli_InstallFailedMessage" xml:space="preserve">
     <value>无法安装 Copilot CLI {0}。请查看详细信息了解原因。</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_AutomaticNone" xml:space="preserve">
-    <value>自动（未找到 Copilot CLI）</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_Automatic" xml:space="preserve">
-    <value>自动：{0}</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_Missing" xml:space="preserve">
-    <value>未找到所选 CLI</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceEnvironment" xml:space="preserve">
     <value>已配置的 CLI</value>
@@ -11060,15 +11024,6 @@ CLI 文件：{1}</value>
   </data>
   <data name="Settings_Ai_CopilotCli_SourceCustom" xml:space="preserve">
     <value>所选文件</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionUnknown" xml:space="preserve">
-    <value>未报告版本</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionNotChecked" xml:space="preserve">
-    <value>未检查版本</value>
-  </data>
-  <data name="Settings_Ai_CopilotCli_VersionCompatible" xml:space="preserve">
-    <value>{0}（兼容）</value>
   </data>
   <data name="Settings_Ai_CopilotCli_Downloading" xml:space="preserve">
     <value>正在下载 Copilot CLI {0}…</value>

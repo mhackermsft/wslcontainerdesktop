@@ -255,9 +255,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _engineVersion = UiText.Get("Common_Text0003", "Unknown");
 
-    /// <summary>Whether busy for view binding.</summary>
+    /// <summary>Whether an engine connection test or Copilot model load is running.</summary>
+    public bool IsBusy => IsTestingConnection || _copilotModelLoads.IsBusy;
+
     [ObservableProperty]
-    private bool _isBusy;
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    private bool _isTestingConnection;
 
     /// <summary>Bindable state for app version used by the view.</summary>
     public string AppVersion => ResolveAppVersion();
@@ -1198,7 +1201,7 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task TestConnectionAsync()
     {
-        IsBusy = true;
+        IsTestingConnection = true;
         try
         {
             var result = await _wslc.GetVersionAsync();
@@ -1216,7 +1219,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
+            IsTestingConnection = false;
         }
     }
 
@@ -1276,13 +1279,15 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var generation = ++_copilotModelsGeneration;
         var configuration = AiConversationContext.Capture(_settings, AiProviderKind.GitHubCopilot);
         var persisted = string.IsNullOrWhiteSpace(configuration.Model)
             ? "auto"
             : configuration.Model;
+        var approved = CopilotCliLocator.IsApprovedForAutomaticUse(configuration.CopilotCliPath);
+        var generation = _copilotModelLoads.Begin(approved);
+        OnPropertyChanged(nameof(IsBusy));
         SeedGitHubCopilotModels(persisted);
-        if (!CopilotCliLocator.IsApprovedForAutomaticUse(configuration.CopilotCliPath))
+        if (!approved)
         {
             ProviderFeedback = AiFeedback.Warning(
                 UiText.Get("Assistant_CliConfirmationTitle", "Copilot CLI setup needed"),
@@ -1292,13 +1297,12 @@ public partial class SettingsViewModel : ObservableObject
 
         try
         {
-            IsBusy = true;
             ProviderFeedback = AiFeedback.Informational(UiText.Get("Common_Text0070", "Loading models"), UiText.Get("Common_Text0071", "Loading GitHub Copilot models…"));
             await using var client = GitHubCopilotProvider.CreateClient(_logger, configuration.CopilotCliPath);
             await client.StartAsync();
             var models = await client.ListModelsAsync();
 
-            if (generation != _copilotModelsGeneration || CurrentAiProvider != AiProviderKind.GitHubCopilot
+            if (!_copilotModelLoads.IsCurrent(generation) || CurrentAiProvider != AiProviderKind.GitHubCopilot
                 || !IsCurrentAiConfiguration(configuration))
                 return;
 
@@ -1332,7 +1336,7 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to load GitHub Copilot models.");
-            if (generation != _copilotModelsGeneration || CurrentAiProvider != AiProviderKind.GitHubCopilot
+            if (!_copilotModelLoads.IsCurrent(generation) || CurrentAiProvider != AiProviderKind.GitHubCopilot
                 || !IsCurrentAiConfiguration(configuration))
                 return;
             SeedGitHubCopilotModels(persisted);
@@ -1346,8 +1350,8 @@ public partial class SettingsViewModel : ObservableObject
         }
         finally
         {
-            if (generation == _copilotModelsGeneration)
-                IsBusy = false;
+            if (_copilotModelLoads.Complete(generation))
+                OnPropertyChanged(nameof(IsBusy));
         }
     }
 
