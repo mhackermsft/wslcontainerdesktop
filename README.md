@@ -15,9 +15,13 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 > September 29, 2026 — read [**WSL containers is now generally available**](https://blogs.windows.com/windowsdeveloper/2026/09/29/wsl-containers-now-generally-available/)
 > on the Windows Developer Blog, and the [WSL containers architecture deep dive](https://devblogs.microsoft.com/commandline/wslc-architecture-deep-dive/).
 > **This README describes `main`, including changes not yet in the signed release.**
-> To run this version, update to **WSL 3.1 or later** with `wsl --update`.
-> If you're staying on WSL 3.0.1, use [WSL Container Desktop 2.5.0](https://github.com/mhackermsft/wslcontainerdesktop/releases/tag/v2.5.0).
-> See the [changelog](CHANGELOG.md#unreleased) for changes since that release.
+> This source version requires **WSL 3.1 or later**. As of December 28, 2026,
+> [WSL 3.1.0 is a pre-release](https://github.com/microsoft/WSL/releases/tag/3.1.0);
+> the latest stable release is [3.0.5](https://github.com/microsoft/WSL/releases/tag/3.0.5).
+> Until a compatible stable WSL release is available, running this source version requires
+> opting into a WSL pre-release. To stay on stable WSL, use
+> [WSL Container Desktop 2.5.0](https://github.com/mhackermsft/wslcontainerdesktop/releases/tag/v2.5.0).
+> See the [changes since 2.5.0](https://github.com/mhackermsft/wslcontainerdesktop/compare/v2.5.0...main).
 
 > [!IMPORTANT]
 > **This is an independent, community project. It is not a Microsoft product**, and it is not affiliated with, endorsed by, or supported by Microsoft. See the [Disclaimer](#-disclaimer--no-warranty) below before you build or run it.
@@ -187,17 +191,23 @@ A native **WinUI 3 / .NET 10** desktop application for managing **WSL containers
 > wsl --version
 > ```
 >
-> If it is older than 3.1, update from the regular (stable) channel — the `--pre-release` flag is
-> no longer needed:
+> WSL 3.1 is currently a **pre-release**, not a stable WSL update. If you choose to use a
+> preview, first check [Microsoft's WSL releases](https://github.com/microsoft/WSL/releases)
+> and verify that the version you will install was published at least seven days ago.
+> The following command selects the latest pre-release, which may be newer than 3.1:
 >
 > ```powershell
-> wsl --update
+> wsl --update --pre-release
 > ```
+>
+> Installing an update can stop running WSL distributions and containers and requires
+> administrator permission. Run `wsl --version` again to verify the installed version.
 >
 > When the app finds an older WSL, no `wslc.exe`, or WSL containers turned off by your
 > organization's policy, it shows a **WSL 3.1 or later is required** screen with **Update WSL** and
 > **Re-check** buttons instead of the container pages. Settings, the WSL engine page, About, and
-> Kubernetes stay available.
+> Kubernetes stay available. The gate's **Update WSL** button currently uses the stable channel,
+> so it will not install WSL 3.1 while 3.1 remains a pre-release.
 
 ### Option A: Install a release (recommended for users)
 
@@ -267,17 +277,18 @@ above with a newer release — it updates in place.
 | Requirement | Notes |
 |-------------|-------|
 | **Windows 10 or Windows 11** | WSL containers run on both. The package targets Windows 10 version 1809 (build 17763) or later; development and testing happen mainly on Windows 11, so Windows 10 is less tested. |
-| **WSL 3.1 or later** | Provides `wslc.exe` and native restart policies (default path: `C:\Program Files\WSL\wslc.exe`; the `container.exe` alias is also accepted). Install or update with `wsl --update`. WSL below 3.1 requires an older WSL Container Desktop release. |
+| **WSL 3.1 or later** | Provides `wslc.exe` and native restart policies (default path: `C:\Program Files\WSL\wslc.exe`; the `container.exe` alias is also accepted). WSL 3.1 is currently a pre-release; see [Getting started](#getting-started) before opting into preview updates. WSL below 3.1 requires an older WSL Container Desktop release. |
 | **.NET 10 or later SDK** | Needed to build and run from source. Use a compatible SDK published at least 7 days ago; there is no repository SDK version pin. Verify its publication date in [Microsoft's release metadata](https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json). |
 | **Windows App SDK** tooling | Installed with recent Visual Studio workloads. |
 | **Azure CLI** *(optional)* | Only for the "Add from Azure" registry feature. |
 | **AI provider** *(optional)* | Only for the AI assistant & diagnostics (off by default). Use **GitHub Copilot CLI** (signed in), an **Azure OpenAI** endpoint + API key, any **OpenAI-compatible** endpoint (configurable base URL; API key optional for local servers), or run locally with **Ollama** (**Set up Ollama** downloads the `ollama/ollama:latest` image if you don't have it). |
 | **GPU** *(optional)* | Used automatically where it helps: Ollama setup and the Open WebUI template request GPU access (`--gpus all`). Requesting GPU access is not by itself proof of acceleration. |
 
-Install or update WSL from an elevated PowerShell prompt:
+After reviewing the pre-release information above, install or update WSL from an elevated
+PowerShell prompt:
 
 ```powershell
-wsl --update
+wsl --update --pre-release
 ```
 
 Confirm WSL is version `3.1` or later and the engine is present:
@@ -851,8 +862,8 @@ Signing details and how to rotate the certificate are documented in [`build/READ
 WSL containers became generally available in **WSL 3.0.1** — see Microsoft's
 [GA announcement](https://blogs.windows.com/windowsdeveloper/2026/09/29/wsl-containers-now-generally-available/)
 and the [architecture deep dive](https://devblogs.microsoft.com/commandline/wslc-architecture-deep-dive/).
-WSL Container Desktop now requires **3.1 or later** and uses its native restart policies.
-WSL below 3.1 requires an older desktop release.
+The current source version of WSL Container Desktop requires **3.1 or later** and uses its native
+restart policies. WSL 3.1 is currently a pre-release; WSL below 3.1 requires an older desktop release.
 
 `wslc` mirrors the Docker CLI, so commands map cleanly (`list`, `images`, `run`, `pull`, `push`, `logs`, `exec`, `stats`, `volume`, `network`, `build`, `login`, `restart`, `events`, `save`, `load`, …). A few details this app accounts for:
 
