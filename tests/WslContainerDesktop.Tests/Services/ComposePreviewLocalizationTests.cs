@@ -31,6 +31,26 @@ public sealed class ComposePreviewLocalizationTests : IDisposable
     private readonly Dictionary<string, string> _english = ReadCatalog("en-US");
     private readonly Dictionary<string, string> _chinese = ReadCatalog("zh-Hans");
 
+#if WINDOWS
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("zh-Hans")]
+    public void ImportSummaryRedactsProjectNameWithoutCorruptingLocalizedWording(string language)
+    {
+        ConfigureLanguage(language);
+        var catalog = language == "zh-Hans" ? _chinese : _english;
+        var service = Service("web", "fixture");
+        service.Options.EnvironmentVariables = ["FLAG=on", "VALUE=app"];
+        var project = new ComposeProject { Name = "app-demo-on", Services = [service] };
+
+        var summary = ComposeViewModel.ImportSummary(project);
+
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture,
+            catalog["Workload_Text_0_has_1_service_s_Review_6f59f1"],
+            "<redacted>-demo-<redacted>", 1), summary);
+    }
+#endif
+
     [Fact]
     public void CpuValidationFollowsLanguageSwitchWithoutChangingTheRequestedLimit()
     {

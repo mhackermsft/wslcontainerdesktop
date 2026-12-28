@@ -75,6 +75,8 @@ where the signed MSIX and installation steps live.
 
 ### Fixed
 
+- Compose import confirmation text no longer has ordinary words obscured when environment values
+  happen to match parts of the message.
 - **Copilot setup:** Newly installed external CLIs are detected when you choose to use an existing
   CLI, and an unavailable CLI no longer leaves Settings stuck in a busy state.
 - Connecting a container to a network now resolves exact names, full IDs, and unique ID

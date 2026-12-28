@@ -360,6 +360,11 @@ public partial class ComposeViewModel : ObservableObject
         await ImportProjectFromYamlAsync(dialog.Yaml, baseDirectory: dialog.BaseDirectory);
     }
 
+    internal static string ImportSummary(ComposeProject project) =>
+        UiText.Get("Workload_Text_0_has_1_service_s_Review_6f59f1",
+            "\"{0}\" has {1} service(s). Review compatibility before applying, or save an import without starting it.\n\nApp-owned restart and health supervision require this app to remain open.",
+            new ComposePreviewProjection(project).Redact(project.Name), project.Services.Count);
+
     /// <summary>
     /// Imports a compose project from raw YAML text: parses it, warns about unsupported features,
     /// lets the user name it, persists it, and offers to bring it up. Shared by the file-picker
@@ -450,8 +455,7 @@ public partial class ComposeViewModel : ObservableObject
             Title = UiText.Get("Workload_Text_Import_Compose_project_d389da", "Import Compose project"),
             Content = new TextBlock
             {
-                Text = new ComposePreviewProjection(project).Redact(
-                    UiText.Get("Workload_Text_0_has_1_service_s_Review_6f59f1", "\"{0}\" has {1} service(s). Review compatibility before applying, or save an import without starting it.\n\nApp-owned restart and health supervision require this app to remain open.", project.Name, project.Services.Count)),
+                Text = ImportSummary(project),
                 TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
             },
             PrimaryButtonText = UiText.Get("Workload_Text_Review_and_apply_4954f1", "Review and apply"),
